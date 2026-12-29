@@ -299,9 +299,9 @@ export class NativeCameraController {
   }
 
   /**
-   * Hard safe-frame viewport guard: if a fast flight or rapid zoom ever pushes the live
-   * moving tip outside the comfortable safe box, smoothly pull camera (nx, ny) right along
-   * with it so the vehicle/plane NEVER disappears off-screen.
+   * Gentle safe-frame guard: feeds corrections into the spring target ONLY when the camera
+   * is not mid-transition — never mutates `this.nx`/`this.ny` directly outside `smoothDamp`,
+   * which previously fought the spring velocity and caused high-frequency shake/jitter.
    */
   private keepTipInSafeFrame(tip: LatLngTuple, viewportW: number, viewportH: number): void {
     if (viewportW < 80 || viewportH < 80) return
@@ -312,26 +312,31 @@ export class NativeCameraController {
     const tipY = latToNormY(tip[0])
     const sx = viewportW * 0.5 + (tipX - this.nx) * scale
     const sy = viewportH * 0.5 + (tipY - this.ny) * scale
-    const padX = Math.max(28, viewportW * 0.16)
-    const padTop = Math.max(115, viewportH * 0.2)
-    const padBot = Math.max(66, viewportH * 0.14)
+    const padX = Math.max(28, viewportW * 0.14)
+    const padTop = Math.max(115, viewportH * 0.19)
+    const padBot = Math.max(66, viewportH * 0.13)
     const corrPxX = sx < padX ? sx - padX : sx > viewportW - padX ? sx - (viewportW - padX) : 0
     const corrPxY = sy < padTop ? sy - padTop : sy > viewportH - padBot ? sy - (viewportH - padBot) : 0
     if (corrPxX !== 0 || corrPxY !== 0) {
-      const hardX = sx < Math.max(12, viewportW * 0.06) || sx > viewportW - Math.max(12, viewportW * 0.06)
-      const hardY = sy < Math.max(76, viewportH * 0.12) || sy > viewportH - Math.max(42, viewportH * 0.08)
-      this.nx += (corrPxX * (hardX ? 1 : 0.35)) / scale
-      this.ny = clamp(this.ny + (corrPxY * (hardY ? 1 : 0.35)) / scale, 0.01, 0.99)
-      this.lat = normYToLat(this.ny)
-      this.lng = normXToLng(this.nx)
+      this.targetNX = this.nx + (corrPxX * 0.55) / scale
+      this.targetNY = clamp(this.ny + (corrPxY * 0.55) / scale, 0.01, 0.99)
+      this.autoMoving = true
     }
   }
 
   public step(dt: number, allowStep: boolean, activeTip?: LatLngTuple | null, viewportW = 0, viewportH = 0): boolean {
     if (!allowStep || (!this.autoMoving && !activeTip) || dt <= 0) return false
     if (this.autoMoving) {
-      const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, this.smoothTimePos, this.maxPosSpeed, dt)
-      const [nextNY, nextVY] = smoothDamp(this.ny, this.targetNY, this.velY, this.smoothTimePos, this.maxPosSpeed, dt)
+      // Scale-synchronized panning: when zooming out from a tight city to a wide flight,
+      // softly damp horizontal pan speed until zoom catches up so screen velocity never spikes.
+      const zoomLag = this.zoom - this.targetZoom
+      const effPosSmooth =
+        zoomLag > 0.65 ? this.smoothTimePos * clamp(1 + zoomLag * 0.28, 1, 2.8) : this.smoothTimePos
+      const effMaxPos =
+        zoomLag > 0.65 ? this.maxPosSpeed / clamp(1 + zoomLag * 0.35, 1, 3.2) : this.maxPosSpeed
+
+      const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, effPosSmooth, effMaxPos, dt)
+      const [nextNY, nextVY] = smoothDamp(this.ny, this.targetNY, this.velY, effPosSmooth, effMaxPos, dt)
       const [nextZ, nextVZ] = smoothDamp(this.zoom, this.targetZoom, this.velZ, this.smoothTimeZoom, this.maxZoomSpeed, dt)
       this.nx = nextNX
       this.ny = nextNY
@@ -356,8 +361,9 @@ export class NativeCameraController {
         this.lng = normXToLng(this.nx)
         this.autoMoving = false
       }
+    } else if (activeTip) {
+      this.keepTipInSafeFrame(activeTip, viewportW, viewportH)
     }
-    if (activeTip) this.keepTipInSafeFrame(activeTip, viewportW, viewportH)
     return true
   }
 }

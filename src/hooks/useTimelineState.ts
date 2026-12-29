@@ -1,0 +1,350 @@
+import { useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { detectAllOutroClusters } from '../lib/outroRenderer'
+import { computeSmartSuggestion, MAX_CUSTOM_LEG_SEC, MIN_CUSTOM_LEG_SEC } from '../lib/pacingEngine'
+import {
+  clearPrefs,
+  DEFAULT_TITLE,
+  detectRepeatedPatterns,
+  getLegVisibility,
+} from '../lib/patterns'
+import { compileVisibleLegs } from '../lib/routeCompiler'
+import type {
+  DetectedPattern,
+  ListFilter,
+  OverrideValue,
+  QuickFilter,
+  TravelLeg,
+} from '../lib/types'
+import { useDatasetLoader } from './useDatasetLoader'
+import { usePersistedPrefs } from './usePersistedPrefs'
+
+/**
+ * Coordinates persisted Reel configs, IndexedDB processed dataset, min-distance filter,
+ * smart duration pacing, per-leg custom highlight times, and 3-cluster outro selection.
+ */
+export function useTimelineState(showToast: (msg: string) => void) {
+  const prefs = usePersistedPrefs()
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all')
+  const [yearFilter, setYearFilter] = useState('ALL')
+  const [listFilter, setListFilter] = useState<ListFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const deferredSearch = useDeferredValue(searchQuery)
+
+  const loader = useDatasetLoader({
+    showToast,
+    onHydratedDataset: (_legs, defaultAutoHide) => {
+      prefs.setPatternAutoHide((prev) => (Object.keys(prev).length > 0 ? prev : defaultAutoHide))
+    },
+  })
+
+  const { annotatedLegs, patterns, patternsMap } = useMemo(() => {
+    const detected = detectRepeatedPatterns(loader.allLegs)
+    const map = new Map<string, DetectedPattern>()
+    for (const p of detected.patterns) map.set(p.key, p)
+    return { annotatedLegs: detected.annotatedLegs, patterns: detected.patterns, patternsMap: map }
+  }, [loader.allLegs])
+
+  const getVisibility = useCallback(
+    (leg: TravelLeg) =>
+      getLegVisibility(
+        leg,
+        patternsMap,
+        prefs.manualOverrides,
+        prefs.patternAutoHide,
+        prefs.patternKeepOne,
+        prefs.threshold,
+        prefs.protectFlights,
+        prefs.minDistanceKm,
+      ),
+    [
+      patternsMap,
+      prefs.manualOverrides,
+      prefs.patternAutoHide,
+      prefs.patternKeepOne,
+      prefs.threshold,
+      prefs.protectFlights,
+      prefs.minDistanceKm,
+    ],
+  )
+
+  const availableYears = useMemo(() => {
+    const set = new Set<string>()
+    for (const leg of annotatedLegs) {
+      if (/^\d{4}/.test(leg.date)) set.add(leg.date.slice(0, 4))
+    }
+    return Array.from(set).sort()
+  }, [annotatedLegs])
+
+  const {
+    compiled,
+    hiddenCompiled,
+    compiledDurationMap,
+    outroClusters,
+    totalDuration,
+    totalKm,
+    grandTotalKm,
+    totalYearCount,
+  } = useMemo(() => {
+    const visible: TravelLeg[] = []
+    const hidden: TravelLeg[] = []
+    let yearCount = 0
+    for (const leg of annotatedLegs) {
+      if (yearFilter !== 'ALL' && !leg.date.startsWith(yearFilter)) continue
+      yearCount++
+      const matchesQuick =
+        (quickFilter !== 'flights' || leg.mode === 'FLYING') &&
+        (quickFilter !== 'ground' || leg.mode === 'GROUND') &&
+        (quickFilter !== 'longhaul' || leg.km >= 300)
+      if (matchesQuick && getVisibility(leg).shown) visible.push(leg)
+      else hidden.push(leg)
+    }
+
+    const visCompiled = compileVisibleLegs(
+      visible,
+      true,
+      prefs.targetDurationSec,
+      prefs.legDurationOverrides,
+      loader.roadCache,
+    )
+    const hidCompiled = compileVisibleLegs(hidden, false)
+    const durMap = new Map<string, number>()
+    for (const c of visCompiled.compiled) durMap.set(c.id, c.duration)
+
+    return {
+      compiled: visCompiled.compiled,
+      hiddenCompiled: hidCompiled.compiled,
+      compiledDurationMap: durMap,
+      outroClusters: detectAllOutroClusters(visCompiled.compiled, hidCompiled.compiled),
+      totalDuration: visCompiled.totalDuration,
+      totalKm: visCompiled.totalKm,
+      grandTotalKm: visCompiled.totalKm + hidCompiled.totalKm,
+      totalYearCount: yearCount,
+    }
+  }, [
+    annotatedLegs,
+    yearFilter,
+    quickFilter,
+    getVisibility,
+    prefs.targetDurationSec,
+    prefs.legDurationOverrides,
+    loader.roadCache,
+  ])
+
+  const smartSuggestion = useMemo(() => {
+    const yearLegs = annotatedLegs.filter(
+      (l) => yearFilter === 'ALL' || l.date.startsWith(yearFilter),
+    )
+    return computeSmartSuggestion(yearLegs, prefs.targetDurationSec)
+  }, [annotatedLegs, yearFilter, prefs.targetDurationSec])
+
+  const filteredLegs = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase()
+    return annotatedLegs.filter((leg) => {
+      if (yearFilter !== 'ALL' && !leg.date.startsWith(yearFilter)) return false
+      const vis = getVisibility(leg)
+      if (listFilter === 'shown' && !vis.shown) return false
+      if (listFilter === 'hidden' && vis.shown) return false
+      if (q) {
+        const hay =
+          `${leg.label} ${leg.date} ${leg.source} ${leg.cityStart || ''} ${leg.cityEnd || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [annotatedLegs, yearFilter, listFilter, deferredSearch, getVisibility])
+
+  const toggleLeg = useCallback(
+    (leg: TravelLeg) => {
+      const shown = getVisibility(leg).shown
+      prefs.setManualOverrides((prev) => ({ ...prev, [leg.id]: shown ? 'hide' : 'show' }))
+    },
+    [getVisibility, prefs],
+  )
+
+  const resetLegOverride = useCallback(
+    (legId: string) => {
+      prefs.setManualOverrides((prev) => {
+        const next = { ...prev }
+        delete next[legId]
+        return next
+      })
+    },
+    [prefs],
+  )
+
+  const setLegCustomDuration = useCallback(
+    (legId: string, sec: number | null) => {
+      prefs.setLegDurationOverrides((prev) => {
+        const next = { ...prev }
+        if (sec === null) delete next[legId]
+        else next[legId] = Math.max(MIN_CUSTOM_LEG_SEC, Math.min(MAX_CUSTOM_LEG_SEC, sec))
+        return next
+      })
+      showToast(sec === null ? 'Leg timing reset to Auto' : `Highlight time set to ${sec.toFixed(1)}s`)
+    },
+    [prefs, showToast],
+  )
+
+  const toggleOutroCluster = useCallback(
+    (clusterId: string) => {
+      prefs.setSelectedOutroClusters((prev) => {
+        const base = prev.length > 0 ? prev : outroClusters.slice(0, 3).map((c) => c.id)
+        if (base.includes(clusterId)) {
+          if (base.length <= 1) {
+            showToast('Keep at least 1 cluster selected for outro')
+            return base
+          }
+          return base.filter((id) => id !== clusterId)
+        }
+        if (base.length >= 3) {
+          showToast('Replaced oldest slot (max 3 outro clusters)')
+          return [...base.slice(1), clusterId]
+        }
+        return [...base, clusterId]
+      })
+    },
+    [outroClusters, prefs, showToast],
+  )
+
+  const applySmartSuggestion = useCallback(() => {
+    if (!smartSuggestion) return
+    const keepSet = new Set(smartSuggestion.recommendedIds)
+    const nextOverrides: Record<string, OverrideValue> = {}
+    for (const leg of annotatedLegs) {
+      if (yearFilter !== 'ALL' && !leg.date.startsWith(yearFilter)) continue
+      nextOverrides[leg.id] = keepSet.has(leg.id) ? 'show' : 'hide'
+    }
+    prefs.setManualOverrides(nextOverrides)
+    if (prefs.targetDurationSec <= 0) prefs.setTargetDurationSec(smartSuggestion.targetSec)
+    showToast(`Applied Smart Pick: ${smartSuggestion.recommendedIds.length} trips`)
+  }, [annotatedLegs, yearFilter, smartSuggestion, prefs, showToast])
+
+  const togglePattern = useCallback(
+    (key: string) => {
+      prefs.setPatternAutoHide((prev) => {
+        const nextHide = !prev[key]
+        if (nextHide) prefs.setPatternKeepOne((k) => ({ ...k, [key]: false }))
+        return { ...prev, [key]: nextHide }
+      })
+    },
+    [prefs],
+  )
+
+  const toggleKeepOne = useCallback(
+    (key: string) => {
+      prefs.setPatternKeepOne((prev) => {
+        const next = !prev[key]
+        if (next) prefs.setPatternAutoHide((h) => ({ ...h, [key]: false }))
+        showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
+        return { ...prev, [key]: next }
+      })
+    },
+    [prefs, showToast],
+  )
+
+  const selectAllFiltered = useCallback(() => {
+    prefs.setManualOverrides((prev) => {
+      const next = { ...prev }
+      for (const l of filteredLegs) next[l.id] = 'show'
+      return next
+    })
+    showToast('All filtered trips turned ON')
+  }, [filteredLegs, prefs, showToast])
+
+  const unselectAllFiltered = useCallback(() => {
+    prefs.setManualOverrides((prev) => {
+      const next = { ...prev }
+      for (const l of filteredLegs) next[l.id] = 'hide'
+      return next
+    })
+    showToast('All filtered trips turned OFF')
+  }, [filteredLegs, prefs, showToast])
+
+  const invertFiltered = useCallback(() => {
+    prefs.setManualOverrides((prev) => {
+      const next = { ...prev }
+      for (const l of filteredLegs) next[l.id] = getVisibility(l).shown ? 'hide' : 'show'
+      return next
+    })
+    showToast('Inverted selection')
+  }, [filteredLegs, getVisibility, prefs, showToast])
+
+  const resetAutoDefaults = useCallback(() => {
+    prefs.setManualOverrides({})
+    prefs.setPatternAutoHide({ ...loader.defaultAutoHideRef.current })
+    prefs.setPatternKeepOne({})
+    prefs.setMinDistanceKm(0)
+    prefs.setLegDurationOverrides({})
+    showToast('Reset to smart auto-selection defaults')
+  }, [loader.defaultAutoHideRef, prefs, showToast])
+
+  const importFile = useCallback(
+    (file: File, mode: 'replace' | 'merge', onLoaded: () => void) => {
+      loader.importFile(file, mode, (_nextLegs, autoHide) => {
+        prefs.setManualOverrides({})
+        prefs.setPatternAutoHide(autoHide)
+        prefs.setPatternKeepOne({})
+        prefs.setLegDurationOverrides({})
+        prefs.setSelectedOutroClusters([])
+        setYearFilter('ALL')
+        setQuickFilter('all')
+        onLoaded()
+      })
+    },
+    [loader, prefs],
+  )
+
+  const resetSavedData = useCallback(
+    (onReset: (nextTitle: string) => void) => {
+      loader.clearDataset()
+      clearPrefs()
+      prefs.resetAllPrefsState()
+      setYearFilter('ALL')
+      setQuickFilter('all')
+      onReset(DEFAULT_TITLE)
+      showToast('Cleared dataset & saved preferences')
+    },
+    [loader, prefs, showToast],
+  )
+
+  return {
+    ...prefs,
+    hasData: loader.allLegs.length > 0,
+    isProcessing: loader.isProcessing,
+    uploadStatus: loader.uploadStatus,
+    setLegCustomDuration,
+    outroClusters,
+    toggleOutroCluster,
+    smartSuggestion,
+    applySmartSuggestion,
+    quickFilter,
+    setQuickFilter,
+    yearFilter,
+    setYearFilter,
+    listFilter,
+    setListFilter,
+    searchQuery,
+    setSearchQuery,
+    patterns,
+    availableYears,
+    compiled,
+    hiddenCompiled,
+    compiledDurationMap,
+    totalDuration,
+    totalKm,
+    grandTotalKm,
+    totalYearCount,
+    filteredLegs,
+    getVisibility,
+    toggleLeg,
+    resetLegOverride,
+    togglePattern,
+    toggleKeepOne,
+    selectAllFiltered,
+    unselectAllFiltered,
+    invertFiltered,
+    resetAutoDefaults,
+    importFile,
+    resetSavedData,
+  }
+}

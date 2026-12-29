@@ -1,8 +1,8 @@
 import { NEON_COLORS } from './data'
 import { formatLegLabel } from './geocoder'
 import { haversineKm } from './geometry'
-import { matchGazetteer } from './placeGazetteer'
-import type { LatLngTuple, TravelLeg, TravelMode } from './types'
+import { matchGazetteer, matchNearestAirport } from './placeGazetteer'
+import type { LatLngTuple, TransportType, TravelLeg, TravelMode } from './types'
 
 export interface RawSegment {
   id: string
@@ -30,44 +30,28 @@ function resolveTransport(
   startMs: number,
   endMs: number,
   bothAirports: boolean,
-): {
-  mode: TravelMode
-  prefix: string
-  isMicroWalk: boolean
-} {
+): { mode: TravelMode; transport: TransportType; prefix: string; isMicroWalk: boolean } {
   const u = rawType.toUpperCase()
-  const durHrs =
-    Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
-      ? (endMs - startMs) / 3600000
-      : NaN
+  const durHrs = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? (endMs - startMs) / 3600000 : NaN
   const impliedKmh = Number.isFinite(durHrs) && durHrs > 0.08 ? km / durHrs : NaN
-
-  // Only classify as FLYING if explicitly flying, airport-to-airport, aircraft speed (> 230 km/h),
-  // or transcontinental (> 1,500 km without road timestamps). Never misclassify 400 km buses/drives!
   const isFlight =
     u.includes('FLY') ||
     (bothAirports && km > 60) ||
     (Number.isFinite(impliedKmh) && impliedKmh > 230 && km > 80) ||
     (!Number.isFinite(impliedKmh) && km > 1500)
 
-  if (isFlight) return { mode: 'FLYING', prefix: 'Flight', isMicroWalk: false }
+  if (isFlight) return { mode: 'FLYING', transport: 'flight', prefix: 'Flight', isMicroWalk: false }
   if (u.includes('BUS')) {
     const hr = Number.isFinite(startMs) ? new Date(startMs).getHours() : 12
-    const isOvernight = km >= 180 && (hr >= 19 || hr <= 6)
-    return { mode: 'GROUND', prefix: isOvernight ? 'Sleeper Bus' : 'Bus', isMicroWalk: false }
+    return { mode: 'GROUND', transport: 'bus', prefix: km >= 180 && (hr >= 19 || hr <= 6) ? 'Sleeper Bus' : 'Bus', isMicroWalk: false }
   }
-  if (u.includes('TRAIN') || u.includes('SUBWAY') || u.includes('TRAM') || u.includes('RAIL')) {
-    return { mode: 'GROUND', prefix: 'Train', isMicroWalk: false }
-  }
-  if (u.includes('FERRY') || u.includes('BOAT') || u.includes('SAIL')) {
-    return { mode: 'GROUND', prefix: 'Ferry', isMicroWalk: false }
-  }
-  if (u.includes('MOTORCYCL')) return { mode: 'GROUND', prefix: 'Ride', isMicroWalk: false }
-  if (u.includes('CYCL')) return { mode: 'GROUND', prefix: 'Cycle', isMicroWalk: km < 10 }
-  if (u.includes('WALK') || u.includes('RUN')) {
-    return { mode: 'GROUND', prefix: 'Walk', isMicroWalk: km < 8 }
-  }
-  return { mode: 'GROUND', prefix: 'Drive', isMicroWalk: false }
+  if (u.includes('TRAIN') || u.includes('SUBWAY') || u.includes('TRAM') || u.includes('RAIL')) return { mode: 'GROUND', transport: 'train', prefix: 'Train', isMicroWalk: false }
+  if (u.includes('FERRY') || u.includes('BOAT') || u.includes('SAIL')) return { mode: 'GROUND', transport: 'ferry', prefix: 'Ferry', isMicroWalk: false }
+  if (u.includes('MOTORCYCL')) return { mode: 'GROUND', transport: 'motorcycle', prefix: 'Ride', isMicroWalk: false }
+  if (u.includes('CYCL')) return { mode: 'GROUND', transport: 'bike', prefix: 'Cycle', isMicroWalk: km < 10 }
+  if (u.includes('RUN')) return { mode: 'GROUND', transport: 'run', prefix: 'Run', isMicroWalk: km < 8 }
+  if (u.includes('WALK')) return { mode: 'GROUND', transport: 'walk', prefix: 'Walk', isMicroWalk: km < 8 }
+  return { mode: 'GROUND', transport: 'car', prefix: 'Drive', isMicroWalk: false }
 }
 
 /**
@@ -228,12 +212,22 @@ export function curateTimelineLegs(
   const defaultAutoHidePatterns: Record<string, boolean> = {}
   let neonIdx = 0
 
+  const isNearFlightDate = (dateStr: string): boolean => {
+    if (flightDates.has(dateStr)) return true
+    const ms = Date.parse(`${dateStr}T12:00:00Z`)
+    if (!Number.isFinite(ms)) return false
+    const prev = new Date(ms - 86_400_000).toISOString().slice(0, 10)
+    const next = new Date(ms + 86_400_000).toISOString().slice(0, 10)
+    return flightDates.has(prev) || flightDates.has(next)
+  }
+
   const legs: TravelLeg[] = merged.map((seg) => {
-    const startPt = seg.coords[0]
-    const endPt = seg.coords[seg.coords.length - 1]
+    let coords = seg.coords
+    let startPt = coords[0]
+    let endPt = coords[coords.length - 1]
     const startGaz = matchGazetteer(startPt)
     const endGaz = matchGazetteer(endPt)
-    const { mode, prefix, isMicroWalk } = resolveTransport(
+    const { mode, transport, prefix, isMicroWalk } = resolveTransport(
       seg.rawType,
       seg.km,
       seg.startMs,
@@ -241,19 +235,39 @@ export function curateTimelineLegs(
       Boolean(startGaz?.isAirport && endGaz?.isAirport),
     )
 
+    // Always snap FLYING legs cleanly Airport -> Airport so planes never take off/land at houses/city centers
+    let snappedStartAirport = startGaz?.isAirport ? startGaz : null
+    let snappedEndAirport = endGaz?.isAirport ? endGaz : null
+    let legKm = seg.km
+    if (mode === 'FLYING') {
+      const nearS = snappedStartAirport ?? matchNearestAirport(startPt, 75)
+      const nearE = snappedEndAirport ?? matchNearestAirport(endPt, 75)
+      if (nearS && (!nearE || nearS.label !== nearE.label)) {
+        snappedStartAirport = nearS
+        startPt = [nearS.lat, nearS.lng]
+      }
+      if (nearE && (!snappedStartAirport || nearE.label !== snappedStartAirport.label)) {
+        snappedEndAirport = nearE
+        endPt = [nearE.lat, nearE.lng]
+      }
+      coords = [startPt, endPt]
+      const airKm = Math.round(haversineKm(startPt, endPt))
+      if (airKm > 20) legKm = airKm
+    }
+
     const nearHomeStart = home !== null && haversineKm(startPt, home) <= 1.2
     const nearHomeEnd = home !== null && haversineKm(endPt, home) <= 1.2
     const nearWorkStart = work !== null && haversineKm(startPt, work) <= 1.2
     const nearWorkEnd = work !== null && haversineKm(endPt, work) <= 1.2
 
     const crowFliesKm = haversineKm(startPt, endPt)
-    const displacementRatio = seg.km > 0.5 ? crowFliesKm / seg.km : 1
+    const displacementRatio = legKm > 0.5 ? crowFliesKm / legKm : 1
 
     const isAirportTransfer =
       mode === 'GROUND' &&
-      seg.km < 95 &&
+      legKm < 110 &&
       (startGaz?.isAirport || endGaz?.isAirport) &&
-      flightDates.has(seg.date)
+      isNearFlightDate(seg.date)
 
     const isCommute =
       mode === 'GROUND' &&
@@ -296,21 +310,11 @@ export function curateTimelineLegs(
       !isShortPingPong &&
       (isMicroWalk || seg.km < 18)
 
-    const resolveEndpoint = (
-      hint: string | undefined,
-      gaz: ReturnType<typeof matchGazetteer>,
-      nearHome: boolean,
-      nearWork: boolean,
-    ): string | undefined => {
-      if (gaz?.isAirport) return gaz.label
-      if (hint) return hint
-      if (nearHome) return 'Home'
-      if (nearWork) return 'Work'
-      return gaz?.label
-    }
+    const resolveEndpoint = (hint: string | undefined, gaz: ReturnType<typeof matchGazetteer>, nearHome: boolean, nearWork: boolean): string | undefined =>
+      gaz?.isAirport ? gaz.label : hint || (nearHome ? 'Home' : nearWork ? 'Work' : gaz?.label)
 
-    const startName = resolveEndpoint(seg.hintStart, startGaz, nearHomeStart, nearWorkStart)
-    const endName = resolveEndpoint(seg.hintEnd, endGaz, nearHomeEnd, nearWorkEnd)
+    const startName = resolveEndpoint(seg.hintStart, snappedStartAirport ?? startGaz, nearHomeStart, nearWorkStart)
+    const endName = resolveEndpoint(seg.hintEnd, snappedEndAirport ?? endGaz, nearHomeEnd, nearWorkEnd)
 
     let finalPrefix = prefix
     let patternHint: string | undefined
@@ -363,10 +367,11 @@ export function curateTimelineLegs(
       month: seg.month,
       label,
       activityPrefix: finalPrefix,
-      coords: seg.coords,
-      km: seg.km,
+      coords,
+      km: legKm,
       source: 'GPS',
       mode,
+      transport,
       cityStart: startName,
       cityEnd: endName,
       color,

@@ -58,14 +58,14 @@ export function VirtualizedTripsList({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollParentRef.current,
-    estimateSize: (index) => (rows[index]?.kind === 'month' ? 26 : 70),
+    estimateSize: (index) => (rows[index]?.kind === 'month' ? 30 : 80),
     overscan: 8,
   })
 
   if (rows.length === 0) {
     return (
-      <div className="p-5 text-center text-[12px] text-slate-500">
-        No legs match your search/filter.
+      <div className="p-6 text-center text-[13px] leading-5 text-zinc-500">
+        No trips match your search or filter.
       </div>
     )
   }
@@ -96,10 +96,10 @@ export function VirtualizedTripsList({
                 width: '100%',
                 transform: `translateY(${vRow.start}px)`,
               }}
-              className="pb-[7px]"
+              className="pb-2"
             >
               {row.kind === 'month' ? (
-                <div className="pt-1 px-0.5 text-[10px] font-extrabold tracking-[0.08em] text-slate-400 uppercase">
+                <div className="px-0.5 pt-1.5 text-[11px] leading-4 font-semibold tracking-[0.06em] text-zinc-400 uppercase">
                   {row.month}
                 </div>
               ) : (

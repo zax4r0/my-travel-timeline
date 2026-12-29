@@ -5,7 +5,9 @@ import { startCanvasReelRecording, type ReelRecorderSession } from '../lib/reelR
 import type {
   CanvasHudSnapshot,
   CompiledLeg,
+  HudFontId,
   MapLayer,
+  OutroBackdrop,
   OutroCluster,
   OutroStyle,
 } from '../lib/types'
@@ -19,7 +21,10 @@ interface PlaybackOptions {
   outroClusters: OutroCluster[]
   selectedOutroClusters: string[]
   outroStyle: OutroStyle
+  outroBackdrop: OutroBackdrop
+  hudFont: HudFontId
   mapLayer: MapLayer
+  showWeather: boolean
   totalDuration: number
   totalKm: number
   grandTotalKm: number
@@ -40,7 +45,10 @@ export function useTimelinePlayback({
   outroClusters,
   selectedOutroClusters,
   outroStyle,
+  outroBackdrop,
+  hudFont,
   mapLayer,
+  showWeather,
   totalDuration,
   totalKm,
   grandTotalKm,
@@ -80,6 +88,9 @@ export function useTimelinePlayback({
   const clustersRef = useRef(outroClusters)
   const selectedClustersRef = useRef(selectedOutroClusters)
   const outroStyleRef = useRef(outroStyle)
+  const outroBackdropRef = useRef(outroBackdrop)
+  const hudFontRef = useRef(hudFont)
+  const showWeatherRef = useRef(showWeather)
   const totalDurRef = useRef(totalDuration)
   const totalKmRef = useRef(totalKm)
   const grandKmRef = useRef(grandTotalKm)
@@ -90,6 +101,9 @@ export function useTimelinePlayback({
   clustersRef.current = outroClusters
   selectedClustersRef.current = selectedOutroClusters
   outroStyleRef.current = outroStyle
+  outroBackdropRef.current = outroBackdrop
+  hudFontRef.current = hudFont
+  showWeatherRef.current = showWeather
   totalDurRef.current = totalDuration
   totalKmRef.current = totalKm
   grandKmRef.current = grandTotalKm
@@ -123,7 +137,7 @@ export function useTimelinePlayback({
       if (hudTextRef.current) hudTextRef.current.textContent = caption
       if (counterRef.current) counterRef.current.textContent = counter
       return isRecordingRef.current
-        ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor } satisfies CanvasHudSnapshot)
+        ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor, hudFont: hudFontRef.current } satisfies CanvasHudSnapshot)
         : null
     }
 
@@ -162,7 +176,7 @@ export function useTimelinePlayback({
       const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`)
       mapHandleRef.current?.drawFrame({
         legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
-        outroStyle: outroStyleRef.current,
+        outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
         activeIdx: count, easedProgress: 1, isFinished: true, finaleAlpha,
         pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
       })
@@ -184,22 +198,16 @@ export function useTimelinePlayback({
     if (idx !== fittedIdxRef.current || forceSnapCamera) {
       fittedIdxRef.current = idx
       finaleRef.current = false
-      mapHandleRef.current?.choreographLeg(
-        leg,
-        isRecordingRef.current ? 1 : speedRef.current,
-        forceSnapCamera,
-        legs[idx + 1],
-      )
+      mapHandleRef.current?.choreographLeg(legs, idx, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
     }
 
-    const hudOverlay = syncHud(
-      formatKm(leg.prevKm + leg.km * eased), leg.month, `${leg.label} · +${formatKm(leg.km)}`, leg.color, `${idx + 1}/${count}`,
-    )
+    const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, `${leg.label} · +${formatKm(leg.km)}`, leg.color, `${idx + 1}/${count}`)
     mapHandleRef.current?.drawFrame({
       legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
-      outroStyle: outroStyleRef.current,
+      outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
       activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
-      pulsePhase: pulsePhaseRef.current, dt, isPlaying: isPlayingRef.current, allowCameraStep: true, hudOverlay,
+      pulsePhase: pulsePhaseRef.current, dt, speed: isRecordingRef.current ? 1 : speedRef.current,
+      isPlaying: isPlayingRef.current, allowCameraStep: true, hudOverlay,
     })
   }, [mapHandleRef])
 
@@ -215,7 +223,7 @@ export function useTimelinePlayback({
       currentTimeRef.current = 0
     }
     renderFrame(currentTimeRef.current, 0, false)
-  }, [compiled, totalDuration, selectedOutroClusters, outroStyle, renderFrame])
+  }, [compiled, totalDuration, selectedOutroClusters, outroStyle, outroBackdrop, showWeather, renderFrame])
 
   useEffect(() => {
     let rafId = 0
@@ -240,8 +248,9 @@ export function useTimelinePlayback({
         }
       } else if (
         compiledRef.current.length > 0 &&
-        (mapHandleRef.current?.isCameraAnimating() || activeIdxRef.current >= 0 || finaleRef.current)
+        mapHandleRef.current?.isCameraAnimating()
       ) {
+        // Only paint while paused if camera is still smoothly settling (0 idle GPU/CPU spin!)
         renderFrame(currentTimeRef.current, dt)
       }
       rafId = requestAnimationFrame(tick)
@@ -257,23 +266,15 @@ export function useTimelinePlayback({
 
   const handleStartRecordReel = useCallback(() => {
     const canvas = mapHandleRef.current?.getCanvasElement()
-    if (!canvas || compiledRef.current.length === 0) {
-      showToast('Upload a Timeline.json first to record a Reel')
-      return
-    }
+    if (!canvas || compiledRef.current.length === 0) { showToast('Upload a Timeline.json first to record a Reel'); return }
     recorderRef.current?.cancel()
     const session = startCanvasReelRecording(
       canvas,
       titleRef.current || 'travel-timeline-reel',
       (fileName) => showToast(`Saved video: ${fileName}`),
-      (err) => {
-        isRecordingRef.current = false
-        setIsRecording(false)
-        showToast(err)
-      },
+      (err) => { isRecordingRef.current = false; setIsRecording(false); showToast(err) },
     )
     if (!session) return
-
     recorderRef.current = session
     isRecordingRef.current = true
     setIsRecording(true)
@@ -283,14 +284,12 @@ export function useTimelinePlayback({
     finaleRef.current = false
     setIsPlaying(true)
     renderFrame(0, 0, true)
-    showToast('Recording Reel video — auto-downloads after 3s outro')
+    showToast('Recording 2K Reel — auto-downloads after 3s outro')
   }, [mapHandleRef, renderFrame, showToast])
 
   const handleCancelRecordReel = useCallback(() => {
-    if (recorderRef.current) {
-      recorderRef.current.cancel()
-      recorderRef.current = null
-    }
+    recorderRef.current?.cancel()
+    recorderRef.current = null
     isRecordingRef.current = false
     setIsRecording(false)
     showToast('Recording cancelled')

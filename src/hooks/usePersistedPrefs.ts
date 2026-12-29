@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, MapLayer, OutroStyle, OverrideValue } from '../lib/types'
+import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -15,9 +15,12 @@ export function usePersistedPrefs() {
   const [mapLayer, setMapLayer] = useState<MapLayer>('satellite')
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16')
   const [outroStyle, setOutroStyle] = useState<OutroStyle>('constellation')
+  const [outroBackdrop, setOutroBackdrop] = useState<OutroBackdrop>('map')
+  const [hudFont, setHudFont] = useState<HudFontId>('geist')
   const [targetDurationSec, setTargetDurationSec] = useState(0)
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
+  const [showWeather, setShowWeather] = useState(false)
   const [title, setTitle] = useState(DEFAULT_TITLE)
   const [hydrated, setHydrated] = useState(false)
 
@@ -32,9 +35,12 @@ export function usePersistedPrefs() {
     if (saved.mapLayer) setMapLayer(saved.mapLayer)
     if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
     if (saved.outroStyle) setOutroStyle(saved.outroStyle)
+    if (saved.outroBackdrop) setOutroBackdrop(saved.outroBackdrop)
+    if (saved.hudFont) setHudFont(saved.hudFont)
     if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
+    if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
     if (saved.title) setTitle(saved.title)
     setHydrated(true)
   }, [])
@@ -51,9 +57,12 @@ export function usePersistedPrefs() {
       mapLayer,
       aspectRatio,
       outroStyle,
+      outroBackdrop,
+      hudFont,
       targetDurationSec,
       legDurationOverrides,
       selectedOutroClusters,
+      showWeather,
       title,
     })
   }, [
@@ -67,9 +76,12 @@ export function usePersistedPrefs() {
     mapLayer,
     aspectRatio,
     outroStyle,
+    outroBackdrop,
+    hudFont,
     targetDurationSec,
     legDurationOverrides,
     selectedOutroClusters,
+    showWeather,
     title,
   ])
 
@@ -83,9 +95,12 @@ export function usePersistedPrefs() {
     setMapLayer('satellite')
     setAspectRatio('9:16')
     setOutroStyle('constellation')
+    setOutroBackdrop('map')
+    setHudFont('geist')
     setTargetDurationSec(0)
     setLegDurationOverrides({})
     setSelectedOutroClusters([])
+    setShowWeather(false)
     setTitle(DEFAULT_TITLE)
   }
 
@@ -108,12 +123,18 @@ export function usePersistedPrefs() {
     setAspectRatio,
     outroStyle,
     setOutroStyle,
+    outroBackdrop,
+    setOutroBackdrop,
+    hudFont,
+    setHudFont,
     targetDurationSec,
     setTargetDurationSec,
     legDurationOverrides,
     setLegDurationOverrides,
     selectedOutroClusters,
     setSelectedOutroClusters,
+    showWeather,
+    setShowWeather,
     title,
     setTitle,
     resetAllPrefsState,

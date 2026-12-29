@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { enrichLegsWithPlaceNames } from '../lib/geocoder'
-import { matchGazetteer } from '../lib/placeGazetteer'
+import { enrichLegsWithPlaceNames, formatLegLabel } from '../lib/geocoder'
+import { haversineKm } from '../lib/geometry'
+import { matchGazetteer, matchNearestAirport } from '../lib/placeGazetteer'
 import {
   enrichGroundLegsWithRoads,
   loadRoadCache,
@@ -25,24 +26,47 @@ interface DatasetLoaderCallbacks {
 }
 
 /**
- * Normalize any legacy saved legs that were misclassified as FLYING under older rules
- * (e.g., 400 km sleeper buses between non-airport towns) back to GROUND so they trace real roads.
+ * Repair legacy cached datasets on restore:
+ *  1. Demote misclassified <1200 km non-airport legs back to GROUND so they trace real roads.
+ *  2. Snap ALL FLYING legs strictly Airport -> Airport (coords + labels) so flights never
+ *     start/end at a city house or train station.
  */
 function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
   return legs.map((leg) => {
-    if (leg.mode !== 'FLYING' || leg.km > 1200) return leg
+    if (leg.mode !== 'FLYING' || leg.coords.length < 2) return leg
     const s = leg.coords[0]
     const e = leg.coords[leg.coords.length - 1]
     if (!s || !e) return leg
-    const sg = matchGazetteer(s)
-    const eg = matchGazetteer(e)
-    const isAirportToAirport = Boolean(sg?.isAirport && eg?.isAirport)
-    if (!isAirportToAirport && !leg.label.includes('QR ') && !leg.label.includes('Airport')) {
+
+    if (leg.km <= 1200) {
+      const sg = matchGazetteer(s)
+      const eg = matchGazetteer(e)
+      const isAirportToAirport = Boolean(sg?.isAirport && eg?.isAirport)
+      if (!isAirportToAirport && !leg.label.includes('QR ') && !leg.label.includes('Airport')) {
+        return {
+          ...leg,
+          mode: 'GROUND' as const,
+          transport: leg.km >= 180 ? ('bus' as const) : ('car' as const),
+          activityPrefix: leg.km >= 180 ? 'Drive' : leg.activityPrefix,
+          label: leg.label.replace(/^Flight:/, 'Drive:'),
+        }
+      }
+    }
+
+    // Snap confirmed flights strictly Airport -> Airport
+    const nearS = matchNearestAirport(s, 75)
+    const nearE = matchNearestAirport(e, 75)
+    if (nearS && nearE && nearS.label !== nearE.label) {
+      const startCoord: [number, number] = [nearS.lat, nearS.lng]
+      const endCoord: [number, number] = [nearE.lat, nearE.lng]
+      const airKm = Math.round(haversineKm(startCoord, endCoord))
       return {
         ...leg,
-        mode: 'GROUND' as const,
-        activityPrefix: leg.km >= 180 ? 'Drive' : leg.activityPrefix,
-        label: leg.label.replace(/^Flight:/, 'Drive:'),
+        coords: [startCoord, endCoord],
+        km: airKm > 20 ? airKm : leg.km,
+        cityStart: nearS.label,
+        cityEnd: nearE.label,
+        label: formatLegLabel('Flight', nearS.label, nearE.label),
       }
     }
     return leg
@@ -68,6 +92,8 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
   const onHydratedRef = useRef(onHydratedDataset)
   onHydratedRef.current = onHydratedDataset
 
+  const skipNextSaveRef = useRef(false)
+
   useEffect(() => {
     let cancelled = false
     setRoadCache(loadRoadCache())
@@ -75,6 +101,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
       if (cancelled || !stored || stored.legs.length === 0) return
       const repaired = repairLegacyFlightModes(stored.legs)
       defaultAutoHideRef.current = stored.defaultAutoHidePatterns || {}
+      skipNextSaveRef.current = true
       setAllLegs(repaired)
       setUploadStatus(stored.uploadStatus || `Restored ${repaired.length} processed trips`)
       onHydratedRef.current(repaired, defaultAutoHideRef.current, stored.uploadStatus)
@@ -87,6 +114,11 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
 
   useEffect(() => {
     if (allLegs.length === 0) return
+    // Skip redundant IndexedDB write immediately after hydrating the exact same dataset
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
     const timer = setTimeout(() => {
       void saveProcessedDataset({
         legs: allLegs,
@@ -94,7 +126,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
         uploadStatus: statusRef.current,
         savedAt: Date.now(),
       })
-    }, 600)
+    }, 800)
     return () => clearTimeout(timer)
   }, [allLegs, uploadStatus])
 

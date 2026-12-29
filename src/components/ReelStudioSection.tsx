@@ -1,13 +1,29 @@
-import { memo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
+import {
+  CheckCircle2,
+  ChevronDown,
+  Clapperboard,
+  CloudSun,
+  Eye,
+  Loader2,
+  Sparkles,
+  Square,
+  Video,
+} from 'lucide-react'
+import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
+import { HUD_FONTS } from '../lib/hudFonts'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import type {
   AspectRatio,
+  HudFontId,
+  OutroBackdrop,
   OutroCluster,
   OutroStyle,
   PreloadStatus,
   SmartSuggestion,
 } from '../lib/types'
+import { Badge, Button, CollapsibleBody, SearchInput, SectionCard, Switch } from './ui/primitives'
 
 interface ReelStudioSectionProps {
   hasData: boolean
@@ -16,6 +32,13 @@ interface ReelStudioSectionProps {
   onAspectRatioChange: (ratio: AspectRatio) => void
   outroStyle: OutroStyle
   onOutroStyleChange: (style: OutroStyle) => void
+  outroBackdrop: OutroBackdrop
+  onOutroBackdropChange: (backdrop: OutroBackdrop) => void
+  hudFont: HudFontId
+  onHudFontChange: (font: HudFontId) => void
+  showWeather: boolean
+  weatherLoading: boolean
+  onToggleWeather: (next: boolean) => void
   targetDurationSec: number
   actualTotalSec: number
   onTargetDurationChange: (sec: number) => void
@@ -32,55 +55,33 @@ interface ReelStudioSectionProps {
 }
 
 const DURATION_PRESETS = [
-  { label: 'Auto', sec: 0 },
-  { label: '15s', sec: 15 },
-  { label: '30s', sec: 30 },
-  { label: '45s', sec: 45 },
-  { label: '60s', sec: 60 },
+  { label: 'Auto', sec: 0 }, { label: '15s', sec: 15 }, { label: '30s', sec: 30 }, { label: '35s', sec: 35 }, { label: '45s', sec: 45 }, { label: '60s', sec: 60 },
 ] as const
 
 const ASPECT_OPTIONS: Array<{ key: AspectRatio; label: string }> = [
-  { key: '9:16', label: '9:16 Reels' },
-  { key: '4:5', label: '4:5 Feed' },
-  { key: '1:1', label: '1:1' },
-  { key: 'full', label: 'Full' },
+  { key: '9:16', label: '9:16' }, { key: '4:5', label: '4:5' }, { key: '1:1', label: '1:1' }, { key: 'full', label: 'Full' },
 ]
 
 const OUTRO_STYLE_OPTIONS: Array<{ key: OutroStyle; label: string }> = [
-  { key: 'constellation', label: 'Neon Dock' },
-  { key: 'blueprint', label: 'Blueprint' },
-  { key: 'cinematic', label: 'Cinematic' },
-  { key: 'minimal', label: 'Minimal' },
+  { key: 'constellation', label: 'Neon' }, { key: 'blueprint', label: 'Blueprint' }, { key: 'cinematic', label: 'Cinematic' }, { key: 'minimal', label: 'Minimal' },
+]
+
+const OUTRO_BACKDROP_OPTIONS: Array<{ key: OutroBackdrop; label: string }> = [
+  { key: 'map', label: 'Map Atlas' }, { key: 'vector', label: 'Dark Vector' }, { key: 'black', label: 'Pure Black' },
 ]
 
 /**
- * Reel Studio & Outro Picker:
- *  - Frame ratio (2K export), target video duration with smart pick suggester
- *  - 4 pro outro styles + choose ANY 3 detected clusters with live preview update
- *  - Map tile asset pre-cache gate before allowing 2K Render/Export
+ * shadcn/ui Reel Studio, Optional Historical Weather, Searchable Outro Cluster Picker & 2K Exporter.
  */
 export const ReelStudioSection = memo(function ReelStudioSection({
-  hasData,
-  locked,
-  aspectRatio,
-  onAspectRatioChange,
-  outroStyle,
-  onOutroStyleChange,
-  targetDurationSec,
-  actualTotalSec,
-  onTargetDurationChange,
-  smartSuggestion,
-  onApplySmartSuggestion,
-  outroClusters,
-  selectedOutroClusters,
-  onToggleOutroCluster,
-  onPreviewOutro,
-  preloadStatus,
-  isRecording,
-  onStartRecordReel,
-  onCancelRecordReel,
+  hasData, locked, aspectRatio, onAspectRatioChange, outroStyle, onOutroStyleChange,
+  outroBackdrop, onOutroBackdropChange, hudFont, onHudFontChange, showWeather, weatherLoading, onToggleWeather,
+  targetDurationSec, actualTotalSec, onTargetDurationChange, smartSuggestion, onApplySmartSuggestion,
+  outroClusters, selectedOutroClusters, onToggleOutroCluster, onPreviewOutro,
+  preloadStatus, isRecording, onStartRecordReel, onCancelRecordReel,
 }: ReelStudioSectionProps) {
   const [open, setOpen] = useState(true)
+  const [clusterSearch, setClusterSearch] = useState('')
 
   const activeSet = new Set(
     selectedOutroClusters.length > 0
@@ -88,75 +89,91 @@ export const ReelStudioSection = memo(function ReelStudioSection({
       : outroClusters.slice(0, 3).map((c) => c.id),
   )
 
+  const filteredClusters = useMemo(() => {
+    const q = clusterSearch.trim().toLowerCase()
+    if (!q) return outroClusters
+    return outroClusters.filter((c) => c.title.toLowerCase().includes(q))
+  }, [outroClusters, clusterSearch])
+
   const pct =
     preloadStatus.total > 0
       ? Math.min(100, Math.round((preloadStatus.loaded / preloadStatus.total) * 100))
       : 100
 
   return (
-    <section className="shrink-0 overflow-hidden rounded-[14px] border border-white/10 bg-white/[0.025]">
+    <SectionCard>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center justify-between bg-transparent px-3 py-2.5 text-[11px] font-extrabold tracking-[0.05em] text-slate-200 uppercase hover:bg-white/[0.03]"
+        className="flex w-full cursor-pointer items-center justify-between px-3.5 py-3 text-[13px] leading-5 font-semibold text-zinc-100 transition-colors hover:bg-zinc-900"
       >
-        <span>Reel Studio &amp; 2K Export ({Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s)</span>
-        <span>{open ? '▾' : '▸'}</span>
+        <span className="inline-flex items-center gap-2">
+          <Clapperboard className="h-4 w-4 text-zinc-400" />
+          <span>Reel Studio &amp; 2K Export</span>
+          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s</Badge>
+        </span>
+        <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform duration-200', open ? '' : '-rotate-90')} />
       </button>
 
-      {open ? (
-        <div className="flex flex-col gap-2.5 px-3 pb-3">
-          {/* Config fields disabled while playing or rendering */}
-          <div className={`flex flex-col gap-2.5 ${locked ? 'pointer-events-none opacity-55' : ''}`}>
-            {/* Aspect Ratio */}
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold tracking-[0.04em] text-slate-400 uppercase">
-                Frame Ratio (2K Output)
-              </span>
-              <div className="grid grid-cols-4 gap-1 rounded-[10px] border border-white/10 bg-white/[0.04] p-0.5">
+      <CollapsibleBody open={open}>
+        <div className="flex flex-col gap-4 border-t border-zinc-800/80 px-3.5 py-3.5">
+          <div className={cn('flex flex-col gap-4 transition-opacity duration-200', locked ? 'pointer-events-none opacity-50' : '')}>
+            {/* Frame Ratio */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] leading-4 font-medium text-zinc-400">Frame Ratio (2K Output)</span>
+              <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {ASPECT_OPTIONS.map((opt) => (
                   <button
-                    key={opt.key}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => onAspectRatioChange(opt.key)}
-                    className={`cursor-pointer rounded-[7px] py-1 text-[10px] font-bold transition-colors ${
-                      aspectRatio === opt.key
-                        ? 'bg-white text-[#0a0a0d]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
+                    key={opt.key} type="button" disabled={locked} onClick={() => onAspectRatioChange(opt.key)}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 font-mono text-[12px] leading-4 font-medium transition-colors',
+                      aspectRatio === opt.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >{opt.label}</button>
                 ))}
               </div>
             </div>
 
-            {/* Target Video Duration */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-[10.5px] font-bold">
-                <span className="tracking-[0.04em] text-slate-400 uppercase">Target Video Time</span>
-                <span className="text-accent-cyan tabular-nums">
+            {/* Top KM Headline Display Font Picker */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] leading-4 font-medium text-zinc-400">Headline Counter Font</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {HUD_FONTS.map((f) => (
+                  <button
+                    key={f.id} type="button" disabled={locked} onClick={() => onHudFontChange(f.id)}
+                    style={{ fontFamily: f.family }}
+                    className={cn(
+                      'cursor-pointer rounded-md border py-1.5 text-[12px] leading-4 font-bold transition-colors',
+                      hudFont === f.id
+                        ? 'border-zinc-300 bg-zinc-100 text-zinc-950'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100',
+                    )}
+                  >{f.label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* Target Video Time */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px] leading-4">
+                <span className="font-medium text-zinc-400">Target Video Duration</span>
+                <span className="font-mono text-[11.5px] font-medium text-zinc-200 tabular-nums">
                   {targetDurationSec > 0
-                    ? `${targetDurationSec}s (incl. ${FINALE_OUTRO_SEC}s outro)`
+                    ? `${targetDurationSec}s (+${FINALE_OUTRO_SEC}s outro)`
                     : `Auto (${Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s)`}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-6 gap-1">
                 {DURATION_PRESETS.map((p) => (
                   <button
-                    key={p.label}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => onTargetDurationChange(p.sec)}
-                    className={`cursor-pointer rounded-[8px] border py-1 text-[10px] font-bold transition-colors ${
+                    key={p.label} type="button" disabled={locked} onClick={() => onTargetDurationChange(p.sec)}
+                    className={cn(
+                      'cursor-pointer rounded-md border py-1.5 font-mono text-[11.5px] leading-4 font-medium transition-colors',
                       targetDurationSec === p.sec
-                        ? 'border-accent-cyan/70 bg-accent-cyan/20 text-cyan-100'
-                        : 'border-white/10 bg-card text-slate-300 hover:border-white/25'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
+                        ? 'border-zinc-400 bg-zinc-800 text-zinc-50'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >{p.label}</button>
                 ))}
               </div>
               <input
@@ -168,48 +185,70 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                 step={5}
                 value={targetDurationSec}
                 onChange={(e) => onTargetDurationChange(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer accent-accent-cyan"
+                className="h-1.5 w-full cursor-pointer accent-zinc-100"
+              />
+            </div>
+
+            {/* Optional Historical Trip Weather */}
+            <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {weatherLoading ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-300" />
+                ) : (
+                  <CloudSun className="h-4 w-4 shrink-0 text-amber-400" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-[12.5px] leading-5 font-medium text-zinc-100">Map Seasons &amp; Weather</div>
+                  <div className="truncate text-[11.5px] leading-4 text-zinc-500">
+                    {weatherLoading
+                      ? 'Syncing historical weather for map...'
+                      : 'Live rain, snow, clouds & seasonal terrain'}
+                  </div>
+                </div>
+              </div>
+              <Switch
+                checked={showWeather}
+                disabled={locked}
+                ariaLabel="Toggle historical trip weather"
+                onCheckedChange={onToggleWeather}
               />
             </div>
 
             {/* Smart Pick Suggestion */}
             {hasData && smartSuggestion ? (
-              <div className="flex items-center justify-between gap-2 rounded-[10px] border border-accent-cyan/25 bg-accent-cyan/[0.07] px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/80 px-3 py-2.5">
                 <div className="min-w-0">
-                  <div className="text-[10.5px] font-extrabold text-cyan-100">
-                    {smartSuggestion.summary}
+                  <div className="flex items-center gap-1.5 text-[12.5px] leading-5 font-medium text-zinc-100">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    <span className="truncate">{smartSuggestion.summary}</span>
                   </div>
-                  <div className="text-[9.5px] font-semibold text-slate-400 tabular-nums">
-                    {formatKm(smartSuggestion.recommendedKm)} · auto-paced by distance
+                  <div className="mt-0.5 text-[11.5px] leading-4 text-zinc-500 tabular-nums">
+                    {formatKm(smartSuggestion.recommendedKm)} · distance-paced
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={locked}
-                  onClick={onApplySmartSuggestion}
-                  className="shrink-0 cursor-pointer rounded-[8px] bg-accent-cyan px-2.5 py-1 text-[10px] font-extrabold text-[#061016] transition-opacity hover:opacity-90"
-                >
-                  Apply Pick
-                </button>
+                <Button variant="secondary" size="xs" disabled={locked} onClick={onApplySmartSuggestion}>
+                  Apply
+                </Button>
               </div>
             ) : null}
 
-            {/* Outro Style Selector */}
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between text-[10px] font-bold">
-                <span className="tracking-[0.04em] text-slate-400 uppercase">Outro Style</span>
+            {/* Outro Style + Preview */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px] leading-4">
+                <span className="font-medium text-zinc-400">Outro Layout &amp; Style</span>
                 {hasData ? (
                   <button
                     type="button"
                     disabled={locked}
                     onClick={onPreviewOutro}
-                    className="cursor-pointer text-[10px] font-bold text-accent-cyan hover:underline"
+                    className="inline-flex cursor-pointer items-center gap-1 text-[12px] leading-4 font-medium text-zinc-200 hover:underline"
                   >
-                    Preview Outro →
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>Preview</span>
                   </button>
                 ) : null}
               </div>
-              <div className="grid grid-cols-4 gap-1 rounded-[10px] border border-white/10 bg-white/[0.04] p-0.5">
+              <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {OUTRO_STYLE_OPTIONS.map((st) => (
                   <button
                     key={st.key}
@@ -219,29 +258,52 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                       onOutroStyleChange(st.key)
                       onPreviewOutro()
                     }}
-                    className={`cursor-pointer rounded-[7px] py-1 text-[9.5px] font-bold transition-colors ${
-                      outroStyle === st.key
-                        ? 'bg-white text-[#0a0a0d]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
+                      outroStyle === st.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
+                    )}
                   >
                     {st.label}
                   </button>
                 ))}
               </div>
+              <div className="grid grid-cols-3 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+                {OUTRO_BACKDROP_OPTIONS.map((bg) => (
+                  <button
+                    key={bg.key}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => { onOutroBackdropChange(bg.key); onPreviewOutro() }}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
+                      outroBackdrop === bg.key ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+                    )}
+                  >
+                    {bg.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Outro 3-Cluster Picker (ALL detected clusters) */}
+            {/* Searchable Outro Clusters Picker */}
             {outroClusters.length > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[10px] font-bold">
-                  <span className="tracking-[0.04em] text-slate-400 uppercase">
-                    Outro Clusters ({activeSet.size}/3 of {outroClusters.length})
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-[12px] leading-4">
+                  <span className="font-medium text-zinc-400">
+                    Outro Clusters ({activeSet.size}/3)
                   </span>
-                  <span className="text-slate-500">Pick any 3</span>
+                  <span className="text-[11px] text-zinc-500">Auto-distributed</span>
                 </div>
-                <div className="flex max-h-[96px] flex-wrap gap-1.5 overflow-y-auto pr-0.5">
-                  {outroClusters.map((c) => {
+                {outroClusters.length > 4 ? (
+                  <SearchInput
+                    value={clusterSearch}
+                    onChange={setClusterSearch}
+                    disabled={locked}
+                    placeholder="Search clusters..."
+                  />
+                ) : null}
+                <div className="panel-scroll flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
+                  {filteredClusters.map((c) => {
                     const isPicked = activeSet.has(c.id)
                     return (
                       <button
@@ -252,11 +314,12 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                           onToggleOutroCluster(c.id)
                           onPreviewOutro()
                         }}
-                        className={`cursor-pointer rounded-full border px-2 py-0.5 text-[9.5px] font-bold transition-colors ${
+                        className={cn(
+                          'cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
                           isPicked
-                            ? 'border-accent-cyan/70 bg-accent-cyan/20 text-cyan-100'
-                            : 'border-white/12 bg-card text-slate-400 hover:border-white/30 hover:text-slate-200'
-                        }`}
+                            ? 'border-zinc-300 bg-zinc-100 text-zinc-950'
+                            : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
+                        )}
                       >
                         {c.title} · {c.legs.length}
                       </button>
@@ -267,59 +330,64 @@ export const ReelStudioSection = memo(function ReelStudioSection({
             ) : null}
           </div>
 
-          {/* Pre-Cache Asset Status + 2K Auto-Record Button */}
+          {/* Multi-Zoom Bitmap Pre-Cache Gate (fixed-height container -> 0 layout shift!) + 2K Export */}
           {hasData ? (
-            <div className="flex flex-col gap-1.5">
-              {preloadStatus.loading ? (
-                <div className="flex flex-col gap-1 rounded-[10px] border border-accent-cyan/30 bg-accent-cyan/[0.06] px-2.5 py-2">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-cyan-100 tabular-nums">
-                    <span>Pre-caching map tiles for 2K render...</span>
-                    <span>
-                      {preloadStatus.loaded}/{preloadStatus.total} ({pct}%)
+            <div className="flex flex-col gap-2.5 border-t border-zinc-800/80 pt-3">
+              <div className="flex h-[48px] flex-col justify-center rounded-md border border-zinc-800 bg-zinc-950 px-3">
+                {preloadStatus.loading ? (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-[11.5px] leading-4 font-medium text-zinc-200 tabular-nums">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Pre-decoding zoom bitmaps...</span>
+                      </span>
+                      <span className="font-mono">
+                        {preloadStatus.loaded}/{preloadStatus.total} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                      <div
+                        className="h-full rounded-full bg-zinc-100 transition-[width] duration-150"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between text-[12px] leading-4 text-emerald-400">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>All zoom bitmaps cached</span>
                     </span>
+                    <span className="font-mono text-[11px] text-zinc-500">WebGL2 · 2K</span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-accent-cyan transition-[width] duration-150"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between px-0.5 text-[10px] font-bold text-emerald-300">
-                  <span>✓ All map tiles &amp; roads cached</span>
-                  <span>WebGL2 GPU · 2K</span>
-                </div>
-              )}
+                )}
+              </div>
 
               {isRecording ? (
-                <button
-                  type="button"
-                  onClick={onCancelRecordReel}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-rose-400/60 bg-rose-500/25 px-3 py-2 text-[11px] font-extrabold text-rose-100 transition-colors hover:bg-rose-500/35"
-                >
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-                  <span>Recording 2K Reel... Click to Cancel</span>
-                </button>
+                <Button variant="destructive" size="sm" onClick={onCancelRecordReel} className="w-full">
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span>Recording 2K Reel · Click to Cancel</span>
+                </Button>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="default"
+                  size="sm"
                   disabled={preloadStatus.loading || locked}
                   onClick={onStartRecordReel}
-                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-white px-3 py-2 text-[11px] font-extrabold text-[#09090b] transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="w-full"
                 >
-                  <span>●</span>
+                  <Video className="h-3.5 w-3.5" />
                   <span>
                     {preloadStatus.loading
-                      ? `Preparing Assets (${pct}%)...`
-                      : 'Auto-Record & Export 2K Video'}
+                      ? `Preparing Bitmaps (${pct}%)`
+                      : 'Record & Export 2K Video'}
                   </span>
-                </button>
+                </Button>
               )}
             </div>
           ) : null}
         </div>
-      ) : null}
-    </section>
+      </CollapsibleBody>
+    </SectionCard>
   )
 })

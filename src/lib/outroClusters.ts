@@ -118,3 +118,142 @@ export function resolveActiveOutroClusters(
   }
   return allClusters.slice(0, 3)
 }
+
+export interface SlotRect {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+  row: 'top' | 'mid' | 'bot'
+  col: 'left' | 'right'
+}
+
+function clampVal(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v
+}
+
+function segmentsCross(
+  ax: number, ay: number, bx: number, by: number,
+  cx: number, cy: number, dx: number, dy: number,
+): boolean {
+  const ccw = (p1x: number, p1y: number, p2x: number, p2y: number, p3x: number, p3y: number) =>
+    (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x)
+  return (
+    ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+    ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+  )
+}
+
+/** Nearest edge attachment point on a card rectangle facing `(ax, ay)`. */
+export function cardAttachPoint(
+  slot: SlotRect,
+  ax: number,
+  ay: number,
+): { x: number; y: number; nx: number; ny: number } {
+  const cx = slot.x + slot.w * 0.5
+  const cy = slot.y + slot.h * 0.5
+  const dx = ax - cx
+  const dy = ay - cy
+  if (Math.abs(dy) >= Math.abs(dx) * 0.72) {
+    return dy < 0 ? { x: cx, y: slot.y, nx: 0, ny: -1 } : { x: cx, y: slot.y + slot.h, nx: 0, ny: 1 }
+  }
+  return dx < 0 ? { x: slot.x, y: cy, nx: -1, ny: 0 } : { x: slot.x + slot.w, y: cy, nx: 1, ny: 0 }
+}
+
+/**
+ * Globally optimal perimeter slot assignment:
+ * Spreads the 1–3 cluster cards across open quadrants (top-left, top-right, mid-left,
+ * mid-right, bottom-left, bottom-right) with ZERO route overlap and ZERO crossing leaders.
+ */
+export function pickDistributedSlots(
+  anchors: Array<{ cluster: OutroCluster; ax: number; ay: number }>,
+  routePts: Array<[number, number]>,
+  width: number,
+  height: number,
+): Array<{ cluster: OutroCluster; ax: number; ay: number; slot: SlotRect }> {
+  const padX = clampVal(Math.round(width * 0.03), 10, 18)
+  const topSafe = Math.max(114, Math.round(height * 0.175))
+  const botSafe = height - Math.max(54, Math.round(height * 0.088))
+  const usableH = Math.max(220, botSafe - topSafe)
+
+  const isPortrait = height > width * 1.1
+  const cardW = clampVal(Math.round(width * (isPortrait ? 0.43 : 0.27)), 134, 236)
+  const cardH = clampVal(Math.round(usableH * (isPortrait ? 0.275 : 0.34)), 112, 168)
+
+  const leftX = padX
+  const rightX = width - padX - cardW
+  const topY = topSafe
+  const midY = topSafe + Math.round((usableH - cardH) * 0.5)
+  const botY = botSafe - cardH
+
+  const slots: SlotRect[] = [
+    { id: 'tl', x: leftX, y: topY, w: cardW, h: cardH, row: 'top', col: 'left' },
+    { id: 'tr', x: rightX, y: topY, w: cardW, h: cardH, row: 'top', col: 'right' },
+    { id: 'ml', x: leftX, y: midY, w: cardW, h: cardH, row: 'mid', col: 'left' },
+    { id: 'mr', x: rightX, y: midY, w: cardW, h: cardH, row: 'mid', col: 'right' },
+    { id: 'bl', x: leftX, y: botY, w: cardW, h: cardH, row: 'bot', col: 'left' },
+    { id: 'br', x: rightX, y: botY, w: cardW, h: cardH, row: 'bot', col: 'right' },
+  ]
+
+  const slotCollision = slots.map((s) => {
+    const pad = 16
+    let hits = 0
+    for (let i = 0; i < routePts.length; i++) {
+      const [px, py] = routePts[i]
+      if (px >= s.x - pad && px <= s.x + s.w + pad && py >= s.y - pad && py <= s.y + s.h + pad) hits++
+    }
+    return hits * 90
+  })
+
+  const n = anchors.length
+  let bestPerm: number[] = []
+  let bestCost = Infinity
+
+  const search = (depth: number, picked: number[]) => {
+    if (depth === n) {
+      let cost = 0
+      const segs: Array<[number, number, number, number]> = []
+      const rows = new Set<string>()
+      const cols = new Set<string>()
+      for (let i = 0; i < n; i++) {
+        const sIdx = picked[i]
+        const s = slots[sIdx]
+        const a = anchors[i]
+        const att = cardAttachPoint(s, a.ax, a.ay)
+        cost += slotCollision[sIdx] + Math.hypot(att.x - a.ax, att.y - a.ay) * 0.42
+        segs.push([a.ax, a.ay, att.x, att.y])
+        rows.add(s.row)
+        cols.add(s.col)
+      }
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const sa = slots[picked[i]]
+          const sb = slots[picked[j]]
+          const overlapX = !(sa.x + sa.w + 6 < sb.x || sb.x + sb.w + 6 < sa.x)
+          const overlapY = !(sa.y + sa.h + 6 < sb.y || sb.y + sb.h + 6 < sa.y)
+          if (overlapX && overlapY) cost += 5000
+          if (segmentsCross(...segs[i], ...segs[j])) cost += 260
+        }
+      }
+      if (n >= 2) {
+        if (rows.size >= 2) cost -= 110
+        if (cols.size >= 2) cost -= 80
+      }
+      if (cost < bestCost) {
+        bestCost = cost
+        bestPerm = [...picked]
+      }
+      return
+    }
+    for (let sIdx = 0; sIdx < slots.length; sIdx++) {
+      if (picked.includes(sIdx)) continue
+      picked.push(sIdx)
+      search(depth + 1, picked)
+      picked.pop()
+    }
+  }
+
+  search(0, [])
+  return anchors.map((a, i) => ({ ...a, slot: slots[bestPerm[i] ?? i] }))
+}

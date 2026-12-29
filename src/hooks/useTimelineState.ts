@@ -8,7 +8,9 @@ import {
   getLegVisibility,
 } from '../lib/patterns'
 import { traceVisibleRoadGaps } from '../lib/roadRouter'
-import { compileVisibleLegs } from '../lib/routeCompiler'
+import { compileHiddenLegsFast, compileVisibleLegs } from '../lib/routeCompiler'
+import { saveProcessedDataset } from '../lib/timelineStorage'
+import { enrichLegsWithWeather } from '../lib/weatherEnricher'
 import type {
   DetectedPattern,
   ListFilter,
@@ -29,6 +31,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
   const [yearFilter, setYearFilter] = useState('ALL')
   const [listFilter, setListFilter] = useState<ListFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [weatherLoading, setWeatherLoading] = useState(false)
   const deferredSearch = useDeferredValue(searchQuery)
 
   const loader = useDatasetLoader({
@@ -47,25 +50,8 @@ export function useTimelineState(showToast: (msg: string) => void) {
 
   const getVisibility = useCallback(
     (leg: TravelLeg) =>
-      getLegVisibility(
-        leg,
-        patternsMap,
-        prefs.manualOverrides,
-        prefs.patternAutoHide,
-        prefs.patternKeepOne,
-        prefs.threshold,
-        prefs.protectFlights,
-        prefs.minDistanceKm,
-      ),
-    [
-      patternsMap,
-      prefs.manualOverrides,
-      prefs.patternAutoHide,
-      prefs.patternKeepOne,
-      prefs.threshold,
-      prefs.protectFlights,
-      prefs.minDistanceKm,
-    ],
+      getLegVisibility(leg, patternsMap, prefs.manualOverrides, prefs.patternAutoHide, prefs.patternKeepOne, prefs.threshold, prefs.protectFlights, prefs.minDistanceKm),
+    [patternsMap, prefs.manualOverrides, prefs.patternAutoHide, prefs.patternKeepOne, prefs.threshold, prefs.protectFlights, prefs.minDistanceKm],
   )
 
   const availableYears = useMemo(() => {
@@ -108,7 +94,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
       prefs.legDurationOverrides,
       loader.roadCache,
     )
-    const hidCompiled = compileVisibleLegs(hidden, false)
+    const hidCompiled = compileHiddenLegsFast(hidden)
     const durMap = new Map<string, number>()
     for (const c of visCompiled.compiled) durMap.set(c.id, c.duration)
 
@@ -152,6 +138,30 @@ export function useTimelineState(showToast: (msg: string) => void) {
       ac.abort()
     }
   }, [visibleRaw, loader.roadCache, loader.setAllLegs, loader.setRoadCache])
+
+  useEffect(() => {
+    if (!prefs.showWeather || visibleRaw.length === 0 || !visibleRaw.some((l) => !l.weather)) {
+      setWeatherLoading(false)
+      return
+    }
+    const ac = new AbortController()
+    setWeatherLoading(true)
+    const priorityIds = new Set(visibleRaw.map((l) => l.id))
+    void enrichLegsWithWeather(loader.allLegs, priorityIds, undefined, ac.signal)
+      .then(({ legs: enriched, updatedCount }) => {
+        if (!ac.signal.aborted && updatedCount > 0) {
+          loader.setAllLegs(enriched)
+          void saveProcessedDataset({
+            legs: enriched,
+            defaultAutoHidePatterns: loader.defaultAutoHideRef.current,
+            uploadStatus: loader.uploadStatus,
+            savedAt: Date.now(),
+          })
+        }
+      })
+      .finally(() => { if (!ac.signal.aborted) setWeatherLoading(false) })
+    return () => ac.abort()
+  }, [prefs.showWeather, visibleRaw, loader.allLegs, loader.setAllLegs, loader.defaultAutoHideRef])
 
   const smartSuggestion = useMemo(() => {
     const yearLegs = annotatedLegs.filter(
@@ -334,6 +344,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
     ...prefs,
     hasData: loader.allLegs.length > 0,
     isProcessing: loader.isProcessing,
+    weatherLoading,
     uploadStatus: loader.uploadStatus,
     setLegCustomDuration,
     outroClusters,

@@ -1,47 +1,26 @@
 import { useRef, useState } from 'react'
+import {
+  EyeOff,
+  Loader2,
+  Maximize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Square,
+  Tag,
+  Video,
+} from 'lucide-react'
+import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
+import { MAP_THEME_BY_ID } from '../lib/mapThemes'
 import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter } from '../lib/types'
-
-/* Hoisted static JSX icons (vercel: rendering-hoist-jsx) */
-const PLAY_ICON = (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-    <polygon points="5 3 19 12 5 21 5 3" />
-  </svg>
-)
-
-const PAUSE_ICON = (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-    <rect x="6" y="4" width="4" height="16" />
-    <rect x="14" y="4" width="4" height="16" />
-  </svg>
-)
-
-const REPLAY_ICON = (
-  <svg
-    width="12"
-    height="12"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.4"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-    <path d="M3 3v5h5" />
-  </svg>
-)
+import { MapThemePicker } from './MapThemePicker'
+import { Button } from './ui/primitives'
 
 const SPEEDS = [0.5, 1, 1.5, 2, 4] as const
 
-const MAP_LAYERS: Array<{ key: MapLayer; label: string }> = [
-  { key: 'satellite', label: 'Satellite' },
-  { key: 'dark', label: 'Dark' },
-  { key: 'vector', label: 'Vector' },
-]
-
 const QUICK_FILTERS: Array<{ key: QuickFilter; label: string }> = [
-  { key: 'all', label: 'All Trips' },
+  { key: 'all', label: 'All' },
   { key: 'flights', label: 'Flights' },
   { key: 'ground', label: 'Ground' },
   { key: 'longhaul', label: '300+ km' },
@@ -78,7 +57,7 @@ interface ControlsBarProps {
 }
 
 /**
- * Bottom playback, map layer switcher (Satellite / Dark / Vector), and Reel tools bar.
+ * shadcn/ui Bottom Playback, Searchable Map Theme Picker & Reel Export Controls.
  */
 export function ControlsBar({
   visibleLegs,
@@ -114,6 +93,7 @@ export function ControlsBar({
   const hitRef = useRef<HTMLDivElement | null>(null)
   const scrubbingRef = useRef(false)
   const [tooltip, setTooltip] = useState<{ leftPct: number; text: string } | null>(null)
+  const activeTheme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
 
   const getFracFromClientX = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect()
@@ -138,31 +118,27 @@ export function ControlsBar({
     }
   }
 
-  const wrapperClasses = fullScreen
-    ? `fixed bottom-3.5 left-1/2 w-[min(94vw,760px)] -translate-x-1/2 ${
-        cleanMode ? 'pointer-events-none translate-y-[18px] opacity-0' : 'opacity-100'
-      }`
-    : `w-[min(100%,760px)] ${
-        cleanMode ? 'pointer-events-none translate-y-[18px] opacity-0' : 'opacity-100'
-      }`
-
   return (
     <section
-      aria-label="Playback, Layer and Filter Controls"
-      className={`z-[450] flex flex-col gap-2 rounded-2xl border border-white/12 bg-[rgba(15,16,22,0.9)] px-3 pt-2 pb-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.6)] backdrop-blur-md transition-[opacity,transform] duration-250 ${wrapperClasses}`}
+      aria-label="Playback, Map Theme and Filter Controls"
+      className={cn(
+        'z-[450] flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        fullScreen ? 'fixed bottom-4 left-1/2 w-[min(94vw,840px)] -translate-x-1/2' : 'w-[min(100%,840px)]',
+        cleanMode ? 'pointer-events-none translate-y-4 opacity-0' : 'opacity-100',
+      )}
     >
       {/* Interactive Scrubber */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-3">
         <span
           ref={counterRef}
-          className="min-w-[38px] text-[10.5px] font-bold text-slate-400 tabular-nums"
+          className="w-[52px] shrink-0 font-mono text-[12px] leading-4 font-medium text-zinc-400 tabular-nums"
         >
           0/{visibleLegs.length}
         </span>
 
         <div
           ref={hitRef}
-          className="relative flex-1 cursor-pointer touch-none py-[7px]"
+          className="relative flex-1 cursor-pointer touch-none py-1.5"
           onPointerDown={(e) => {
             if (totalDuration <= 0) return
             scrubbingRef.current = true
@@ -187,16 +163,16 @@ export function ControlsBar({
           {tooltip ? (
             <div
               style={{ left: `${tooltip.leftPct}%` }}
-              className="pointer-events-none absolute -top-6 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/18 bg-black px-2 py-0.5 text-[10px] font-semibold text-white"
+              className="pointer-events-none absolute -top-8 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11.5px] leading-4 font-medium text-zinc-100 shadow-lg"
             >
               {tooltip.text}
             </div>
           ) : null}
 
-          <div ref={trackRef} className="relative h-[5px] rounded-full bg-white/14">
+          <div ref={trackRef} className="relative h-1.5 rounded-full bg-zinc-800">
             <div
               ref={scrubberFillRef}
-              className="scrubber-gradient absolute inset-y-0 left-0 w-0 rounded-full"
+              className="absolute inset-y-0 left-0 w-0 rounded-full bg-zinc-100"
             />
             <div className="pointer-events-none absolute inset-0">
               {totalDuration > 0
@@ -207,62 +183,69 @@ export function ControlsBar({
                         left: `${(l.startTime / totalDuration) * 100}%`,
                         background: l.color,
                       }}
-                      className="absolute -top-0.5 h-[9px] w-[2px] -translate-x-1/2 rounded-[2px] opacity-85"
+                      className="absolute -top-0.5 h-2.5 w-[2px] -translate-x-1/2 rounded-full opacity-75"
                     />
                   ))
                 : null}
             </div>
             <div
               ref={scrubberThumbRef}
-              className="pointer-events-none absolute top-1/2 left-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+              className="pointer-events-none absolute top-1/2 left-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-950 bg-zinc-50 shadow"
             />
           </div>
         </div>
 
-        <span className="min-w-[62px] text-right text-[10.5px] font-bold text-slate-200 tabular-nums">
+        <span className="w-[78px] shrink-0 text-right font-mono text-[12px] leading-4 font-medium text-zinc-200 tabular-nums">
           {formatKm(totalKm)}
         </span>
       </div>
 
-      {/* Controls Row */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
+      {/* Controls Row — Fixed button widths guarantee 0 layout shift when toggling states */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="default"
+            size="xs"
             disabled={preloadingAssets || isRecording}
-            title={preloadingAssets ? 'Pre-caching map tiles...' : 'Play / Pause (Space)'}
+            title={preloadingAssets ? 'Pre-caching multi-zoom bitmaps...' : 'Play / Pause (Space)'}
             onClick={onTogglePlay}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-white bg-white px-2.5 py-[5px] text-[11px] font-bold text-[#09090b] transition-colors hover:bg-slate-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
+            className="w-[86px]"
           >
-            {isPlaying ? PAUSE_ICON : PLAY_ICON}
-            <span>{preloadingAssets ? 'Caching...' : isPlaying ? 'Pause' : 'Play'}</span>
-          </button>
+            {preloadingAssets ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : isPlaying ? (
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Play className="h-3.5 w-3.5 fill-current" />
+            )}
+            <span>{preloadingAssets ? 'Caching' : isPlaying ? 'Pause' : 'Play'}</span>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             disabled={preloadingAssets || isRecording}
             title="Replay (R)"
             onClick={onReplay}
-            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[11px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
+            className="w-8 px-0"
           >
-            {REPLAY_ICON}
-          </button>
+            <RotateCcw className="h-3.5 w-3.5" />
+          </Button>
 
           <div
             role="group"
             aria-label="Playback Speed"
-            className="inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5"
+            className="inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
           >
             {SPEEDS.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => onSpeedChange(s)}
-                className={`cursor-pointer rounded-[7px] border-0 px-1.5 py-1 text-[10px] font-bold transition-colors ${
-                  speed === s
-                    ? 'bg-white text-[#0a0a0d]'
-                    : 'bg-transparent text-slate-400 hover:text-white'
-                }`}
+                className={cn(
+                  'w-8 cursor-pointer rounded-sm py-1 text-center font-mono text-[11.5px] leading-4 font-medium tabular-nums transition-colors duration-150',
+                  speed === s ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+                )}
               >
                 {s}×
               </button>
@@ -270,99 +253,85 @@ export function ControlsBar({
           </div>
         </div>
 
-        {/* Map Layer Switcher (locked while playing/recording) */}
-        <div
-          role="group"
-          aria-label="Map Layer"
-          className={`inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5 ${
-            isLocked ? 'pointer-events-none opacity-45' : ''
-          }`}
-        >
-          {MAP_LAYERS.map((layer) => (
-            <button
-              key={layer.key}
-              type="button"
-              disabled={isLocked}
-              onClick={() => onMapLayerChange(layer.key)}
-              className={`cursor-pointer rounded-[7px] border-0 px-2 py-1 text-[10px] font-bold transition-colors ${
-                mapLayer === layer.key
-                  ? 'bg-white text-[#0a0a0d]'
-                  : 'bg-transparent text-slate-400 hover:text-white'
-              }`}
-            >
-              {layer.label}
-            </button>
-          ))}
+        {/* Searchable Map Theme Combobox Popover */}
+        <div className="flex items-center gap-2">
+          <MapThemePicker mapLayer={mapLayer} disabled={isLocked} onChange={onMapLayerChange} />
+
+          <div
+            role="group"
+            aria-label="Quick Type Filter"
+            className={cn(
+              'inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5 transition-opacity duration-150',
+              isLocked ? 'pointer-events-none opacity-45' : '',
+            )}
+          >
+            {QUICK_FILTERS.map((qf) => (
+              <button
+                key={qf.key}
+                type="button"
+                disabled={isLocked}
+                onClick={() => onQuickFilterChange(qf.key)}
+                className={cn(
+                  'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors duration-150',
+                  quickFilter === qf.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+                )}
+              >
+                {qf.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div
-          role="group"
-          aria-label="Quick Type Filter"
-          className={`inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5 ${
-            isLocked ? 'pointer-events-none opacity-45' : ''
-          }`}
-        >
-          {QUICK_FILTERS.map((qf) => (
-            <button
-              key={qf.key}
-              type="button"
-              disabled={isLocked}
-              onClick={() => onQuickFilterChange(qf.key)}
-              className={`cursor-pointer rounded-[7px] border-0 px-2 py-1 text-[10px] font-bold transition-colors ${
-                quickFilter === qf.key
-                  ? 'bg-white text-[#0a0a0d]'
-                  : 'bg-transparent text-slate-400 hover:text-white'
-              }`}
-            >
-              {qf.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
+        <div className="flex items-center gap-2">
+          <Button
+            variant={isRecording ? 'destructive' : 'outline'}
+            size="xs"
             disabled={!isRecording && (preloadingAssets || isPlaying)}
-            title={isRecording ? 'Cancel video recording' : 'Auto-record & download 2K Reel video'}
+            title={isRecording ? 'Cancel video recording' : 'Record & export 2K Reel video'}
             onClick={isRecording ? onCancelRecord : onStartRecord}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-[10px] border px-2 py-[5px] text-[10.5px] font-bold transition-colors active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45 ${
-              isRecording
-                ? 'border-rose-400/70 bg-rose-500/25 text-rose-100'
-                : 'border-white/12 bg-white/[0.07] text-slate-50 hover:bg-white/14'
-            }`}
+            className="w-[82px]"
           >
-            <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-rose-400' : 'bg-rose-500'}`} />
+            {isRecording ? (
+              <Square className="h-3 w-3 fill-current" />
+            ) : (
+              <Video className="h-3.5 w-3.5 text-red-400" />
+            )}
             <span>{isRecording ? 'Stop' : '2K Rec'}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+
+          <Button
+            variant="outline"
+            size="xs"
             disabled={isLocked}
-            title="Cycle aspect ratio (9:16 Reels / 4:5 / 1:1 / Full)"
+            title="Cycle aspect ratio"
             onClick={onCycleAspect}
-            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[10.5px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
+            className="w-[68px]"
           >
-            {aspectRatio === 'full' ? 'Full' : aspectRatio}
-          </button>
-          <button
-            type="button"
-            title="Toggle place labels tile layer"
+            <Maximize2 className="h-3 w-3 text-zinc-400" />
+            <span className="font-mono tabular-nums">{aspectRatio === 'full' ? 'Full' : aspectRatio}</span>
+          </Button>
+
+          {/* Kept mounted permanently with disabled state so toggling map themes causes 0 layout shift */}
+          <Button
+            variant={labelsOn && activeTheme.supportsLabelsOverlay ? 'secondary' : 'outline'}
+            size="xs"
+            disabled={!activeTheme.supportsLabelsOverlay}
+            title={
+              activeTheme.supportsLabelsOverlay
+                ? 'Toggle map labels overlay'
+                : 'Map labels are built into this theme'
+            }
             onClick={onToggleLabels}
-            className={`inline-flex cursor-pointer items-center rounded-[10px] border px-2 py-[5px] text-[10.5px] font-bold transition-colors active:scale-[0.96] ${
-              labelsOn
-                ? 'border-accent-cyan/55 bg-accent-cyan/20 text-cyan-100'
-                : 'border-white/12 bg-white/[0.07] text-slate-50 hover:bg-white/14'
-            }`}
+            className="w-[76px]"
           >
-            Labels
-          </button>
-          <button
-            type="button"
-            title="Hide UI for recording (H)"
-            onClick={onToggleClean}
-            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[10.5px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96]"
-          >
-            Clean
-          </button>
+            <Tag className="h-3 w-3" />
+            <span>Labels</span>
+          </Button>
+
+          <Button variant="outline" size="xs" title="Hide UI (H)" onClick={onToggleClean} className="w-[74px]">
+            <EyeOff className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Clean</span>
+          </Button>
         </div>
       </div>
     </section>

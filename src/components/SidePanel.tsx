@@ -1,9 +1,13 @@
+import { Lock, SlidersHorizontal, X } from 'lucide-react'
+import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import type {
   AspectRatio,
   DetectedPattern,
+  HudFontId,
   LegVisibility,
   ListFilter,
+  OutroBackdrop,
   OutroCluster,
   OutroStyle,
   OverrideValue,
@@ -13,6 +17,7 @@ import type {
 } from '../lib/types'
 import { PatternsSection } from './PatternsSection'
 import { ReelStudioSection } from './ReelStudioSection'
+import { Button, SearchInput, SectionCard } from './ui/primitives'
 import { UploadSection } from './UploadSection'
 import { VirtualizedTripsList } from './VirtualizedTripsList'
 
@@ -40,6 +45,13 @@ interface SidePanelProps {
   onAspectRatioChange: (ratio: AspectRatio) => void
   outroStyle: OutroStyle
   onOutroStyleChange: (style: OutroStyle) => void
+  outroBackdrop: OutroBackdrop
+  onOutroBackdropChange: (backdrop: OutroBackdrop) => void
+  hudFont: HudFontId
+  onHudFontChange: (font: HudFontId) => void
+  showWeather: boolean
+  weatherLoading: boolean
+  onToggleWeather: (next: boolean) => void
   targetDurationSec: number
   actualTotalSec: number
   onTargetDurationChange: (sec: number) => void
@@ -88,90 +100,66 @@ const LIST_FILTERS: Array<{ key: ListFilter; label: string }> = [
 ]
 
 /**
- * Right persistent sidebar powered by `@tanstack/react-virtual` for 1,000+ trip lists.
- * Locks all configuration controls cleanly while playback or 2K video rendering is active.
+ * shadcn/ui Sidebar powered by `@tanstack/react-virtual` for 1,000+ trip lists.
  */
 export function SidePanel(props: SidePanelProps) {
   const {
-    mobileOpen,
-    cleanMode,
-    fullScreen,
-    isLocked,
-    lockReason,
-    onCloseMobile,
-    minDistanceKm,
-    onMinDistanceChange,
-    visibleCount,
-    totalYearCount,
-    totalKm,
-    availableYears,
-    yearFilter,
-    searchQuery,
-    listFilter,
-    filteredLegs,
-    compiledDurationMap,
-    legDurationOverrides,
-    getVisibility,
-    manualOverrides,
-    activeLegId,
-    onYearChange,
-    onSearchChange,
-    onListFilterChange,
-    onSelectAll,
-    onUnselectAll,
-    onInvert,
-    onResetAuto,
-    onToggleLeg,
-    onResetLegOverride,
-    onSetLegCustomDuration,
-    onJumpToLeg,
+    mobileOpen, cleanMode, fullScreen, isLocked, lockReason, onCloseMobile,
+    minDistanceKm, onMinDistanceChange, visibleCount, totalYearCount, totalKm,
+    availableYears, yearFilter, searchQuery, listFilter, filteredLegs,
+    compiledDurationMap, legDurationOverrides, getVisibility, manualOverrides, activeLegId,
+    onYearChange, onSearchChange, onListFilterChange,
+    onSelectAll, onUnselectAll, onInvert, onResetAuto,
+    onToggleLeg, onResetLegOverride, onSetLegCustomDuration, onJumpToLeg,
   } = props
 
   if (cleanMode) return null
 
-  const positionClasses = fullScreen
-    ? 'fixed top-0 right-0 bottom-0 shadow-[-20px_0_60px_rgba(0,0,0,0.7)]'
-    : 'fixed top-0 right-0 bottom-0 shadow-[-20px_0_60px_rgba(0,0,0,0.78)] lg:static lg:shadow-none'
-
-  const translateClasses = fullScreen
-    ? 'translate-x-0'
-    : mobileOpen
-      ? 'translate-x-0'
-      : 'translate-x-full lg:translate-x-0'
-
   return (
     <aside
       aria-label="Trip Breakdown, Reel Studio and Pattern Controls"
-      className={`${positionClasses} ${translateClasses} z-[650] flex h-full w-[min(94vw,412px)] shrink-0 flex-col overflow-hidden border-l border-white/10 bg-panel transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:w-[412px]`}
+      className={cn(
+        'fixed top-0 right-0 bottom-0 z-[650] flex h-full w-[min(94vw,436px)] shrink-0 flex-col overflow-hidden border-l border-zinc-800 bg-zinc-950 transition-transform duration-300 ease-out lg:w-[436px]',
+        fullScreen ? 'translate-x-0 shadow-2xl' : 'shadow-2xl lg:static lg:shadow-none',
+        !fullScreen && (mobileOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'),
+      )}
     >
-      <div className="flex items-center justify-between gap-2.5 border-b border-white/8 px-3.5 py-3">
-        <div>
-          <div className="text-[13px] font-extrabold tracking-[-0.01em] text-slate-50">
-            Trips, Reel Studio &amp; Toggles
-          </div>
-          <div className="mt-0.5 text-[10.5px] text-slate-400">
-            Server-processed • TanStack Virtual • 2K Render
-          </div>
+      {/* Fixed-height header with inline lock status pill (0 vertical shift when playing/pausing!) */}
+      <div className="flex h-[64px] shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-4">
+        <div className="min-w-0">
+          <h2 className="text-[15px] leading-5 font-semibold tracking-tight text-zinc-50">
+            Timeline Studio
+          </h2>
+          <p className="mt-0.5 truncate text-[12px] leading-4 text-zinc-500">
+            WebGL2 GPU · Server-processed · Virtualized
+          </p>
         </div>
-        <button
-          type="button"
-          aria-label="Close panel"
-          onClick={onCloseMobile}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/14 bg-white/[0.06] font-bold text-white lg:hidden"
-        >
-          ✕
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            title={lockReason ?? undefined}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] leading-4 font-medium text-amber-200 transition-opacity duration-200',
+              isLocked && lockReason ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
+          >
+            <Lock className="h-3 w-3" />
+            <span>Locked</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close panel"
+            onClick={onCloseMobile}
+            className="h-7 w-7 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
-      {isLocked && lockReason ? (
-        <div className="border-b border-amber-400/25 bg-amber-500/10 px-3.5 py-2 text-[10.5px] font-bold text-amber-200">
-          🔒 {lockReason}
-        </div>
-      ) : null}
-
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-3 px-3.5 pt-3 pb-5">
-          <div className={isLocked ? 'pointer-events-none opacity-55' : ''}>
+        <div className="flex flex-col gap-3.5 px-4 pt-3.5 pb-6">
+          <div className={isLocked ? 'pointer-events-none opacity-50' : ''}>
             <UploadSection
               onImportFile={props.onImportFile}
               uploadStatus={props.uploadStatus}
@@ -187,6 +175,13 @@ export function SidePanel(props: SidePanelProps) {
             onAspectRatioChange={props.onAspectRatioChange}
             outroStyle={props.outroStyle}
             onOutroStyleChange={props.onOutroStyleChange}
+            outroBackdrop={props.outroBackdrop}
+            onOutroBackdropChange={props.onOutroBackdropChange}
+            hudFont={props.hudFont}
+            onHudFontChange={props.onHudFontChange}
+            showWeather={props.showWeather}
+            weatherLoading={props.weatherLoading}
+            onToggleWeather={props.onToggleWeather}
             targetDurationSec={props.targetDurationSec}
             actualTotalSec={props.actualTotalSec}
             onTargetDurationChange={props.onTargetDurationChange}
@@ -202,7 +197,7 @@ export function SidePanel(props: SidePanelProps) {
             onCancelRecordReel={props.onCancelRecordReel}
           />
 
-          <div className={isLocked ? 'pointer-events-none opacity-55' : ''}>
+          <div className={isLocked ? 'pointer-events-none opacity-50' : ''}>
             <PatternsSection
               patterns={props.patterns}
               patternAutoHide={props.patternAutoHide}
@@ -217,68 +212,67 @@ export function SidePanel(props: SidePanelProps) {
           </div>
 
           {/* Min Distance Slider */}
-          <div
-            className={`flex shrink-0 flex-col gap-1.5 rounded-[12px] border border-white/10 bg-white/[0.025] px-3 py-2.5 ${
-              isLocked ? 'pointer-events-none opacity-55' : ''
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="min-distance-slider"
-                className="text-[10.5px] font-extrabold tracking-[0.04em] text-slate-300 uppercase"
-              >
-                Min Distance Filter
-              </label>
-              <span className="text-[11px] font-bold text-accent-cyan tabular-nums">
-                {minDistanceKm > 0 ? `Hide < ${minDistanceKm} km` : 'Off (0 km)'}
-              </span>
-            </div>
-            <input
-              id="min-distance-slider"
-              type="range"
-              disabled={isLocked}
-              min={0}
-              max={500}
-              step={5}
-              value={minDistanceKm}
-              onChange={(e) => onMinDistanceChange(Number(e.target.value))}
-              className="h-1.5 w-full cursor-pointer accent-accent-cyan"
-            />
-            <div className="flex items-center justify-between gap-1">
-              {[0, 10, 25, 50, 150, 300].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => onMinDistanceChange(preset)}
-                  className={`cursor-pointer rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold transition-colors ${
-                    minDistanceKm === preset
-                      ? 'border-accent-cyan/60 bg-accent-cyan/20 text-cyan-100'
-                      : 'border-white/10 bg-white/[0.04] text-slate-400 hover:text-white'
-                  }`}
+          <SectionCard className={cn('px-3.5 py-3 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 text-[13px] leading-5">
+                <label
+                  htmlFor="min-distance-slider"
+                  className="inline-flex items-center gap-2 font-medium text-zinc-200"
                 >
-                  {preset === 0 ? 'Off' : `${preset}km`}
-                </button>
-              ))}
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>Min Distance</span>
+                </label>
+                <span className="font-mono text-[12px] leading-4 font-medium text-zinc-200 tabular-nums">
+                  {minDistanceKm > 0 ? `Hide < ${minDistanceKm} km` : 'Off'}
+                </span>
+              </div>
+              <input
+                id="min-distance-slider"
+                type="range"
+                disabled={isLocked}
+                min={0}
+                max={500}
+                step={5}
+                value={minDistanceKm}
+                onChange={(e) => onMinDistanceChange(Number(e.target.value))}
+                className="h-1.5 w-full cursor-pointer accent-zinc-100"
+              />
+              <div className="grid grid-cols-6 gap-1.5">
+                {[0, 10, 25, 50, 150, 300].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => onMinDistanceChange(preset)}
+                    className={cn(
+                      'cursor-pointer rounded-md border py-1 font-mono text-[11px] leading-4 font-medium transition-colors',
+                      minDistanceKm === preset
+                        ? 'border-zinc-400 bg-zinc-800 text-zinc-50'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >
+                    {preset === 0 ? 'Off' : `${preset}k`}
+                  </button>
+                ))}
+              </div>
             </div>
+          </SectionCard>
+
+          {/* Trip Breakdown Header + Search */}
+          <div className="flex items-baseline justify-between gap-2 pt-1">
+            <span className="text-[13px] leading-5 font-semibold text-zinc-100">Trip Breakdown</span>
+            <span className="font-mono text-[12px] leading-4 font-medium text-zinc-400 tabular-nums">
+              {visibleCount}/{totalYearCount} · {formatKm(totalKm)}
+            </span>
           </div>
 
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[11px] font-extrabold tracking-[0.06em] text-slate-300 uppercase">
-              Trip Breakdown
-            </span>
-            <span className="text-[11px] font-bold text-slate-200 tabular-nums">
-              {visibleCount} / {totalYearCount} shown · {formatKm(totalKm)}
-            </span>
-          </div>
-
-          <div className={`flex items-center gap-1.5 ${isLocked ? 'pointer-events-none opacity-55' : ''}`}>
+          <div className={cn('flex items-center gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
             <select
               aria-label="Year Filter"
               disabled={isLocked}
               value={yearFilter}
               onChange={(e) => onYearChange(e.target.value)}
-              className="rounded-[9px] border border-white/14 bg-[#181a24] px-2 py-[5px] text-[11px] font-semibold text-slate-50 outline-none focus:border-accent-cyan"
+              className="h-9 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-[12.5px] leading-5 text-zinc-100 outline-none focus:ring-1 focus:ring-zinc-500"
             >
               <option value="ALL">All Years</option>
               {availableYears.map((y) => (
@@ -287,26 +281,25 @@ export function SidePanel(props: SidePanelProps) {
                 </option>
               ))}
             </select>
-            <input
-              type="search"
+            <SearchInput
+              value={searchQuery}
+              onChange={onSearchChange}
               disabled={isLocked}
               placeholder="Search route, city, date..."
-              aria-label="Search trips"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              className="min-w-0 flex-1 rounded-[9px] border border-white/14 bg-[#181a24] px-2.5 py-[5px] text-[11px] font-semibold text-slate-50 placeholder-slate-500 outline-none focus:border-accent-cyan"
+              className="min-w-0 flex-1"
             />
           </div>
 
           <div
-            className={`flex flex-wrap items-center justify-between gap-1.5 ${
-              isLocked ? 'pointer-events-none opacity-55' : ''
-            }`}
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-2',
+              isLocked ? 'pointer-events-none opacity-50' : '',
+            )}
           >
             <div
               role="group"
               aria-label="Visibility filter"
-              className="inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5"
+              className="inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
             >
               {LIST_FILTERS.map((lf) => (
                 <button
@@ -314,38 +307,33 @@ export function SidePanel(props: SidePanelProps) {
                   type="button"
                   disabled={isLocked}
                   onClick={() => onListFilterChange(lf.key)}
-                  className={`cursor-pointer rounded-[7px] border-0 px-2 py-1 text-[10px] font-bold transition-colors ${
-                    listFilter === lf.key
-                      ? 'bg-white text-[#0a0a0d]'
-                      : 'bg-transparent text-slate-400 hover:text-white'
-                  }`}
+                  className={cn(
+                    'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
+                    listFilter === lf.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+                  )}
                 >
                   {lf.label}
                 </button>
               ))}
             </div>
-            <span className="text-[10px] font-semibold text-slate-500">
-              {filteredLegs.length} items · virtualized
+            <span className="font-mono text-[11.5px] leading-4 text-zinc-500 tabular-nums">
+              {filteredLegs.length} items
             </span>
           </div>
 
-          <div className={`grid grid-cols-4 gap-1.5 ${isLocked ? 'pointer-events-none opacity-55' : ''}`}>
-            {[
-              { label: 'Select All', onClick: onSelectAll },
-              { label: 'Unselect All', onClick: onUnselectAll },
-              { label: 'Invert', onClick: onInvert },
-              { label: 'Reset Auto', onClick: onResetAuto },
-            ].map((btn) => (
-              <button
-                key={btn.label}
-                type="button"
-                disabled={isLocked}
-                onClick={btn.onClick}
-                className="cursor-pointer whitespace-nowrap rounded-[9px] border border-white/12 bg-card px-1 py-1.5 text-[10px] font-bold text-slate-200 transition-colors hover:border-white/25 hover:bg-[#1f212e]"
-              >
-                {btn.label}
-              </button>
-            ))}
+          <div className={cn('grid grid-cols-4 gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
+            <Button variant="outline" size="xs" disabled={isLocked} onClick={onSelectAll}>
+              All On
+            </Button>
+            <Button variant="outline" size="xs" disabled={isLocked} onClick={onUnselectAll}>
+              All Off
+            </Button>
+            <Button variant="outline" size="xs" disabled={isLocked} onClick={onInvert}>
+              Invert
+            </Button>
+            <Button variant="outline" size="xs" disabled={isLocked} onClick={onResetAuto}>
+              Reset
+            </Button>
           </div>
 
           <VirtualizedTripsList

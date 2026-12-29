@@ -160,7 +160,7 @@ export function drawRasterLayer(
 
       if (entry && entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
         try {
-          ctx.drawImage(entry.img, dx, dy, dw, dh)
+          ctx.drawImage(entry.bitmap ?? entry.img, dx, dy, dw, dh)
         } catch {
           // Ignore transient decode errors
         }

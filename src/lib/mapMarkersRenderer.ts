@@ -1,6 +1,10 @@
 import { clamp, latToWorldY, lngToWorldX } from './camera'
 import { formatKm } from './geometry'
+import { HUD_FONT_BY_ID } from './hudFonts'
+import { drawTransportTracker, inferTransportType } from './transportTracker'
 import type { CanvasHudSnapshot, LatLngTuple } from './types'
+
+export { drawTransportTracker, inferTransportType }
 
 function traceRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -24,93 +28,10 @@ function traceRoundedRect(
   ctx.closePath()
 }
 
-/**
- * Draw a crisp swept-wing airplane leading a flight arc, rotated smoothly along
- * the live screen-space flight heading (`angleRad`), with a soft radial neon halo.
- */
-export function drawLeadingAirplane(
-  ctx: CanvasRenderingContext2D,
-  tx: number,
-  ty: number,
-  angleRad: number,
-  color: string,
-  pulse: number,
-): void {
-  const outerR = 17 + pulse * 8
-  const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, outerR)
-  g.addColorStop(0, color)
-  g.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.globalAlpha = 0.58 - pulse * 0.22
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(tx, ty, outerR, 0, Math.PI * 2)
-  ctx.fill()
+const CANVAS_SANS = '"Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif'
+const CANVAS_MONO = '"Geist Mono Variable", ui-monospace, monospace'
 
-  ctx.save()
-  ctx.translate(tx, ty)
-  ctx.rotate(angleRad)
-  ctx.globalAlpha = 1
-
-  // Sleek jet silhouette pointing along +X
-  ctx.beginPath()
-  ctx.moveTo(11.5, 0)
-  ctx.lineTo(3.5, -1.8)
-  ctx.lineTo(-2.2, -10.2)
-  ctx.lineTo(-5.0, -9.6)
-  ctx.lineTo(-1.8, -1.8)
-  ctx.lineTo(-7.2, -1.5)
-  ctx.lineTo(-10.2, -4.6)
-  ctx.lineTo(-11.8, -4.2)
-  ctx.lineTo(-9.6, 0)
-  ctx.lineTo(-11.8, 4.2)
-  ctx.lineTo(-10.2, 4.6)
-  ctx.lineTo(-7.2, 1.5)
-  ctx.lineTo(-1.8, 1.8)
-  ctx.lineTo(-5.0, 9.6)
-  ctx.lineTo(-2.2, 10.2)
-  ctx.lineTo(3.5, 1.8)
-  ctx.closePath()
-
-  ctx.lineWidth = 2.6
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)'
-  ctx.stroke()
-  ctx.lineWidth = 1.1
-  ctx.strokeStyle = color
-  ctx.stroke()
-  ctx.fillStyle = '#ffffff'
-  ctx.fill()
-  ctx.restore()
-}
-
-/** Draw the glowing leading orb for ground trips (drives, buses, trains). */
-export function drawGroundTipOrb(
-  ctx: CanvasRenderingContext2D,
-  tx: number,
-  ty: number,
-  color: string,
-  pulse: number,
-): void {
-  const outerR = 13 + pulse * 9
-  const g = ctx.createRadialGradient(tx, ty, 1, tx, ty, outerR)
-  g.addColorStop(0, color)
-  g.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.globalAlpha = 0.55 - pulse * 0.25
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(tx, ty, outerR, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.globalAlpha = 1
-  ctx.fillStyle = '#ffffff'
-  ctx.beginPath()
-  ctx.arc(tx, ty, 4.5, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = color
-  ctx.lineWidth = 2
-  ctx.stroke()
-}
-
-/** Draw a clamped floating `+X km` pill badge underneath the leading tip. */
+/** Draw a clamped floating `+X km` pill badge underneath the leading tracker. */
 export function drawDistanceBadge(
   ctx: CanvasRenderingContext2D,
   tx: number,
@@ -122,18 +43,18 @@ export function drawDistanceBadge(
 ): void {
   const kmText = `+${formatKm(km)}`
   ctx.globalAlpha = 1
-  ctx.font = '800 10.5px system-ui, -apple-system, sans-serif'
-  const bw = ctx.measureText(kmText).width + 14
-  const bh = 18
+  ctx.font = `600 11px ${CANVAS_MONO}`
+  const bw = ctx.measureText(kmText).width + 16
+  const bh = 20
   const bx = clamp(tx - bw / 2, 6, Math.max(6, width - bw - 6))
-  const by = clamp(ty + (isFlying ? 16 : 12), 6, Math.max(6, height - bh - 6))
-  traceRoundedRect(ctx, bx, by, bw, bh, 9)
-  ctx.fillStyle = 'rgba(10, 12, 18, 0.85)'
+  const by = clamp(ty + (isFlying ? 17 : 13), 6, Math.max(6, height - bh - 6))
+  traceRoundedRect(ctx, bx, by, bw, bh, 10)
+  ctx.fillStyle = 'rgba(9, 9, 11, 0.86)'
   ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.24)'
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)'
   ctx.lineWidth = 1
   ctx.stroke()
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = '#fafafa'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(kmText, bx + bw / 2, by + bh / 2 + 0.5)
@@ -154,7 +75,7 @@ export function drawVisitedCityLabels(
 ): void {
   if (visited.size === 0) return
   const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
-  ctx.font = '800 10.5px system-ui, -apple-system, sans-serif'
+  ctx.font = `600 11.5px ${CANVAS_SANS}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'bottom'
 
@@ -193,8 +114,7 @@ export function drawVisitedCityLabels(
 
 /**
  * Composite the floating Reel HUD (top odometer km, month, title, and bottom
- * active route pill) directly onto the HiDPI canvas during video recording so
- * the exported MP4/WebM file is 100% Instagram-Reels ready.
+ * active route pill) directly onto the HiDPI canvas during video recording.
  */
 export function drawCanvasHudOverlay(
   ctx: CanvasRenderingContext2D,
@@ -207,39 +127,37 @@ export function drawCanvasHudOverlay(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
 
-  // Top km odometer
-  const topY = Math.max(18, Math.min(34, height * 0.04))
-  const distSize = Math.round(clamp(height * 0.052, 28, 48))
-  ctx.font = `900 ${distSize}px system-ui, -apple-system, sans-serif`
-  ctx.lineWidth = 4
-  ctx.strokeStyle = 'rgba(0,0,0,0.72)'
+  const hudFontSpec = HUD_FONT_BY_ID[hud.hudFont ?? 'geist'] ?? HUD_FONT_BY_ID.geist
+  const topY = Math.max(16, Math.min(32, height * 0.036))
+  const distSize = Math.round(clamp(height * 0.062, 36, 62) * hudFontSpec.scale)
+  ctx.font = `${hudFontSpec.weight} ${distSize}px ${hudFontSpec.family}`
+  ctx.lineWidth = 4.5
+  ctx.strokeStyle = 'rgba(0,0,0,0.74)'
   ctx.strokeText(hud.distanceText, width * 0.5, topY)
   ctx.fillStyle = '#ffffff'
   ctx.fillText(hud.distanceText, width * 0.5, topY)
 
-  // Month subtitle
-  const monthSize = Math.round(clamp(height * 0.019, 13, 18))
-  const monthY = topY + distSize + 4
-  ctx.font = `700 ${monthSize}px system-ui, -apple-system, sans-serif`
+  const monthSize = Math.round(clamp(height * 0.02, 15, 20))
+  const monthY = topY + distSize + 7
+  ctx.font = `600 ${monthSize}px ${CANVAS_SANS}`
   ctx.lineWidth = 3
   ctx.strokeText(hud.monthText, width * 0.5, monthY)
   ctx.fillStyle = 'rgba(255,255,255,0.95)'
   ctx.fillText(hud.monthText, width * 0.5, monthY)
 
-  // Editable timeline title
-  const titleSize = Math.round(clamp(height * 0.015, 11, 15))
-  const titleY = monthY + monthSize + 4
-  ctx.font = `600 ${titleSize}px system-ui, -apple-system, sans-serif`
+  const titleSize = Math.round(clamp(height * 0.016, 13, 17))
+  const titleY = monthY + monthSize + 6
+  ctx.font = `500 ${titleSize}px ${CANVAS_SANS}`
   ctx.strokeText(hud.titleText, width * 0.5, titleY)
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  ctx.fillStyle = 'rgba(255,255,255,0.86)'
   ctx.fillText(hud.titleText, width * 0.5, titleY)
 
   // Bottom active route caption pill
-  ctx.font = '600 11.5px system-ui, -apple-system, sans-serif'
+  ctx.font = `500 12px ${CANVAS_SANS}`
   const maxTextW = Math.max(120, width - 58)
   const rawW = ctx.measureText(hud.captionText).width
-  const pillW = Math.min(width - 24, rawW + 34)
-  const pillH = 28
+  const pillW = Math.min(width - 24, rawW + 38)
+  const pillH = 30
   const pillX = (width - pillW) * 0.5
   const pillY = height - pillH - 14
 

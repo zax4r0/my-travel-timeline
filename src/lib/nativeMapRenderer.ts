@@ -1,13 +1,15 @@
 import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
 import { sampleAtProgress } from './geometry'
+import type { MapAtmosphereController } from './mapAtmosphere'
 import { drawRasterLayer, drawVectorBase } from './mapBaseLayers'
 import {
   drawCanvasHudOverlay,
   drawDistanceBadge,
-  drawGroundTipOrb,
-  drawLeadingAirplane,
+  drawTransportTracker,
   drawVisitedCityLabels,
+  inferTransportType,
 } from './mapMarkersRenderer'
+import { MAP_THEME_BY_ID } from './mapThemes'
 import { drawOutroClusterInsets } from './outroRenderer'
 import type { RasterTileCache } from './tileCache'
 import type {
@@ -15,6 +17,7 @@ import type {
   CompiledLeg,
   LatLngTuple,
   MapLayer,
+  OutroBackdrop,
   OutroCluster,
   OutroStyle,
 } from './types'
@@ -36,12 +39,14 @@ export interface NativeRenderParams {
   outroClusters?: OutroCluster[]
   selectedOutroClusters?: string[]
   outroStyle?: OutroStyle
+  outroBackdrop?: OutroBackdrop
   activeIdx: number
   easedProgress: number
   isFinished: boolean
   finaleAlpha?: number
   pulsePhase: number
   hudOverlay?: CanvasHudSnapshot | null
+  atmosphere?: MapAtmosphereController
 }
 
 let scratchCoords = new Float32Array(2048)
@@ -97,12 +102,14 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     outroClusters = [],
     selectedOutroClusters = [],
     outroStyle = 'constellation',
+    outroBackdrop = 'map',
     activeIdx,
     easedProgress,
     isFinished,
     finaleAlpha = 0,
     pulsePhase,
     hudOverlay = null,
+    atmosphere,
   } = params
 
   if (width <= 0 || height <= 0) return
@@ -118,30 +125,48 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
 
   const scale = TILE_SIZE * Math.pow(2, camZoom)
   const cx = width * 0.5
-  // During the pure-black 3-cluster outro, shift the main arc slightly upward so the 3-card dock never overlaps it
-  const outroLiftY = isFinished && finaleAlpha > 0 && outroClusters.length > 0 ? height * 0.1 * finaleAlpha : 0
-  const cy = height * 0.5 - outroLiftY
+  const cy = height * 0.5
   const centerWX = lngToWorldX(camLng, scale)
   const centerWY = latToWorldY(camLat, scale)
+  const theme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
 
-  if (finaleAlpha < 0.999) {
+  const skipBase = outroBackdrop === 'black' && finaleAlpha >= 0.999
+  if (!skipBase) {
     drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
-    if (mapLayer !== 'vector') {
-      drawRasterLayer(ctx, mapLayer, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming)
-      if (mapLayer === 'satellite') {
-        ctx.fillStyle = 'rgba(18, 14, 10, 0.14)'
+    const drawRaster = theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35)
+    if (drawRaster) {
+      drawRasterLayer(ctx, theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming)
+      if (theme.canvasTint) {
+        ctx.fillStyle = theme.canvasTint
         ctx.fillRect(0, 0, width, height)
       }
+      if (mapLayer === 'satellite' && atmosphere) {
+        const [sp, su, au, wi] = atmosphere.current.season
+        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.22})`; ctx.fillRect(0, 0, width, height) }
+        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.16})`; ctx.fillRect(0, 0, width, height) }
+        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.1})`; ctx.fillRect(0, 0, width, height) }
+        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.1})`; ctx.fillRect(0, 0, width, height) }
+      }
     }
-    if (labelsOn) {
-      drawRasterLayer(ctx, 'labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 0.65, isFastZooming)
+    if (labelsOn && theme.supportsLabelsOverlay && drawRaster && finaleAlpha < 0.5) {
+      drawRasterLayer(ctx, 'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 0.65 * (1 - finaleAlpha), isFastZooming)
+    }
+    if (atmosphere && finaleAlpha < 0.9) {
+      atmosphere.drawOverlay(ctx, width, height, 1 - finaleAlpha)
     }
   }
 
   if (finaleAlpha > 0) {
-    ctx.globalAlpha = clamp(finaleAlpha, 0, 1)
-    ctx.fillStyle = '#000000'
-    ctx.fillRect(0, 0, width, height)
+    const a = clamp(finaleAlpha, 0, 1)
+    if (outroBackdrop === 'black') {
+      ctx.globalAlpha = a
+      ctx.fillStyle = '#000000'
+      ctx.fillRect(0, 0, width, height)
+    } else {
+      ctx.globalAlpha = a * (outroBackdrop === 'vector' ? 0.44 : 0.62)
+      ctx.fillStyle = '#04070d'
+      ctx.fillRect(0, 0, width, height)
+    }
     ctx.globalAlpha = 1
   }
 
@@ -243,21 +268,18 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
         const tx = buf[(count - 1) * 2]
         const ty = buf[(count - 1) * 2 + 1]
         const pulse = (Math.sin(pulsePhase * 6.2) + 1) * 0.5
-        if (leg.mode === 'FLYING') {
-          let heading = 0
-          for (let back = count - 2; back >= 0; back--) {
-            const dx = tx - buf[back * 2]
-            const dy = ty - buf[back * 2 + 1]
-            if (dx * dx + dy * dy > 4) {
-              heading = Math.atan2(dy, dx)
-              break
-            }
+        let heading = 0
+        for (let back = count - 2; back >= 0; back--) {
+          const dx = tx - buf[back * 2]
+          const dy = ty - buf[back * 2 + 1]
+          if (dx * dx + dy * dy > 4) {
+            heading = Math.atan2(dy, dx)
+            break
           }
-          drawLeadingAirplane(ctx, tx, ty, heading, leg.color, pulse)
-        } else {
-          drawGroundTipOrb(ctx, tx, ty, leg.color, pulse)
         }
-        drawDistanceBadge(ctx, tx, ty, leg.km, leg.mode === 'FLYING', width, height)
+        const transport = inferTransportType(leg)
+        drawTransportTracker(ctx, transport, tx, ty, heading, leg.color, pulse)
+        drawDistanceBadge(ctx, tx, ty, leg.km, transport === 'flight', width, height)
       }
 
       if (leg.cityStart && leg.km >= 20 && !visited.has(leg.cityStart)) {
@@ -286,6 +308,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       width,
       height,
       finaleAlpha,
+      legs,
     )
   }
 

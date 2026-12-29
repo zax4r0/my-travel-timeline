@@ -1,12 +1,50 @@
 export type TravelMode = 'FLYING' | 'GROUND'
-export type MapLayer = 'satellite' | 'dark' | 'vector'
+
+export type TransportType =
+  | 'flight'
+  | 'car'
+  | 'bus'
+  | 'train'
+  | 'bike'
+  | 'motorcycle'
+  | 'ferry'
+  | 'walk'
+  | 'run'
+
+export type MapLayer =
+  | 'satellite'
+  | 'natgeo'
+  | 'streets'
+  | 'osm'
+  | 'strava'
+  | 'terrain'
+  | 'light'
+  | 'dark'
+  | 'slate'
+  | 'scifi'
+  | 'midnight'
+  | 'vector'
+
 export type AspectRatio = '9:16' | '4:5' | '1:1' | 'full'
 export type OutroStyle = 'constellation' | 'blueprint' | 'cinematic' | 'minimal'
+export type OutroBackdrop = 'map' | 'vector' | 'black'
+export type HudFontId = 'geist' | 'oswald' | 'syne' | 'space' | 'playfair' | 'mono'
 export type QuickFilter = 'all' | 'flights' | 'ground' | 'longhaul'
 export type ListFilter = 'all' | 'shown' | 'hidden'
 export type OverrideValue = 'show' | 'hide'
 
 export type LatLngTuple = [number, number]
+
+export type WeatherIconKind = 'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog'
+
+export interface TripWeather {
+  tempC: number
+  tempMinC: number
+  windKmh: number
+  code: number
+  condition: string
+  icon: WeatherIconKind
+}
 
 export interface TravelLeg {
   id: string
@@ -18,12 +56,14 @@ export interface TravelLeg {
   km: number
   source: string
   mode: TravelMode
+  transport?: TransportType
   cityStart?: string
   cityEnd?: string
   color: string
   patternKey?: string
   patternHint?: string
   patternLabel?: string
+  weather?: TripWeather
 }
 
 export interface CompiledLeg extends TravelLeg {
@@ -95,9 +135,12 @@ export interface PersistedPrefs {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
   outroStyle: OutroStyle
+  outroBackdrop: OutroBackdrop
+  hudFont: HudFontId
   targetDurationSec: number
   legDurationOverrides: Record<string, number>
   selectedOutroClusters: string[]
+  showWeather: boolean
   title: string
 }
 
@@ -113,4 +156,7 @@ export interface CanvasHudSnapshot {
   titleText: string
   captionText: string
   captionColor: string
+  hudFont?: HudFontId
+  weather?: TripWeather | null
+  isFlight?: boolean
 }

@@ -32,20 +32,24 @@ export function useTilePreloader(
     abortRef.current = ac
     setStatus({ loading: true, loaded: 0, total: 1, ready: false })
 
+    let lastEmit = 0
     const timer = setTimeout(() => {
       void mapHandleRef.current
         ?.preloadAssets(
           compiled,
           hiddenCompiled,
           (loaded, total) => {
-            if (!ac.signal.aborted) {
-              setStatus({
-                loading: loaded < total,
-                loaded,
-                total,
-                ready: total === 0 || loaded >= total,
-              })
-            }
+            if (ac.signal.aborted) return
+            const now = performance.now()
+            // Throttle progress renders to ~6/sec so startup UI stays silky smooth
+            if (loaded < total && now - lastEmit < 160) return
+            lastEmit = now
+            setStatus({
+              loading: loaded < total,
+              loaded,
+              total,
+              ready: total === 0 || loaded >= total,
+            })
           },
           ac.signal,
         )
@@ -54,7 +58,7 @@ export function useTilePreloader(
             setStatus((prev) => ({ ...prev, loading: false, ready: true }))
           }
         })
-    }, 180)
+    }, 450)
 
     return () => {
       clearTimeout(timer)

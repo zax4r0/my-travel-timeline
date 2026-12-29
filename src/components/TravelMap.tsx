@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { NativeCameraController } from '../lib/camera'
 import { sampleAtProgress } from '../lib/geometry'
+import { computeTargetAtmosphere, MapAtmosphereController } from '../lib/mapAtmosphere'
+import { MAP_THEME_BY_ID } from '../lib/mapThemes'
 import { renderNativeMapFrame } from '../lib/nativeMapRenderer'
 import { RasterTileCache } from '../lib/tileCache'
 import type {
@@ -8,6 +10,7 @@ import type {
   CanvasHudSnapshot,
   CompiledLeg,
   MapLayer,
+  OutroBackdrop,
   OutroCluster,
   OutroStyle,
 } from '../lib/types'
@@ -19,12 +22,14 @@ export interface DrawFrameOpts {
   outroClusters?: OutroCluster[]
   selectedOutroClusters?: string[]
   outroStyle?: OutroStyle
+  outroBackdrop?: OutroBackdrop
   activeIdx: number
   easedProgress: number
   isFinished: boolean
   finaleAlpha?: number
   pulsePhase: number
   dt: number
+  speed?: number
   isPlaying?: boolean
   allowCameraStep: boolean
   hudOverlay?: CanvasHudSnapshot | null
@@ -32,7 +37,7 @@ export interface DrawFrameOpts {
 
 export interface TravelMapHandle {
   drawFrame: (opts: DrawFrameOpts) => void
-  choreographLeg: (leg: CompiledLeg, speed: number, forceSnap?: boolean, nextLeg?: CompiledLeg) => void
+  choreographLeg: (legs: CompiledLeg[], legIdx: number, speed: number, forceSnap?: boolean) => void
   choreographFinale: (bbox: [number, number, number, number]) => void
   preloadAssets: (
     visibleLegs: CompiledLeg[],
@@ -49,6 +54,7 @@ interface TravelMapProps {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
   labelsOn: boolean
+  showWeather: boolean
   isRecording: boolean
   onMapClick?: () => void
   onVectorFallbackChange?: (isFallback: boolean) => void
@@ -83,7 +89,7 @@ function get2KTargetPixels(
  */
 export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
   function TravelMap(
-    { mapLayer, aspectRatio, labelsOn, isRecording, onMapClick, onVectorFallbackChange },
+    { mapLayer, aspectRatio, labelsOn, showWeather, isRecording, onMapClick, onVectorFallbackChange },
     ref,
   ) {
     const stageRef = useRef<HTMLDivElement | null>(null)
@@ -91,11 +97,13 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
     const webglRef = useRef<WebGLMapRenderer | null>(null)
     const ctx2dRef = useRef<CanvasRenderingContext2D | null>(null)
     const cameraRef = useRef(new NativeCameraController(24, 20, 2.5))
+    const atmosphereRef = useRef(new MapAtmosphereController())
     const tileCacheRef = useRef<RasterTileCache | null>(null)
     const sizeRef = useRef({ w: 360, h: 640, dpr: 2 })
     const mapLayerRef = useRef(mapLayer)
     const aspectRef = useRef(aspectRatio)
     const labelsOnRef = useRef(labelsOn)
+    const showWeatherRef = useRef(showWeather)
     const isRecordingRef = useRef(isRecording)
 
     const lastOptsRef = useRef<DrawFrameOpts>({
@@ -104,6 +112,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       outroClusters: [],
       selectedOutroClusters: [],
       outroStyle: 'constellation',
+      outroBackdrop: 'map',
       activeIdx: -1,
       easedProgress: 0,
       isFinished: false,
@@ -175,12 +184,14 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         outroClusters: opts.outroClusters,
         selectedOutroClusters: opts.selectedOutroClusters,
         outroStyle: opts.outroStyle,
+        outroBackdrop: opts.outroBackdrop,
         activeIdx: opts.activeIdx,
         easedProgress: opts.easedProgress,
         isFinished: opts.isFinished,
         finaleAlpha: opts.finaleAlpha,
         pulsePhase: opts.pulsePhase,
         hudOverlay: opts.hudOverlay,
+        atmosphere: atmosphereRef.current,
       }
 
       try {
@@ -194,38 +205,57 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       }
     }
 
+    const paintRafRef = useRef(0)
+
+    const schedulePaint = () => {
+      if (paintRafRef.current) return
+      paintRafRef.current = requestAnimationFrame(() => {
+        paintRafRef.current = 0
+        paintNow(lastOptsRef.current)
+      })
+    }
+
     const prefetchDestination = (lat: number, lng: number, zoom: number) => {
       const cache = tileCacheRef.current
-      const layer = mapLayerRef.current
-      if (!cache || layer === 'vector') return
-      cache.prefetchArea(layer, lat, lng, zoom, sizeRef.current.w, sizeRef.current.h)
+      const theme = MAP_THEME_BY_ID[mapLayerRef.current]
+      if (!cache || !theme?.tileSource) return
+      cache.prefetchArea(theme.tileSource, lat, lng, zoom, sizeRef.current.w, sizeRef.current.h)
     }
 
     useImperativeHandle(ref, () => ({
       drawFrame: (opts) => {
         lastOptsRef.current = opts
+        const activeLeg =
+          !opts.isFinished && opts.activeIdx >= 0 && opts.activeIdx < opts.legs.length
+            ? opts.legs[opts.activeIdx]
+            : opts.legs[opts.legs.length - 1]
         if (opts.allowCameraStep) {
-          // Subtle live-tip tracking keeps the camera breathing gently along active legs while playing
-          if (opts.isPlaying && !opts.isFinished && opts.activeIdx >= 0 && opts.activeIdx < opts.legs.length) {
-            const leg = opts.legs[opts.activeIdx]
-            if (leg.dense.length >= 2) {
-              const { tip } = sampleAtProgress(leg.dense, leg.cum, leg.geoLen, opts.easedProgress)
-              cameraRef.current.nudgeTowardTip(tip)
-            }
+          let activeTip: [number, number] | null = null
+          if (!opts.isFinished && activeLeg && activeLeg.dense.length >= 2) {
+            const { tip } = sampleAtProgress(activeLeg.dense, activeLeg.cum, activeLeg.geoLen, opts.easedProgress)
+            activeTip = tip
+            cameraRef.current.trackLiveTip(tip, activeLeg, opts.easedProgress, opts.speed ?? 1)
           }
-          cameraRef.current.step(opts.dt, true)
+          cameraRef.current.step(opts.dt, true, activeTip, sizeRef.current.w, sizeRef.current.h)
         }
+        const targetAtmo = computeTargetAtmosphere(
+          activeLeg?.date,
+          cameraRef.current.lat,
+          activeLeg?.weather,
+          showWeatherRef.current,
+        )
+        atmosphereRef.current.step(targetAtmo, opts.dt)
         paintNow(opts)
       },
-      choreographLeg: (leg, speed, forceSnap = false, nextLeg) => {
+      choreographLeg: (legs, legIdx, speed, forceSnap = false) => {
         syncCanvasSize()
         const fit = cameraRef.current.choreographLeg(
-          leg,
+          legs,
+          legIdx,
           sizeRef.current.w,
           sizeRef.current.h,
           speed,
           forceSnap,
-          nextLeg,
         )
         if (fit) prefetchDestination(fit.centerLat, fit.centerLon, fit.zoom)
       },
@@ -237,12 +267,13 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         const cache = tileCacheRef.current
         const layer = mapLayerRef.current
         syncCanvasSize()
-        if (!cache || layer === 'vector' || visibleLegs.length === 0) {
+        if (!cache || !MAP_THEME_BY_ID[layer]?.tileSource || visibleLegs.length === 0) {
           onProgress(1, 1)
           return
         }
         await cache.preloadTimelineTiles(
           layer,
+          labelsOnRef.current,
           visibleLegs,
           hiddenLegs,
           sizeRef.current.w,
@@ -263,11 +294,12 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       mapLayerRef.current = mapLayer
       aspectRef.current = aspectRatio
       labelsOnRef.current = labelsOn
+      showWeatherRef.current = showWeather
       isRecordingRef.current = isRecording
       tileCacheRef.current?.resetFailures()
       if (mapLayer === 'vector') onFallbackRef.current?.(false)
       paintNow(lastOptsRef.current)
-    }, [mapLayer, aspectRatio, labelsOn, isRecording])
+    }, [mapLayer, aspectRatio, labelsOn, showWeather, isRecording])
 
     useEffect(() => {
       const stage = stageRef.current
@@ -282,14 +314,16 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         ctx2dRef.current = canvas.getContext('2d', { alpha: false, desynchronized: true })
       }
 
+      // Coalesce burst tile loads into at most 1 GPU repaint per animation frame
       const tileCache = new RasterTileCache(
-        () => paintNow(lastOptsRef.current),
+        () => schedulePaint(),
         (isFallback) => onFallbackRef.current?.(isFallback),
       )
       tileCacheRef.current = tileCache
 
-      if (mapLayerRef.current !== 'vector') {
-        tileCache.prefetchArea(mapLayerRef.current, 24, 20, 2.5, 400, 700)
+      const initSrc = MAP_THEME_BY_ID[mapLayerRef.current]?.tileSource
+      if (initSrc) {
+        tileCache.prefetchArea(initSrc, 24, 20, 2.5, 400, 700)
       }
 
       syncCanvasSize()
@@ -305,6 +339,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       observer?.observe(stage)
 
       return () => {
+        if (paintRafRef.current) cancelAnimationFrame(paintRafRef.current)
         observer?.disconnect()
         tileCache.dispose()
         tileCacheRef.current = null

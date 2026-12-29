@@ -1,15 +1,17 @@
 import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
+import type { MapAtmosphereController } from './mapAtmosphere'
 import { drawVectorBase } from './mapBaseLayers'
 import {
   drawCanvasHudOverlay,
   drawDistanceBadge,
-  drawGroundTipOrb,
-  drawLeadingAirplane,
+  drawTransportTracker,
   drawVisitedCityLabels,
+  inferTransportType,
 } from './mapMarkersRenderer'
+import { MAP_THEME_BY_ID } from './mapThemes'
 import type { NativeRenderParams } from './nativeMapRenderer'
 import { drawOutroClusterInsets } from './outroRenderer'
-import type { RasterTileCache, TileSourceId } from './tileCache'
+import type { RasterTileCache, TileEntry, TileSourceId } from './tileCache'
 import { WebGLRibbonBatch } from './webglRibbons'
 import { BG_FS, compileProgram, QUAD_VS, RIBBON_FS, RIBBON_VS, TILE_FS } from './webglShaders'
 
@@ -34,7 +36,9 @@ export class WebGLMapRenderer {
   private uTileRes: WebGLUniformLocation | null
   private uTileTex: WebGLUniformLocation | null
   private uTileAlpha: WebGLUniformLocation | null
-  private uTileWarm: WebGLUniformLocation | null
+  private uTileGrade: WebGLUniformLocation | null
+  private uTileSeason: WebGLUniformLocation | null
+  private uTileWet: WebGLUniformLocation | null
   private uBgRect: WebGLUniformLocation | null
   private uBgUv: WebGLUniformLocation | null
   private uBgRes: WebGLUniformLocation | null
@@ -45,7 +49,7 @@ export class WebGLMapRenderer {
 
   private quadVao: WebGLVertexArrayObject
   private quadVbo: WebGLBuffer
-  private tileTextures = new WeakMap<HTMLImageElement, WebGLTexture>()
+  private tileTextures = new WeakMap<TileEntry, WebGLTexture>()
   private ownedTextures = new Set<WebGLTexture>()
 
   private overlayCanvas: HTMLCanvasElement
@@ -72,7 +76,9 @@ export class WebGLMapRenderer {
     this.uTileRes = gl.getUniformLocation(tileProg, 'u_res')
     this.uTileTex = gl.getUniformLocation(tileProg, 'u_tex')
     this.uTileAlpha = gl.getUniformLocation(tileProg, 'u_alpha')
-    this.uTileWarm = gl.getUniformLocation(tileProg, 'u_warmTint')
+    this.uTileGrade = gl.getUniformLocation(tileProg, 'u_gradeMode')
+    this.uTileSeason = gl.getUniformLocation(tileProg, 'u_season')
+    this.uTileWet = gl.getUniformLocation(tileProg, 'u_wetness')
 
     this.uBgRect = gl.getUniformLocation(bgProg, 'u_rect')
     this.uBgUv = gl.getUniformLocation(bgProg, 'u_uvRect')
@@ -125,20 +131,21 @@ export class WebGLMapRenderer {
     return new WebGLMapRenderer(gl, tileProg, bgProg, ribbonProg)
   }
 
-  private getTileTexture(img: HTMLImageElement): WebGLTexture | null {
-    const cached = this.tileTextures.get(img)
+  private getTileTexture(entry: TileEntry): WebGLTexture | null {
+    const cached = this.tileTextures.get(entry)
     if (cached) return cached
     const gl = this.gl
     const tex = this.createLinearTex()
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+      // Upload pre-decoded ImageBitmap when available for zero main-thread decode lag
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, entry.bitmap ?? entry.img)
     } catch {
       gl.deleteTexture(tex)
       return null
     }
-    this.tileTextures.set(img, tex)
+    this.tileTextures.set(entry, tex)
     this.ownedTextures.add(tex)
     return tex
   }
@@ -157,7 +164,9 @@ export class WebGLMapRenderer {
     gl.uniform2f(this.uTileRes, w, h)
     gl.uniform1i(this.uTileTex, 0)
     gl.uniform1f(this.uTileAlpha, 1)
-    gl.uniform1f(this.uTileWarm, 0)
+    gl.uniform1f(this.uTileGrade, 0)
+    gl.uniform4f(this.uTileSeason, 0, 0, 0, 0)
+    gl.uniform1f(this.uTileWet, 0)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 
@@ -193,8 +202,9 @@ export class WebGLMapRenderer {
     w: number,
     h: number,
     alpha: number,
-    warmTint: number,
+    gradeMode: number,
     isFastZooming: boolean,
+    atmosphere?: MapAtmosphereController,
   ): number {
     const tileZ = clamp(Math.floor(zoom + 0.35), 2, 16)
     const maxIdx = Math.pow(2, tileZ)
@@ -213,7 +223,10 @@ export class WebGLMapRenderer {
     gl.uniform2f(this.uTileRes, w, h)
     gl.uniform1i(this.uTileTex, 0)
     gl.uniform1f(this.uTileAlpha, alpha)
-    gl.uniform1f(this.uTileWarm, warmTint)
+    gl.uniform1f(this.uTileGrade, gradeMode)
+    const s = atmosphere?.current.season ?? [0, 0, 0, 0]
+    gl.uniform4f(this.uTileSeason, s[0], s[1], s[2], s[3])
+    gl.uniform1f(this.uTileWet, atmosphere?.current.wetness ?? 0)
 
     let drawn = 0
     for (let ty = ty0; ty <= ty1; ty++) {
@@ -229,7 +242,7 @@ export class WebGLMapRenderer {
         const dh = tileWorldPx + 0.65
 
         if (entry && entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
-          const tex = this.getTileTexture(entry.img)
+          const tex = this.getTileTexture(entry)
           if (tex) {
             gl.bindTexture(gl.TEXTURE_2D, tex)
             gl.uniform4f(this.uTileRect, dx, dy, dw, dh)
@@ -244,7 +257,7 @@ export class WebGLMapRenderer {
           const f = Math.pow(2, dz)
           const aEntry = tileCache.get(`${source}/${az}/${Math.floor(tx / f)}/${Math.floor(ty / f)}`)
           if (aEntry && aEntry.status === 'loaded' && aEntry.img.complete && aEntry.img.naturalWidth > 0) {
-            const tex = this.getTileTexture(aEntry.img)
+            const tex = this.getTileTexture(aEntry)
             if (tex) {
               gl.bindTexture(gl.TEXTURE_2D, tex)
               gl.uniform4f(this.uTileRect, dx, dy, dw, dh)
@@ -264,8 +277,8 @@ export class WebGLMapRenderer {
     const {
       width, height, dpr, camLat, camLng, camZoom, isFastZooming = false,
       mapLayer, labelsOn, tileCache, legs, hiddenLegs = [],
-      outroClusters = [], selectedOutroClusters = [], outroStyle = 'constellation',
-      activeIdx, easedProgress, isFinished, finaleAlpha = 0, pulsePhase, hudOverlay = null,
+      outroClusters = [], selectedOutroClusters = [], outroStyle = 'constellation', outroBackdrop = 'map',
+      activeIdx, easedProgress, isFinished, finaleAlpha = 0, pulsePhase, hudOverlay = null, atmosphere,
     } = params
 
     if (width <= 0 || height <= 0) return
@@ -286,38 +299,52 @@ export class WebGLMapRenderer {
 
     const scale = TILE_SIZE * Math.pow(2, camZoom)
     const cx = width * 0.5
-    const outroLiftY = isFinished && finaleAlpha > 0 && outroClusters.length > 0 ? height * 0.1 * finaleAlpha : 0
-    const cy = height * 0.5 - outroLiftY
+    const cy = height * 0.5
     const centerWX = lngToWorldX(camLng, scale)
     const centerWY = latToWorldY(camLat, scale)
+    const theme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
 
-    // 1. Base ocean + raster tiles (with automatic offline vector coastline fallback)
-    if (finaleAlpha < 0.999) {
-      if (mapLayer === 'vector' || tileCache.isVectorFallback()) {
+    // 1. Base map layer + cinematic outro backdrop (Dimmed Map Atlas, Midnight Vector Atlas, or Pure Black)
+    const skipBase = outroBackdrop === 'black' && finaleAlpha >= 0.999
+    if (!skipBase) {
+      const useVectorAtlas =
+        !theme.tileSource ||
+        tileCache.isVectorFallback() ||
+        (outroBackdrop === 'vector' && finaleAlpha > 0.35)
+      if (useVectorAtlas) {
         octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
         drawVectorBase(octx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
         this.drawFullCanvasTexture(this.vectorTex, width, height, false)
       } else {
         this.drawGpuBg(width, height, [0.055, 0.106, 0.16], [0.027, 0.051, 0.082], 1)
         const drawn = this.drawGpuRasterLayer(
-          mapLayer, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
-          1, mapLayer === 'satellite' ? 0.14 : 0, isFastZooming,
+          theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
+          1, theme.shaderGrade, isFastZooming, atmosphere,
         )
         if (drawn === 0) {
           octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
           drawVectorBase(octx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
           this.drawFullCanvasTexture(this.vectorTex, width, height, false)
         }
-        if (labelsOn && drawn > 0) {
+        if (labelsOn && theme.supportsLabelsOverlay && drawn > 0 && finaleAlpha < 0.5) {
           this.drawGpuRasterLayer(
-            'labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
-            0.65, 0, isFastZooming,
+            'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
+            0.65 * (1 - finaleAlpha), 0, isFastZooming,
           )
         }
       }
     }
 
-    if (finaleAlpha > 0) this.drawGpuBg(width, height, [0, 0, 0], [0, 0, 0], clamp(finaleAlpha, 0, 1))
+    if (finaleAlpha > 0) {
+      if (outroBackdrop === 'black') {
+        this.drawGpuBg(width, height, [0, 0, 0], [0, 0, 0], clamp(finaleAlpha, 0, 1))
+      } else if (outroBackdrop === 'vector') {
+        this.drawGpuBg(width, height, [0.015, 0.024, 0.042], [0.004, 0.007, 0.014], clamp(finaleAlpha, 0, 1) * 0.44)
+      } else {
+        // Dimmed Map Atlas: keeps real continents & oceans atmospherically visible behind neon routes
+        this.drawGpuBg(width, height, [0.014, 0.02, 0.032], [0.004, 0.006, 0.012], clamp(finaleAlpha, 0, 1) * 0.62)
+      }
+    }
 
     // 2. Single batched GPU draw call for ALL hidden, completed & active neon routes
     const { visited, activeTip } = this.ribbons.populateTimeline(
@@ -326,21 +353,21 @@ export class WebGLMapRenderer {
     )
     this.ribbons.flush(this.ribbonProg, this.uRibRes, width, height)
 
-    // 3. Crisp 2D overlay (airplane, city labels, 3-cluster outro, recording HUD) -> GPU quad
+    // 3. Crisp 2D overlay (in-map weather particles, vehicle tracker, city labels, outro, HUD) -> GPU quad
     octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
     octx.clearRect(0, 0, width, height)
+    if (atmosphere && finaleAlpha < 0.9) {
+      atmosphere.drawOverlay(octx, width, height, 1 - finaleAlpha)
+    }
     if (activeTip) {
       const pulse = (Math.sin(pulsePhase * 6.2) + 1) * 0.5
-      if (activeTip.leg.mode === 'FLYING') {
-        drawLeadingAirplane(octx, activeTip.tx, activeTip.ty, activeTip.heading, activeTip.leg.color, pulse)
-      } else {
-        drawGroundTipOrb(octx, activeTip.tx, activeTip.ty, activeTip.leg.color, pulse)
-      }
-      drawDistanceBadge(octx, activeTip.tx, activeTip.ty, activeTip.leg.km, activeTip.leg.mode === 'FLYING', width, height)
+      const transport = inferTransportType(activeTip.leg)
+      drawTransportTracker(octx, transport, activeTip.tx, activeTip.ty, activeTip.heading, activeTip.leg.color, pulse)
+      drawDistanceBadge(octx, activeTip.tx, activeTip.ty, activeTip.leg.km, transport === 'flight', width, height)
     }
     drawVisitedCityLabels(octx, visited, camLng, scale, cx, cy, centerWX, centerWY, width, height)
     if (isFinished && finaleAlpha > 0.05) {
-      drawOutroClusterInsets(octx, outroClusters, selectedOutroClusters, outroStyle, camLng, scale, cx, cy, centerWX, centerWY, width, height, finaleAlpha)
+      drawOutroClusterInsets(octx, outroClusters, selectedOutroClusters, outroStyle, camLng, scale, cx, cy, centerWX, centerWY, width, height, finaleAlpha, legs)
     }
     if (hudOverlay) drawCanvasHudOverlay(octx, width, height, hudOverlay)
     this.drawFullCanvasTexture(this.overlayTex, width, height, true)

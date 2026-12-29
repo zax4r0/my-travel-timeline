@@ -1,4 +1,7 @@
 import { memo, useRef, useState } from 'react'
+import { CheckCircle2, ChevronDown, FileJson, Trash2, Upload } from 'lucide-react'
+import { cn } from '../lib/cn'
+import { Button, CollapsibleBody, SectionCard } from './ui/primitives'
 
 interface UploadSectionProps {
   onImportFile: (file: File, mode: 'replace' | 'merge') => void
@@ -8,8 +11,7 @@ interface UploadSectionProps {
 }
 
 /**
- * Expanded-by-default client-side Google Maps Timeline.json importer
- * with both click-to-browse and drag-and-drop support.
+ * shadcn/ui Google Maps Timeline.json importer with drag-and-drop and persistence clear.
  */
 export const UploadSection = memo(function UploadSection({
   onImportFile,
@@ -23,42 +25,36 @@ export const UploadSection = memo(function UploadSection({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   return (
-    <section className="shrink-0 overflow-hidden rounded-[14px] border border-white/10 bg-white/[0.025]">
+    <SectionCard>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center justify-between bg-transparent px-3 py-2.5 text-[11px] font-extrabold tracking-[0.05em] text-slate-200 uppercase hover:bg-white/[0.03]"
+        className="flex w-full cursor-pointer items-center justify-between px-3.5 py-3 text-[13px] leading-5 font-semibold text-zinc-100 transition-colors hover:bg-zinc-900"
       >
-        <span>Upload Timeline.json</span>
-        <span>{open ? '▾' : '▸'}</span>
+        <span className="inline-flex items-center gap-2">
+          <FileJson className="h-4 w-4 text-zinc-400" />
+          <span>Timeline Data</span>
+        </span>
+        <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform duration-200', open ? '' : '-rotate-90')} />
       </button>
 
-      {open ? (
-        <div className="flex flex-col gap-2 px-3 pb-3">
+      <CollapsibleBody open={open}>
+        <div className="flex flex-col gap-3 border-t border-zinc-800/80 px-3.5 py-3.5">
           {hasData ? (
-            <div className="flex gap-3 text-[11px] font-semibold text-slate-300">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="import-mode"
-                  value="replace"
-                  checked={importMode === 'replace'}
-                  onChange={() => setImportMode('replace')}
-                  className="accent-accent-cyan"
-                />
-                Replace
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="import-mode"
-                  value="merge"
-                  checked={importMode === 'merge'}
-                  onChange={() => setImportMode('merge')}
-                  className="accent-accent-booking"
-                />
-                Merge
-              </label>
+            <div className="grid grid-cols-2 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+              {(['replace', 'merge'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setImportMode(m)}
+                  className={cn(
+                    'cursor-pointer rounded-sm py-1.5 text-[12px] leading-4 font-medium capitalize transition-colors',
+                    importMode === m ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300',
+                  )}
+                >
+                  {m} Dataset
+                </button>
+              ))}
             </div>
           ) : null}
 
@@ -76,18 +72,19 @@ export const UploadSection = memo(function UploadSection({
               const file = e.dataTransfer.files?.[0]
               if (file) onImportFile(file, hasData ? importMode : 'replace')
             }}
-            className={`w-full cursor-pointer rounded-[11px] border border-dashed p-3 text-center transition-colors ${
+            className={cn(
+              'flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg border border-dashed px-3.5 py-4 text-center transition-colors',
               dragging
-                ? 'border-accent-cyan bg-accent-cyan/20 text-white'
-                : 'border-accent-cyan/45 bg-accent-cyan/[0.08] text-cyan-100 hover:bg-accent-cyan/[0.14]'
-            }`}
+                ? 'border-zinc-400 bg-zinc-800/70 text-zinc-50'
+                : 'border-zinc-700 bg-zinc-950/70 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-900/70',
+            )}
           >
-            <div className="text-[11.5px] font-bold">
-              {dragging ? 'Drop Timeline.json here' : 'Drop or choose Timeline.json'}
+            <Upload className="h-4 w-4 text-zinc-400" />
+            <div className="text-[13px] leading-5 font-medium">
+              {dragging ? 'Drop Timeline.json here' : 'Import Timeline.json'}
             </div>
-            <div className="mt-1 text-[10px] font-medium text-slate-400">
-              Supports semanticSegments &amp; legacy E7. Filters GPS spikes (&gt;1,200 km/h) &amp;
-              jitter (&lt;50 m).
+            <div className="text-[11.5px] leading-4 text-zinc-500">
+              Google semanticSegments or Takeout JSON · despikes GPS &amp; traces roads
             </div>
           </button>
 
@@ -106,20 +103,20 @@ export const UploadSection = memo(function UploadSection({
           />
 
           {uploadStatus ? (
-            <div className="text-[10.5px] font-semibold text-emerald-300">{uploadStatus}</div>
+            <div className="flex items-start gap-2 text-[12px] leading-4 text-emerald-400">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{uploadStatus}</span>
+            </div>
           ) : null}
 
           {hasData ? (
-            <button
-              type="button"
-              onClick={onResetSaved}
-              className="w-full cursor-pointer rounded-[9px] border border-white/12 bg-card px-2 py-1.5 text-[10px] font-bold text-slate-200 transition-colors hover:border-white/25 hover:bg-[#1f212e]"
-            >
-              Clear Data &amp; Saved Preferences
-            </button>
+            <Button variant="outline" size="xs" onClick={onResetSaved} className="w-full text-zinc-400 hover:text-red-300">
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clear Data &amp; Preferences</span>
+            </Button>
           ) : null}
         </div>
-      ) : null}
-    </section>
+      </CollapsibleBody>
+    </SectionCard>
   )
 })

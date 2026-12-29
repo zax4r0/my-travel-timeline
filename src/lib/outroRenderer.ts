@@ -1,7 +1,12 @@
 import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
 import { formatKm } from './geometry'
-import { resolveActiveOutroClusters } from './outroClusters'
-import type { OutroCluster, OutroStyle } from './types'
+import {
+  cardAttachPoint,
+  pickDistributedSlots,
+  resolveActiveOutroClusters,
+  type SlotRect,
+} from './outroClusters'
+import type { CompiledLeg, OutroCluster, OutroStyle } from './types'
 
 export { detectAllOutroClusters, resolveActiveOutroClusters } from './outroClusters'
 
@@ -39,39 +44,39 @@ interface StyleTheme {
 
 const OUTRO_THEMES: Record<OutroStyle, StyleTheme> = {
   constellation: {
-    cardBg: '#050810',
-    border: 'rgba(56, 189, 248, 0.28)',
+    cardBg: 'rgba(8, 10, 16, 0.84)',
+    border: 'rgba(212, 212, 216, 0.22)',
     accent: '#22d3ee',
-    leader: 'rgba(56, 189, 248, 0.42)',
-    headerBg: 'rgba(8, 13, 24, 0.92)',
+    leader: 'rgba(56, 189, 248, 0.52)',
+    headerBg: 'rgba(12, 14, 22, 0.9)',
     statColor: '#38bdf8',
     palette: ['#22d3ee', '#e879f9', '#fbbf24', '#34d399', '#818cf8', '#fb7185'],
   },
   blueprint: {
-    cardBg: '#030b14',
+    cardBg: 'rgba(3, 12, 22, 0.86)',
     border: 'rgba(34, 211, 238, 0.45)',
     accent: '#22d3ee',
-    leader: 'rgba(34, 211, 238, 0.5)',
-    headerBg: 'rgba(4, 18, 30, 0.94)',
+    leader: 'rgba(34, 211, 238, 0.55)',
+    headerBg: 'rgba(4, 18, 32, 0.92)',
     statColor: '#67e8f9',
     palette: ['#22d3ee', '#38bdf8', '#67e8f9', '#a5f3fc', '#0ea5e9'],
   },
   cinematic: {
-    cardBg: '#09070b',
+    cardBg: 'rgba(10, 8, 13, 0.84)',
     border: 'rgba(251, 191, 36, 0.34)',
     accent: '#fbbf24',
-    leader: 'rgba(251, 191, 36, 0.4)',
-    headerBg: 'rgba(18, 12, 16, 0.92)',
+    leader: 'rgba(251, 191, 36, 0.48)',
+    headerBg: 'rgba(18, 12, 18, 0.9)',
     statColor: '#fde68a',
     palette: ['#fbbf24', '#f472b6', '#fb923c', '#e879f9', '#38bdf8'],
   },
   minimal: {
-    cardBg: '#020204',
-    border: 'rgba(255, 255, 255, 0.1)',
+    cardBg: 'rgba(9, 9, 11, 0.82)',
+    border: 'rgba(255, 255, 255, 0.16)',
     accent: '#ffffff',
-    leader: 'rgba(255, 255, 255, 0.24)',
-    headerBg: 'rgba(0, 0, 0, 0.65)',
-    statColor: '#94a3b8',
+    leader: 'rgba(255, 255, 255, 0.36)',
+    headerBg: 'rgba(9, 9, 11, 0.88)',
+    statColor: '#a1a1aa',
     palette: ['#f8fafc', '#22d3ee', '#e879f9', '#fbbf24', '#34d399'],
   },
 }
@@ -80,78 +85,74 @@ function drawInsetCard(
   ctx: CanvasRenderingContext2D,
   cluster: OutroCluster,
   style: OutroStyle,
-  cardX: number,
-  cardY: number,
-  cardW: number,
-  cardH: number,
+  slot: SlotRect,
   anchorX: number,
   anchorY: number,
   alpha: number,
 ): void {
   const theme = OUTRO_THEMES[style]
-  const topMidX = cardX + cardW * 0.5
+  const { x: cardX, y: cardY, w: cardW, h: cardH } = slot
+  const att = cardAttachPoint(slot, anchorX, anchorY)
 
   ctx.save()
 
-  // Graceful curved Bézier leader thread connecting anchor down to card top
-  ctx.globalAlpha = 0.48 * alpha
+  // Smooth directional Bézier leader connecting nearest card edge to the glowing hub ring
+  ctx.globalAlpha = 0.5 * alpha
   ctx.strokeStyle = theme.leader
-  ctx.lineWidth = 1.1
+  ctx.lineWidth = 1.15
   ctx.setLineDash(style === 'minimal' ? [2, 4] : [3, 3])
+  const dist = Math.hypot(att.x - anchorX, att.y - anchorY)
+  const pull = clamp(dist * 0.42, 24, 110)
   ctx.beginPath()
   ctx.moveTo(anchorX, anchorY)
-  const midY = (anchorY + cardY) * 0.5
-  ctx.bezierCurveTo(anchorX, midY, topMidX, midY, topMidX, cardY)
+  ctx.bezierCurveTo(
+    anchorX + (att.x - anchorX) * 0.35,
+    anchorY + (att.y - anchorY) * 0.35,
+    att.x + att.nx * pull,
+    att.y + att.ny * pull,
+    att.x,
+    att.y,
+  )
   ctx.stroke()
   ctx.setLineDash([])
 
-  // Glowing anchor ring on main map
-  ctx.globalAlpha = 0.72 * alpha
+  // Glowing anchor ring on main map + small socket dot on card edge
+  ctx.globalAlpha = 0.78 * alpha
   ctx.strokeStyle = theme.accent
   ctx.lineWidth = 1.3
   ctx.beginPath()
-  ctx.arc(anchorX, anchorY, 7.5, 0, Math.PI * 2)
+  ctx.arc(anchorX, anchorY, 7, 0, Math.PI * 2)
   ctx.stroke()
 
-  // Card surface + border
-  const radius = style === 'blueprint' ? 6 : 13
+  ctx.fillStyle = theme.accent
+  ctx.beginPath()
+  ctx.arc(att.x, att.y, 2.2, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Card surface + crisp border
+  const radius = style === 'blueprint' ? 6 : 12
   ctx.globalAlpha = 0.96 * alpha
   traceRoundRect(ctx, cardX, cardY, cardW, cardH, radius)
   ctx.fillStyle = theme.cardBg
   ctx.fill()
-  if (style !== 'minimal') {
-    ctx.strokeStyle = theme.border
-    ctx.lineWidth = style === 'blueprint' ? 1.2 : 1
-    ctx.stroke()
-  }
+  ctx.strokeStyle = theme.border
+  ctx.lineWidth = style === 'blueprint' ? 1.2 : 1
+  ctx.stroke()
   ctx.clip()
 
-  const headerH = 28
+  const headerH = 44
   const innerW = cardW
   const innerH = cardH - headerH
-  const fit = fitBBoxTarget(cluster.bbox, innerW * 0.9, innerH * 0.85, 12.2)
+  const fit = fitBBoxTarget(cluster.bbox, innerW * 0.88, innerH * 0.84, 12.2)
   const iScale = TILE_SIZE * Math.pow(2, fit.zoom)
   const icx = cardX + innerW * 0.5
   const icy = cardY + headerH + innerH * 0.5
   const iCenterWX = lngToWorldX(fit.centerLon, iScale)
   const iCenterWY = latToWorldY(fit.centerLat, iScale)
 
-  // Soft ambient backlight inside Constellation & Cinematic cards
-  if (style === 'constellation' || style === 'cinematic') {
-    const aura = ctx.createRadialGradient(icx, icy, 4, icx, icy, Math.max(innerW, innerH) * 0.65)
-    aura.addColorStop(
-      0,
-      style === 'cinematic' ? 'rgba(251, 191, 36, 0.09)' : 'rgba(34, 211, 238, 0.09)',
-    )
-    aura.addColorStop(1, 'rgba(0, 0, 0, 0)')
-    ctx.globalAlpha = alpha
-    ctx.fillStyle = aura
-    ctx.fillRect(cardX, cardY + headerH, innerW, innerH)
-  }
-
-  // Blueprint grid or subtle crosshair
-  ctx.globalAlpha = (style === 'blueprint' ? 0.16 : 0.07) * alpha
-  ctx.strokeStyle = style === 'blueprint' ? '#22d3ee' : '#94a3b8'
+  // Subtle ambient grid or crosshair
+  ctx.globalAlpha = (style === 'blueprint' ? 0.16 : 0.06) * alpha
+  ctx.strokeStyle = style === 'blueprint' ? '#22d3ee' : '#a1a1aa'
   ctx.lineWidth = 0.7
   ctx.beginPath()
   if (style === 'blueprint') {
@@ -171,7 +172,7 @@ function drawInsetCard(
   }
   ctx.stroke()
 
-  // Draw ALL hidden + visible routes in the cluster at crisp readable scale
+  // Draw ALL hidden + visible routes in the cluster
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (let i = 0; i < cluster.legs.length; i++) {
@@ -181,11 +182,9 @@ function drawInsetCard(
     if (dense.length < 2) continue
 
     const col =
-      style === 'blueprint'
+      style === 'blueprint' || leg.color === '#64748b'
         ? theme.palette[i % theme.palette.length]
-        : leg.color === '#64748b'
-          ? theme.palette[i % theme.palette.length]
-          : leg.color
+        : leg.color
 
     ctx.beginPath()
     for (let j = 0; j < dense.length; j++) {
@@ -196,20 +195,20 @@ function drawInsetCard(
     }
 
     ctx.strokeStyle = col
-    ctx.lineWidth = isHidden ? 5.2 : 7.2
+    ctx.lineWidth = isHidden ? 4.8 : 6.6
     ctx.globalAlpha = (isHidden ? 0.16 : 0.22) * alpha
     ctx.stroke()
 
-    ctx.lineWidth = isHidden ? 2.2 : 3.0
-    ctx.globalAlpha = (isHidden ? 0.44 : 0.54) * alpha
+    ctx.lineWidth = isHidden ? 2.1 : 2.8
+    ctx.globalAlpha = (isHidden ? 0.44 : 0.56) * alpha
     ctx.stroke()
 
-    ctx.lineWidth = isHidden ? 1.15 : 1.6
+    ctx.lineWidth = isHidden ? 1.15 : 1.5
     ctx.globalAlpha = (isHidden ? 0.88 : 0.98) * alpha
     ctx.stroke()
   }
 
-  // Stop pinpoint nodes
+  // Stop pinpoint dots
   const seen = new Set<string>()
   for (let i = 0; i < cluster.legs.length; i++) {
     const leg = cluster.legs[i]
@@ -222,54 +221,35 @@ function drawInsetCard(
       ctx.globalAlpha = 0.88 * alpha
       ctx.fillStyle = '#ffffff'
       ctx.beginPath()
-      ctx.arc(px, py, 1.8, 0, Math.PI * 2)
+      ctx.arc(px, py, 1.7, 0, Math.PI * 2)
       ctx.fill()
     }
   }
 
-  // Header strip + top neon accent bar
-  ctx.globalAlpha = 0.92 * alpha
+  // Clean header bar
+  ctx.globalAlpha = 0.94 * alpha
   ctx.fillStyle = theme.headerBg
   ctx.fillRect(cardX, cardY, cardW, headerH)
   if (style !== 'minimal') {
-    const barGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY)
-    barGrad.addColorStop(0, theme.accent)
-    barGrad.addColorStop(1, style === 'cinematic' ? '#e879f9' : '#818cf8')
-    ctx.fillStyle = barGrad
-    ctx.fillRect(cardX, cardY, cardW, 2)
+    ctx.fillStyle = theme.accent
+    ctx.fillRect(cardX, cardY, cardW, 1.5)
   }
 
-  ctx.globalAlpha = 0.96 * alpha
-  ctx.font = '800 8.5px system-ui, -apple-system, sans-serif'
-  ctx.fillStyle = '#f8fafc'
+  ctx.globalAlpha = 0.98 * alpha
+  ctx.font = '700 13px "Geist Variable", -apple-system, sans-serif'
+  ctx.fillStyle = '#fafafa'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  ctx.fillText(cluster.title.toUpperCase(), cardX + 7, cardY + 5, cardW - 14)
+  ctx.fillText(cluster.title.toUpperCase(), cardX + 10, cardY + 7.5, cardW - 20)
 
-  ctx.font = '700 8px system-ui, -apple-system, sans-serif'
+  ctx.font = '600 11.5px "Geist Mono Variable", ui-monospace, monospace'
   ctx.fillStyle = theme.statColor
   ctx.fillText(
     `${cluster.legs.length} trips · ${formatKm(cluster.totalKm)}`,
-    cardX + 7,
-    cardY + 15.5,
-    cardW - 14,
+    cardX + 10,
+    cardY + 24.5,
+    cardW - 20,
   )
-
-  // Blueprint precision corner brackets
-  if (style === 'blueprint') {
-    ctx.globalAlpha = 0.75 * alpha
-    ctx.strokeStyle = '#22d3ee'
-    ctx.lineWidth = 1.4
-    const b = 7
-    ctx.beginPath()
-    ctx.moveTo(cardX + 2, cardY + cardH - b)
-    ctx.lineTo(cardX + 2, cardY + cardH - 2)
-    ctx.lineTo(cardX + b, cardY + cardH - 2)
-    ctx.moveTo(cardX + cardW - b, cardY + cardH - 2)
-    ctx.lineTo(cardX + cardW - 2, cardY + cardH - 2)
-    ctx.lineTo(cardX + cardW - 2, cardY + cardH - b)
-    ctx.stroke()
-  }
 
   ctx.restore()
 }
@@ -288,33 +268,41 @@ export function drawOutroClusterInsets(
   width: number,
   height: number,
   finaleAlpha: number,
+  visibleLegs: CompiledLeg[] = [],
 ): void {
-  if (finaleAlpha <= 0.05 || width < 240 || height < 340) return
+  if (finaleAlpha <= 0.05 || width < 260 || height < 340) return
   const active = resolveActiveOutroClusters(allClusters, selectedClusterIds)
   if (active.length === 0) return
 
-  const withAnchors = active
-    .map((cluster) => {
-      let lng = cluster.center[1]
+  // Sample main route points so slot placement strictly avoids overlapping the main arc
+  const routePts: Array<[number, number]> = []
+  for (let i = 0; i < visibleLegs.length; i++) {
+    const dense = visibleLegs[i].dense
+    const step = Math.max(1, Math.floor(dense.length / 8))
+    for (let j = 0; j < dense.length; j += step) {
+      let lng = dense[j][1]
       while (lng - camLng > 180) lng -= 360
       while (lng - camLng < -180) lng += 360
-      const ax = cx + (lngToWorldX(lng, mainScale) - centerWX)
-      const ay = cy + (latToWorldY(cluster.center[0], mainScale) - centerWY)
-      return { cluster, ax, ay }
-    })
-    .sort((a, b) => a.ax - b.ax)
+      routePts.push([
+        cx + (lngToWorldX(lng, mainScale) - centerWX),
+        cy + (latToWorldY(dense[j][0], mainScale) - centerWY),
+      ])
+    }
+  }
 
-  const n = withAnchors.length
-  const margin = 10
-  const gap = 8
-  const cardW = Math.floor((width - margin * 2 - gap * (n - 1)) / n)
-  const cardH = clamp(Math.round(height * 0.225), 114, 180)
-  const botSafe = height - Math.max(54, Math.round(height * 0.088))
-  const cardY = Math.max(130, botSafe - cardH)
+  const anchors = active.map((cluster) => {
+    let lng = cluster.center[1]
+    while (lng - camLng > 180) lng -= 360
+    while (lng - camLng < -180) lng += 360
+    return {
+      cluster,
+      ax: cx + (lngToWorldX(lng, mainScale) - centerWX),
+      ay: cy + (latToWorldY(cluster.center[0], mainScale) - centerWY),
+    }
+  })
 
-  for (let i = 0; i < n; i++) {
-    const cardX = margin + i * (cardW + gap)
-    const { cluster, ax, ay } = withAnchors[i]
-    drawInsetCard(ctx, cluster, outroStyle, cardX, cardY, cardW, cardH, ax, ay, finaleAlpha)
+  const placements = pickDistributedSlots(anchors, routePts, width, height)
+  for (const p of placements) {
+    drawInsetCard(ctx, p.cluster, outroStyle, p.slot, p.ax, p.ay, finaleAlpha)
   }
 }

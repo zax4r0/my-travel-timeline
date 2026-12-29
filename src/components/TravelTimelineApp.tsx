@@ -1,30 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Loader2, PanelRightOpen, RefreshCw, Square, Upload } from 'lucide-react'
 import { useTimelinePlayback } from '../hooks/useTimelinePlayback'
 import { useTimelineState } from '../hooks/useTimelineState'
+import { cn } from '../lib/cn'
+import { HUD_FONT_BY_ID } from '../lib/hudFonts'
 import { DEFAULT_TITLE } from '../lib/patterns'
 import type { AspectRatio } from '../lib/types'
 import { ControlsBar } from './ControlsBar'
 import { SidePanel } from './SidePanel'
 import { TravelMap, type TravelMapHandle } from './TravelMap'
-
-const MENU_ICON = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-    <path d="M4 6h16M4 12h16M4 18h16" />
-  </svg>
-)
-
-const UPLOAD_ICON = (
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
-  </svg>
-)
+import { Button } from './ui/primitives'
 
 const RATIO_CYCLE: AspectRatio[] = ['9:16', '4:5', '1:1', 'full']
 const RATIO_CLASS_MAP: Record<AspectRatio, string> = { '9:16': 'ratio-9-16', '4:5': 'ratio-4-5', '1:1': 'ratio-1-1', full: '' }
 
 /**
- * Top-level Travel Timeline & Reel Studio shell.
- * Restores processed datasets & configs from local browser storage automatically.
+ * Top-level Travel Timeline & Reel Studio shell (shadcn/ui + WebGL2 GPU).
  */
 export function TravelTimelineApp() {
   const [labelsOn, setLabelsOn] = useState(false)
@@ -58,7 +49,7 @@ export function TravelTimelineApp() {
   const handleToggleClean = useCallback(() => {
     setCleanMode((prev) => {
       const next = !prev
-      if (next) showToast('Clean mode • Press H or double-tap map to restore')
+      if (next) showToast('Clean mode · Press H or double-tap map to restore')
       return next
     })
   }, [showToast])
@@ -69,7 +60,10 @@ export function TravelTimelineApp() {
     outroClusters: state.outroClusters,
     selectedOutroClusters: state.selectedOutroClusters,
     outroStyle: state.outroStyle,
+    outroBackdrop: state.outroBackdrop,
+    hudFont: state.hudFont,
     mapLayer: state.mapLayer,
+    showWeather: state.showWeather,
     totalDuration: state.totalDuration,
     totalKm: state.totalKm,
     grandTotalKm: state.grandTotalKm,
@@ -82,11 +76,11 @@ export function TravelTimelineApp() {
 
   const isLocked = playback.isPlaying || playback.isRecording || state.isProcessing
   const lockReason = playback.isRecording
-    ? 'Recording 2K Reel — config locked until finished'
+    ? 'Recording 2K Reel — controls locked until finished'
     : playback.isPlaying
-      ? 'Config locked while playing — pause to edit'
+      ? 'Controls locked while playing — pause to edit'
       : state.isProcessing
-        ? 'Server processing roads & places...'
+        ? 'Processing roads, places & clusters...'
         : null
 
   const handleCycleAspect = useCallback(() => {
@@ -103,34 +97,35 @@ export function TravelTimelineApp() {
 
   return (
     <div
-      className={`relative flex h-full w-full overflow-hidden bg-app ${
-        fullScreen ? 'fullscreen-mode' : ''
-      } ${cleanMode ? 'clean-mode' : ''}`}
+      className={cn(
+        'relative flex h-full w-full overflow-hidden bg-zinc-950',
+        fullScreen ? 'fullscreen-mode' : '',
+        cleanMode ? 'clean-mode' : '',
+      )}
     >
       {!cleanMode ? (
-        <button
-          type="button"
-          aria-label="Open Trips and Reel Studio"
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Open Timeline Studio"
           onClick={() => setMobileOpen(true)}
-          className="fixed top-3 right-3 z-[600] inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/22 bg-[rgba(15,16,22,0.9)] px-3 py-2 text-[11.5px] font-bold text-white shadow-[0_10px_28px_rgba(0,0,0,0.6)] backdrop-blur-md lg:hidden"
+          className="fixed top-3 right-3 z-[600] bg-zinc-950/90 shadow-xl backdrop-blur-md lg:hidden"
         >
-          {MENU_ICON}
-          <span>Trips &amp; Studio</span>
-        </button>
+          <PanelRightOpen className="h-3.5 w-3.5" />
+          <span>Studio</span>
+        </Button>
       ) : null}
 
       <main
-        className={`stage-bg relative flex h-full min-w-0 flex-1 flex-col items-center justify-center transition-[padding] duration-300 ${
-          fullScreen ? 'gap-0 p-0' : 'gap-2.5 px-3.5 pt-3 pb-2.5'
-        }`}
+        className={cn(
+          'stage-bg relative flex h-full min-w-0 flex-1 flex-col items-center justify-center transition-[padding] duration-250 ease-out',
+          fullScreen ? 'gap-0 p-0' : 'gap-3.5 px-4 pt-3.5 pb-3.5',
+        )}
       >
         <div
           aria-label="Animated Travel Map Stage"
-          className={`reel-frame relative overflow-hidden bg-[#070d15] ${RATIO_CLASS_MAP[state.aspectRatio]}`}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setStageDragging(true)
-          }}
+          className={cn('reel-frame relative overflow-hidden bg-[#070d15]', RATIO_CLASS_MAP[state.aspectRatio])}
+          onDragOver={(e) => { e.preventDefault(); setStageDragging(true) }}
           onDragLeave={() => setStageDragging(false)}
           onDrop={handleStageDrop}
         >
@@ -139,6 +134,7 @@ export function TravelTimelineApp() {
             mapLayer={state.mapLayer}
             aspectRatio={state.aspectRatio}
             labelsOn={labelsOn}
+            showWeather={state.showWeather}
             isRecording={playback.isRecording}
             onVectorFallbackChange={setVectorFallback}
             onMapClick={() => {
@@ -150,56 +146,61 @@ export function TravelTimelineApp() {
           />
           <div className="stage-vignette pointer-events-none absolute inset-0 z-[300]" />
 
-          {/* Status pills: Recording / Pre-calculating Roads / Vector Fallback */}
+          {/* Status badges */}
           <div className="absolute top-3 left-3 z-[440] flex flex-col items-start gap-1.5">
             {playback.isRecording ? (
-              <button
-                type="button"
-                onClick={playback.handleCancelRecordReel}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-400/70 bg-rose-950/85 px-3 py-1 text-[10.5px] font-extrabold text-rose-100 shadow-lg backdrop-blur-md"
-              >
-                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-                <span>REC · Click to Cancel</span>
-              </button>
+              <Button variant="destructive" size="xs" onClick={playback.handleCancelRecordReel}>
+                <Square className="h-3 w-3 fill-current" />
+                <span>REC · Cancel</span>
+              </Button>
             ) : null}
 
             {state.isProcessing && !playback.isRecording ? (
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-cyan/45 bg-[rgba(10,14,20,0.85)] px-3 py-1 text-[10px] font-bold text-cyan-100 backdrop-blur-md">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent-cyan" />
+              <div className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950/90 px-2.5 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur-md">
+                <Loader2 className="h-3 w-3 animate-spin" />
                 <span>Tracing roads &amp; places...</span>
               </div>
             ) : null}
 
             {vectorFallback && state.mapLayer !== 'vector' && !cleanMode && !playback.isRecording ? (
-              <button
-                type="button"
-                title="Click to retry loading raster tiles"
+              <Button
+                variant="outline"
+                size="xs"
                 onClick={() => {
                   mapHandleRef.current?.retryTiles()
-                  showToast('Retrying raster tiles...')
+                  showToast('Retrying map tiles...')
                 }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-amber-400/55 bg-[rgba(10,14,20,0.86)] px-3 py-1 text-[10.5px] font-bold text-amber-100 shadow-lg backdrop-blur-md hover:bg-[rgba(20,24,36,0.95)]"
+                className="border-amber-500/40 bg-zinc-950/90 text-amber-200"
               >
-                <span>Vector fallback · Retry</span>
-              </button>
+                <AlertTriangle className="h-3 w-3" />
+                <span>Offline fallback</span>
+                <RefreshCw className="h-3 w-3" />
+              </Button>
             ) : null}
           </div>
 
-          {/* Floating HTML HUD (hidden during recording because HUD is composited onto canvas) */}
+          {/* Floating HUD (hidden during recording because HUD is baked onto 2K canvas) */}
           <header
-            className={`pointer-events-none absolute inset-x-0 top-0 z-[420] flex flex-col items-center px-3.5 pt-[clamp(18px,4vh,34px)] text-center ${
-              playback.isRecording ? 'opacity-0' : 'opacity-100'
-            }`}
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0 z-[420] flex flex-col items-center px-4 pt-[clamp(18px,3.8vh,34px)] text-center',
+              playback.isRecording ? 'opacity-0' : 'opacity-100',
+            )}
           >
             <div
               ref={playback.hudDistRef}
-              className="hud-distance-shadow text-[clamp(2.15rem,5.6vh,3.45rem)] leading-[0.96] font-black tracking-[-0.035em] text-white tabular-nums"
+              style={{
+                fontFamily: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).family,
+                fontWeight: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).weight,
+                letterSpacing: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).tracking,
+                fontSize: `calc(clamp(2.4rem, 6.2vh, 3.9rem) * ${(HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).scale})`,
+              }}
+              className="hud-distance-shadow leading-[1.02] text-white tabular-nums transition-[font-family] duration-150"
             >
               0 km
             </div>
             <div
               ref={playback.hudMonthRef}
-              className="hud-text-shadow mt-1 text-[clamp(0.92rem,2vh,1.16rem)] font-bold text-white/95"
+              className="hud-text-shadow mt-1.5 text-[clamp(0.95rem,2vh,1.18rem)] leading-[1.35] font-semibold tracking-[-0.01em] text-white/95"
             >
               Upload Timeline.json
             </div>
@@ -210,7 +211,7 @@ export function TravelTimelineApp() {
               spellCheck={false}
               title="Click to edit title"
               onInput={(e) => state.setTitle(e.currentTarget.textContent?.trim() || DEFAULT_TITLE)}
-              className="hud-text-shadow pointer-events-auto mt-0.5 cursor-text rounded-lg px-2 py-0.5 text-[clamp(0.78rem,1.55vh,0.92rem)] font-semibold text-white/85 transition-colors outline-none hover:bg-black/45 focus:bg-black/45"
+              className="hud-text-shadow pointer-events-auto mt-1 cursor-text rounded-md px-2.5 py-0.5 text-[clamp(0.84rem,1.6vh,0.98rem)] leading-[1.4] font-medium text-white/86 transition-colors outline-none hover:bg-black/45 focus:bg-black/45"
             >
               {DEFAULT_TITLE}
             </div>
@@ -221,17 +222,17 @@ export function TravelTimelineApp() {
               <button
                 type="button"
                 onClick={() => stageFileRef.current?.click()}
-                className={`pointer-events-auto flex max-w-[270px] cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed px-5 py-4 text-center backdrop-blur-md transition-colors ${
+                className={cn(
+                  'pointer-events-auto flex max-w-[270px] cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed px-5 py-4 text-center backdrop-blur-md transition-colors',
                   stageDragging
-                    ? 'border-accent-cyan bg-accent-cyan/25 text-white'
-                    : 'border-white/30 bg-[rgba(12,14,20,0.82)] text-slate-100 hover:border-accent-cyan/70 hover:bg-[rgba(16,20,30,0.9)]'
-                }`}
+                    ? 'border-zinc-300 bg-zinc-900/95 text-zinc-50'
+                    : 'border-zinc-700 bg-zinc-950/85 text-zinc-100 hover:border-zinc-500 hover:bg-zinc-900/90',
+                )}
               >
-                <span className="text-accent-cyan">{UPLOAD_ICON}</span>
-                <span className="text-[13.5px] font-extrabold">Upload Timeline.json</span>
-                <span className="text-[11px] leading-snug text-slate-400">
-                  Drop your Google Maps export here or click to browse. Pre-calculates roads &amp;
-                  places locally.
+                <Upload className="h-5 w-5 text-zinc-300" />
+                <span className="text-sm font-semibold">Import Timeline.json</span>
+                <span className="text-[11px] leading-snug text-zinc-400">
+                  Drop your Google Maps export here or click to browse.
                 </span>
               </button>
               <input
@@ -241,30 +242,28 @@ export function TravelTimelineApp() {
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
-                  if (file) {
-                    state.importFile(file, 'replace', playback.resetPlaybackStart)
-                    e.target.value = ''
-                  }
+                  if (file) { state.importFile(file, 'replace', playback.resetPlaybackStart); e.target.value = '' }
                 }}
               />
             </div>
           ) : state.compiled.length === 0 ? (
             <div className="pointer-events-none absolute inset-0 z-[410] flex items-center justify-center p-6">
-              <div className="rounded-2xl border border-white/16 bg-[rgba(15,16,22,0.86)] px-[18px] py-3 text-center text-[12.5px] font-semibold text-slate-200 shadow-[0_12px_32px_rgba(0,0,0,0.6)] backdrop-blur-md">
-                All trips hidden — adjust distance slider or toggle items ON
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-4 py-2.5 text-center text-xs font-medium text-zinc-200 shadow-xl backdrop-blur-md">
+                All trips hidden — adjust filters or enable trips in the studio panel.
               </div>
             </div>
           ) : null}
 
           <div
-            className={`pointer-events-none absolute inset-x-3 bottom-3.5 z-[420] flex justify-center ${
-              playback.isRecording ? 'opacity-0' : 'opacity-100'
-            }`}
+            className={cn(
+              'pointer-events-none absolute inset-x-3 bottom-3.5 z-[420] flex justify-center',
+              playback.isRecording ? 'opacity-0' : 'opacity-100',
+            )}
           >
-            <div className="inline-flex max-w-full items-center gap-[7px] overflow-hidden rounded-full border border-white/18 bg-[rgba(10,12,18,0.76)] px-3 py-1.5 text-[11.5px] font-semibold whitespace-nowrap text-slate-50 shadow-[0_6px_20px_rgba(0,0,0,0.5)] backdrop-blur-md">
+            <div className="inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-white/15 bg-zinc-950/82 px-3.5 py-2 text-[12px] leading-4 font-medium whitespace-nowrap text-zinc-100 shadow-lg backdrop-blur-md">
               <span
                 ref={playback.hudDotRef}
-                className="h-[7px] w-[7px] shrink-0 rounded-full bg-accent-cyan"
+                className="h-2 w-2 shrink-0 rounded-full bg-cyan-400"
               />
               <span ref={playback.hudTextRef} className="truncate">
                 Drop or select your Google Maps Timeline.json
@@ -294,10 +293,7 @@ export function TravelTimelineApp() {
           onSpeedChange={playback.setSpeed}
           onMapLayerChange={state.setMapLayer}
           onCycleAspect={handleCycleAspect}
-          onQuickFilterChange={(qf) => {
-            state.setQuickFilter(qf)
-            playback.resetPlaybackStart()
-          }}
+          onQuickFilterChange={(qf) => { state.setQuickFilter(qf); playback.resetPlaybackStart() }}
           onToggleLabels={() => setLabelsOn((v) => !v)}
           onToggleClean={handleToggleClean}
           onSeek={playback.handleSeek}
@@ -310,7 +306,7 @@ export function TravelTimelineApp() {
       {mobileOpen && !cleanMode ? (
         <div
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-[620] bg-black/55 lg:hidden"
+          className="fixed inset-0 z-[620] bg-black/60 lg:hidden"
         />
       ) : null}
 
@@ -325,6 +321,13 @@ export function TravelTimelineApp() {
         onAspectRatioChange={state.setAspectRatio}
         outroStyle={state.outroStyle}
         onOutroStyleChange={state.setOutroStyle}
+        outroBackdrop={state.outroBackdrop}
+        onOutroBackdropChange={state.setOutroBackdrop}
+        hudFont={state.hudFont}
+        onHudFontChange={state.setHudFont}
+        showWeather={state.showWeather}
+        weatherLoading={state.weatherLoading}
+        onToggleWeather={state.setShowWeather}
         targetDurationSec={state.targetDurationSec}
         actualTotalSec={state.totalDuration}
         onTargetDurationChange={state.setTargetDurationSec}
@@ -352,12 +355,7 @@ export function TravelTimelineApp() {
         onToggleKeepOne={state.toggleKeepOne}
         onImportFile={(file, mode) => state.importFile(file, mode, playback.resetPlaybackStart)}
         uploadStatus={state.uploadStatus}
-        onResetSaved={() =>
-          state.resetSavedData((nextTitle) => {
-            if (titleElRef.current) titleElRef.current.textContent = nextTitle
-            playback.stopPlayback()
-          })
-        }
+        onResetSaved={() => state.resetSavedData((nextTitle) => { if (titleElRef.current) titleElRef.current.textContent = nextTitle; playback.stopPlayback() })}
         visibleCount={state.compiled.length}
         totalYearCount={state.totalYearCount}
         totalKm={state.totalKm}
@@ -385,9 +383,10 @@ export function TravelTimelineApp() {
       />
 
       <div
-        className={`pointer-events-none fixed top-4 left-1/2 z-[950] -translate-x-1/2 whitespace-nowrap rounded-full border border-white/18 bg-[rgba(15,16,22,0.94)] px-4 py-2 text-[11.5px] font-semibold text-white shadow-[0_12px_32px_rgba(0,0,0,0.65)] transition-[opacity,transform] duration-200 ${
-          toastMsg ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0'
-        }`}
+        className={cn(
+          'pointer-events-none fixed top-4 left-1/2 z-[950] -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-100 shadow-2xl transition-[opacity,transform] duration-200',
+          toastMsg ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0',
+        )}
       >
         {toastMsg}
       </div>

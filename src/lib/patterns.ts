@@ -1,8 +1,10 @@
+import { isValidHudFont } from './hudFonts'
+import { isValidMapLayer } from './mapThemes'
 import type {
   AspectRatio,
   DetectedPattern,
   LegVisibility,
-  MapLayer,
+  OutroBackdrop,
   OutroStyle,
   OverrideValue,
   PersistedPrefs,
@@ -12,9 +14,9 @@ import type {
 export const STORAGE_KEY = 'travelTimeline_prefs_v3'
 export const DEFAULT_TITLE = 'My Travel Timeline'
 
-const VALID_LAYERS = new Set<MapLayer>(['satellite', 'dark', 'vector'])
 const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
 const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
+const VALID_OUTRO_BACKDROPS = new Set<OutroBackdrop>(['map', 'vector', 'black'])
 
 export function loadPrefs(): Partial<PersistedPrefs> {
   if (typeof window === 'undefined') return {}
@@ -37,13 +39,19 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (typeof parsed.minDistanceKm === 'number' && parsed.minDistanceKm >= 0) {
       out.minDistanceKm = parsed.minDistanceKm
     }
-    if (parsed.mapLayer && VALID_LAYERS.has(parsed.mapLayer)) out.mapLayer = parsed.mapLayer
+    if (isValidMapLayer(parsed.mapLayer)) out.mapLayer = parsed.mapLayer
+    else if (String(parsed.mapLayer) === 'google') out.mapLayer = 'streets'
+    if (typeof parsed.showWeather === 'boolean') out.showWeather = parsed.showWeather
     if (parsed.aspectRatio && VALID_RATIOS.has(parsed.aspectRatio)) {
       out.aspectRatio = parsed.aspectRatio
     }
     if (parsed.outroStyle && VALID_OUTRO_STYLES.has(parsed.outroStyle)) {
       out.outroStyle = parsed.outroStyle
     }
+    if (parsed.outroBackdrop && VALID_OUTRO_BACKDROPS.has(parsed.outroBackdrop)) {
+      out.outroBackdrop = parsed.outroBackdrop
+    }
+    if (isValidHudFont(parsed.hudFont)) out.hudFont = parsed.hudFont
     if (typeof parsed.targetDurationSec === 'number' && parsed.targetDurationSec >= 0) {
       out.targetDurationSec = parsed.targetDurationSec
     }

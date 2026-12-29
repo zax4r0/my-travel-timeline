@@ -1,7 +1,24 @@
 import { memo, type CSSProperties } from 'react'
+import { Bike, Bus, Car, Clock, CloudSun, Footprints, Plane, Play, RotateCcw, Ship, TrainFront } from 'lucide-react'
+import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
-import type { LegVisibility, TravelLeg } from '../lib/types'
-import { PillSwitch } from './PillSwitch'
+import { inferTransportType } from '../lib/transportTracker'
+import type { LegVisibility, TransportType, TravelLeg } from '../lib/types'
+import { Badge, Switch } from './ui/primitives'
+
+function TransportIcon({ type }: { type: TransportType }) {
+  switch (type) {
+    case 'flight': return <Plane className="h-3.5 w-3.5" />
+    case 'bus': return <Bus className="h-3.5 w-3.5" />
+    case 'train': return <TrainFront className="h-3.5 w-3.5" />
+    case 'bike':
+    case 'motorcycle': return <Bike className="h-3.5 w-3.5" />
+    case 'ferry': return <Ship className="h-3.5 w-3.5" />
+    case 'walk':
+    case 'run': return <Footprints className="h-3.5 w-3.5" />
+    default: return <Car className="h-3.5 w-3.5" />
+  }
+}
 
 interface LegCardProps {
   leg: TravelLeg
@@ -18,17 +35,9 @@ interface LegCardProps {
 
 const HIGHLIGHT_STEPS = [1.5, 2.0, 2.5, 3.0, 0.5] as const
 
-const STATUS_BADGE_STYLES: Record<string, string> = {
-  'auto-hidden': 'bg-slate-400/15 text-slate-300',
-  'manual-hidden': 'bg-rose-400/20 text-rose-300',
-  'keep1-hidden': 'bg-amber-400/20 text-amber-200',
-  pinned: 'bg-emerald-400/20 text-emerald-300',
-}
-
 /**
- * Memoized Trip Breakdown card (`rerender-memo`).
- * Uses `content-visibility: auto` via `.leg-card-perf` so large uploaded
- * Timeline.json files scroll at 60fps (`rendering-content-visibility`).
+ * Memoized shadcn/ui Trip Breakdown card with Lucide mode icons, weather badge,
+ * per-leg custom highlight timing, and virtualized content-visibility support.
  */
 export const LegCard = memo(function LegCard({
   leg,
@@ -55,65 +64,70 @@ export const LegCard = memo(function LegCard({
       onSetCustomDuration(leg.id, HIGHLIGHT_STEPS[idx + 1])
     }
   }
-  const srcClass =
-    leg.source === 'GPS'
-      ? 'text-accent-cyan'
-      : leg.source === 'BOOKING'
-        ? 'text-accent-booking'
-        : 'text-accent-amber'
-
-  const cardStateClasses = visibility.shown
-    ? 'border-white/22 opacity-100'
-    : 'border-white/8 opacity-50'
-
-  const activeRingClass = isActivePlaying
-    ? 'shadow-[0_0_0_1px_rgba(255,255,255,0.42),0_6px_18px_rgba(0,0,0,0.45)]'
-    : ''
 
   return (
     <div
-      className={`leg-card-perf flex items-center gap-2.5 rounded-[14px] border bg-card px-[11px] py-[10px] transition-[opacity,border-color,background-color] duration-200 hover:bg-card-hover ${cardStateClasses} ${activeRingClass}`}
+      className={cn(
+        'leg-card-perf flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-[background-color,border-color,opacity,box-shadow] duration-200',
+        visibility.shown
+          ? 'border-zinc-800 bg-zinc-900/75 hover:border-zinc-700 hover:bg-zinc-900'
+          : 'border-zinc-800/60 bg-zinc-950/60 opacity-55 hover:opacity-80',
+        isActivePlaying ? 'ring-1 ring-zinc-300 shadow-[0_0_0_1px_rgba(255,255,255,0.2)]' : '',
+      )}
     >
-      <span
-        className="h-2.5 w-2.5 shrink-0 rounded-full transition-colors duration-200"
+      <div
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-950"
         style={
           (visibility.shown
-            ? {
-                background: leg.color,
-                boxShadow: `0 0 10px ${leg.color}`,
-              }
-            : { background: '#475569' }) as CSSProperties
+            ? { borderColor: `${leg.color}55`, color: leg.color }
+            : { color: '#71717a' }) as CSSProperties
         }
-      />
+      >
+        <TransportIcon type={inferTransportType(leg)} />
+      </div>
 
       <div
         className="min-w-0 flex-1 cursor-pointer"
-        title="Click to jump to this leg"
+        title="Click to jump to this trip"
         onClick={() => onJump(leg.id)}
       >
         <div
-          className={`truncate text-[12.2px] leading-[1.3] font-bold ${
-            visibility.shown
-              ? 'text-slate-50'
-              : 'text-slate-400 line-through decoration-slate-400/55'
-          }`}
+          className={cn(
+            'truncate text-[13px] leading-5 font-medium',
+            visibility.shown ? 'text-zinc-100' : 'text-zinc-400 line-through',
+          )}
         >
           {leg.label}
         </div>
 
-        <div className="mt-[3px] flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400 tabular-nums">
-          <span>{leg.date}</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-zinc-500 tabular-nums">
+          <span className="font-mono">{leg.date}</span>
           <span>·</span>
-          <span className={`font-extrabold tracking-[0.03em] ${srcClass}`}>{leg.source}</span>
+          <span className="font-medium text-zinc-400">{leg.source}</span>
+
+          {leg.weather ? (
+            <Badge variant="outline" className="text-zinc-300">
+              <CloudSun className="h-3 w-3 text-amber-400" />
+              <span>
+                {leg.weather.tempC}°C {leg.weather.condition}
+              </span>
+            </Badge>
+          ) : null}
+
           {visibility.badgeText ? (
-            <span
-              className={`rounded-[5px] px-1.5 py-[1px] text-[8.5px] font-extrabold tracking-[0.04em] uppercase ${
-                STATUS_BADGE_STYLES[visibility.status] ?? ''
-              }`}
+            <Badge
+              variant={
+                visibility.status === 'pinned'
+                  ? 'emerald'
+                  : visibility.status === 'keep1-hidden'
+                    ? 'amber'
+                    : 'outline'
+              }
             >
               {visibility.badgeText}
-            </span>
+            </Badge>
           ) : null}
+
           {hasManualOverride ? (
             <button
               type="button"
@@ -122,60 +136,63 @@ export const LegCard = memo(function LegCard({
                 e.stopPropagation()
                 onResetOverride(leg.id)
               }}
-              className="cursor-pointer rounded-[5px] border-0 bg-white/10 px-1.5 py-[1px] text-[8.5px] font-bold text-slate-200 hover:bg-white/22"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10.5px] leading-4 text-zinc-300 hover:bg-zinc-800"
             >
-              Auto
+              <RotateCcw className="h-2.5 w-2.5" />
+              <span>Auto</span>
             </button>
           ) : null}
+
           {visibility.shown ? (
             <button
               type="button"
-              title="Click to highlight this stop (cycles 1.5s / 2.0s / 2.5s / 3.0s / 0.5s / Auto)"
+              title="Set highlight duration (cycles 1.5s / 2.0s / 2.5s / 3.0s / 0.5s / Auto)"
               onClick={cycleHighlightDuration}
-              className={`cursor-pointer rounded-[5px] border px-1.5 py-[1px] text-[8.5px] font-extrabold tabular-nums transition-colors ${
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] leading-4 font-medium tabular-nums transition-colors',
                 customDurationSec !== undefined
-                  ? 'border-amber-400/60 bg-amber-400/20 text-amber-200'
-                  : 'border-white/10 bg-white/[0.06] text-slate-300 hover:border-white/25 hover:text-white'
-              }`}
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
+              )}
             >
-              {customDurationSec !== undefined
-                ? `★ ${customDurationSec.toFixed(1)}s`
-                : effectiveDurationSec !== undefined
-                  ? `${effectiveDurationSec.toFixed(1)}s`
-                  : 'Auto'}
+              <Clock className="h-2.5 w-2.5" />
+              <span>
+                {customDurationSec !== undefined
+                  ? `${customDurationSec.toFixed(1)}s`
+                  : effectiveDurationSec !== undefined
+                    ? `${effectiveDurationSec.toFixed(1)}s`
+                    : 'Auto'}
+              </span>
             </button>
           ) : null}
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-2">
         <span
-          className={`min-w-[46px] text-right text-[11.5px] font-bold tabular-nums ${
-            visibility.shown ? 'text-slate-200' : 'text-slate-500'
-          }`}
+          className={cn(
+            'w-[56px] text-right font-mono text-[12px] leading-4 font-medium tabular-nums',
+            visibility.shown ? 'text-zinc-200' : 'text-zinc-600',
+          )}
         >
           {formatKm(leg.km)}
         </span>
         <button
           type="button"
-          title="Jump & play from this leg"
-          aria-label={`Play from ${leg.label}`}
+          title="Jump to this trip"
+          aria-label={`Jump to ${leg.label}`}
           onClick={(e) => {
             e.stopPropagation()
             onJump(leg.id)
           }}
-          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-[9px] text-slate-200 transition-colors hover:border-white/30 hover:bg-white/15 hover:text-white"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-zinc-800 bg-zinc-950 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
         >
-          ▶
+          <Play className="h-3 w-3 fill-current" />
         </button>
-        <PillSwitch
+        <Switch
           checked={visibility.shown}
-          color={leg.color}
           ariaLabel={`Toggle ${leg.label}`}
-          onToggle={(e) => {
-            e.stopPropagation()
-            onToggle(leg)
-          }}
+          onCheckedChange={() => onToggle(leg)}
         />
       </div>
     </div>

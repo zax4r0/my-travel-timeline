@@ -49,6 +49,7 @@ export function useTilePreloader(
   )
 
   useEffect(() => {
+    void signature
     abortRef.current?.abort()
     if (compiledRef.current.length === 0 || mapLayer === 'vector') {
       setStatus({ loading: false, loaded: 1, total: 1, ready: true })

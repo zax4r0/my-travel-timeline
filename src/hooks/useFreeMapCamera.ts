@@ -53,7 +53,7 @@ export function useFreeMapCamera({
 
     const applyPan = (dx: number, dy: number) => {
       const pose = getPose()
-      const scale = TILE_SIZE * Math.pow(2, pose.zoom)
+      const scale = TILE_SIZE * 2 ** pose.zoom
       const nx = lngToWorldX(pose.lng, 1) - dx / scale
       const ny = latToWorldY(pose.lat, 1) - dy / scale
       onChange({ lat: normYToLat(ny), lng: wrapLng(nx * 360 - 180), zoom: pose.zoom })
@@ -67,8 +67,8 @@ export function useFreeMapCamera({
       const nextZoom = clamp(pose.zoom + zoomDelta, MIN_ZOOM, MAX_ZOOM)
       if (Math.abs(nextZoom - pose.zoom) < 1e-4) return
 
-      const oldScale = TILE_SIZE * Math.pow(2, pose.zoom)
-      const newScale = TILE_SIZE * Math.pow(2, nextZoom)
+      const oldScale = TILE_SIZE * 2 ** pose.zoom
+      const newScale = TILE_SIZE * 2 ** nextZoom
       const anchorNX = lngToWorldX(pose.lng, 1) + px / oldScale
       const anchorNY = latToWorldY(pose.lat, 1) + py / oldScale
       onChange({

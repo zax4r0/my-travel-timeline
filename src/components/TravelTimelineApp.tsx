@@ -152,7 +152,7 @@ export function TravelTimelineApp() {
           fullScreen ? 'gap-0 p-0' : 'gap-3.5 px-4 pt-3.5 pb-3.5',
         )}
       >
-        <div
+        <section
           aria-label="Animated Travel Map Stage"
           className={cn(
             'reel-frame relative overflow-hidden bg-[#070d15]',
@@ -289,9 +289,11 @@ export function TravelTimelineApp() {
             >
               Upload Timeline.json
             </div>
+            {/* biome-ignore lint/a11y/useSemanticElements: contentEditable inline HUD title preserves transparent overlay typography */}
             <div
               ref={titleElRef}
               role="textbox"
+              tabIndex={0}
               aria-label="Timeline title"
               contentEditable
               suppressContentEditableWarning
@@ -385,7 +387,7 @@ export function TravelTimelineApp() {
               visibleCount={state.compiled.length}
             />
           ) : null}
-        </div>
+        </section>
 
         <ControlsBar
           visibleLegs={state.compiled}
@@ -540,9 +542,11 @@ export function TravelTimelineApp() {
       </main>
 
       {mobileOpen && !cleanMode ? (
-        <div
+        <button
+          type="button"
+          aria-label="Close studio panel"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-[620] bg-black/60 lg:hidden"
+          className="fixed inset-0 z-[620] cursor-default border-0 bg-black/60 lg:hidden"
         />
       ) : null}
 

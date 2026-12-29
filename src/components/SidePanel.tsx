@@ -189,6 +189,7 @@ export function SidePanel(props: SidePanelProps) {
   const useDialogRole = !fullScreen && isMobile && mobileOpen && !cleanMode
 
   return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: conditional dialog role on mobile drawer
     <aside
       role={useDialogRole ? 'dialog' : undefined}
       aria-modal={useDialogRole || undefined}
@@ -407,10 +408,9 @@ export function SidePanel(props: SidePanelProps) {
               isLocked ? 'pointer-events-none opacity-50' : '',
             )}
           >
-            <div
-              role="group"
+            <fieldset
               aria-label="Visibility filter"
-              className="inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
+              className="m-0 inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
             >
               {LIST_FILTERS.map((lf) => (
                 <button
@@ -429,7 +429,7 @@ export function SidePanel(props: SidePanelProps) {
                   {lf.label}
                 </button>
               ))}
-            </div>
+            </fieldset>
             <span className="font-mono text-[11.5px] leading-4 text-zinc-500 tabular-nums">
               {filteredLegs.length} items
             </span>

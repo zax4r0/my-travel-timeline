@@ -285,13 +285,13 @@ export function ControlsBar({
                   ))
                 : null}
               {totalDuration > 0 && zoomKeyframes.length > 0
-                ? zoomKeyframes.map((kf, i) => {
+                ? zoomKeyframes.map((kf) => {
                     const leg = visibleLegs.find((l) => l.id === kf.legId)
                     if (!leg) return null
                     const pct = ((leg.startTime + kf.u * leg.duration) / totalDuration) * 100
                     return (
                       <span
-                        key={`${kf.legId}-${i}`}
+                        key={`${kf.legId}-${kf.u}-${kf.zoom}`}
                         style={{ left: `${pct}%` }}
                         title={`Zoom keyframe z=${kf.zoom.toFixed(1)}`}
                         className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-950 bg-amber-400 shadow"
@@ -300,11 +300,11 @@ export function ControlsBar({
                   })
                 : null}
               {totalDuration > 0 && speedKeyframes.length > 0
-                ? speedKeyframes.map((kf, i) => {
+                ? speedKeyframes.map((kf) => {
                     const pct = Math.min(100, Math.max(0, (kf.tSec / totalDuration) * 100))
                     return (
                       <span
-                        key={`skf-${i}-${kf.tSec}`}
+                        key={`skf-${kf.tSec}-${kf.speed}`}
                         style={{ left: `${pct}%` }}
                         title={`Speed keyframe ${kf.speed}× @ ${kf.tSec.toFixed(1)}s`}
                         className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-950 bg-cyan-400 shadow"
@@ -366,10 +366,9 @@ export function ControlsBar({
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
 
-          <div
-            role="group"
+          <fieldset
             aria-label="Playback Speed"
-            className="inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
+            className="m-0 inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
           >
             {SPEEDS.map((s) => (
               <button
@@ -385,18 +384,17 @@ export function ControlsBar({
                 {s}×
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
 
         {/* Searchable Map Theme Combobox Popover */}
         <div className="flex items-center gap-2">
           <MapThemePicker mapLayer={mapLayer} disabled={isLocked} onChange={onMapLayerChange} />
 
-          <div
-            role="group"
+          <fieldset
             aria-label="Quick Type Filter"
             className={cn(
-              'inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5 transition-opacity duration-150',
+              'm-0 inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5 transition-opacity duration-150',
               isLocked ? 'pointer-events-none opacity-45' : '',
             )}
           >
@@ -417,7 +415,7 @@ export function ControlsBar({
                 {qf.label}
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
 
         <div className="flex items-center gap-2">

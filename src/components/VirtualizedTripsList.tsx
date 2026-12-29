@@ -65,6 +65,7 @@ export function VirtualizedTripsList({
   })
 
   useEffect(() => {
+    void scrollResetKey
     if (scrollParentRef.current) {
       scrollParentRef.current.scrollTop = 0
     }

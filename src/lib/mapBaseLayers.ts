@@ -161,7 +161,7 @@ export function drawRasterLayer(
   dpr = 1,
 ): void {
   let tileZ = pickTileZoom(zoom, dpr, source)
-  let maxIdx = Math.pow(2, tileZ)
+  let maxIdx = 2 ** tileZ
   let tileWorldPx = scale / maxIdx
 
   // Allow tile X to extend past [0, maxIdx - 1] and wrap modulo maxIdx so antimeridian views never go blank!
@@ -171,7 +171,7 @@ export function drawRasterLayer(
   let ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
   while (tileZ > 2 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 256) {
     tileZ--
-    maxIdx = Math.pow(2, tileZ)
+    maxIdx = 2 ** tileZ
     tileWorldPx = scale / maxIdx
     tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
     tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
@@ -209,7 +209,7 @@ export function drawRasterLayer(
       let drewFallback = false
       for (let dz = 1; tileZ - dz >= 2; dz++) {
         const az = tileZ - dz
-        const f = Math.pow(2, dz)
+        const f = 2 ** dz
         const ax = Math.floor(wrappedTx / f)
         const ay = Math.floor(ty / f)
         const aEntry = tileCache.get(`${source}/${az}/${ax}/${ay}`)

@@ -9,7 +9,7 @@ export const MAX_ZOOM = 17.2
 
 export function clamp(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return v === Infinity ? max : min
-  return v < min ? min : v > max ? max : v
+  return Math.min(max, Math.max(min, v))
 }
 export function clampLat(lat: number): number {
   return clamp(lat, -MAX_LAT, MAX_LAT)
@@ -129,7 +129,7 @@ function isBoxComfortablyVisible(
   viewportW: number,
   viewportH: number,
 ): boolean {
-  const scale = TILE_SIZE * Math.pow(2, zoom)
+  const scale = TILE_SIZE * 2 ** zoom
   const cx = viewportW * 0.5
   const cy = viewportH * 0.5
   const cwx = lngToWorldX(lng, scale)

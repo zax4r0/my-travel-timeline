@@ -14,7 +14,6 @@ import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
  */
 
 const TARGET_FPS = 60
-const FRAME_DURATION_US = Math.round(1_000_000 / TARGET_FPS)
 
 const BT709_COLOR_SPACE: VideoColorSpaceInit = {
   primaries: 'bt709',
@@ -143,7 +142,7 @@ export function tryCreateWebCodecsMp4Session(
   const pendingFrames: Array<{ frame: VideoFrame; keyFrame: boolean }> = []
 
   const encodeOne = (frame: VideoFrame, keyFrame: boolean) => {
-    if (!encoder || encoder.state !== 'configured' || failed || cancelled) {
+    if (encoder?.state !== 'configured' || failed || cancelled) {
       frame.close()
       return
     }

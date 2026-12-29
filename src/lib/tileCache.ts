@@ -1,5 +1,5 @@
 import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
-import { type RasterTileSource } from './mapThemes'
+import type { RasterTileSource } from './mapThemes'
 import { planTimelineTileSet } from './tilePreloaderPlanner'
 import type { CompiledLeg, MapLayer } from './types'
 
@@ -217,8 +217,8 @@ export class RasterTileCache {
     dpr = 2,
   ): void {
     const tileZ = pickTileZoom(zoom, dpr, source)
-    const scale = TILE_SIZE * Math.pow(2, zoom)
-    const maxIdx = Math.pow(2, tileZ)
+    const scale = TILE_SIZE * 2 ** zoom
+    const maxIdx = 2 ** tileZ
     const tileWorldPx = scale / maxIdx
     const cwx = lngToWorldX(lng, scale)
     const cwy = latToWorldY(lat, scale)

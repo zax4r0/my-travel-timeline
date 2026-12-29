@@ -153,7 +153,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
   ctx.miterLimit = 2
   ctx.shadowBlur = 0
 
-  const scale = TILE_SIZE * Math.pow(2, camZoom)
+  const scale = TILE_SIZE * 2 ** camZoom
   const cx = width * 0.5
   const cy = height * 0.5
   const centerWX = lngToWorldX(camLng, scale)
@@ -202,11 +202,13 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       }
     } else {
       drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
-      const drawRaster = theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35)
-      if (drawRaster) {
+      const drawRaster = Boolean(
+        theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35),
+      )
+      if (drawRaster && theme.tileSource) {
         drawRasterLayer(
           ctx,
-          theme.tileSource!,
+          theme.tileSource,
           tileCache,
           camZoom,
           scale,

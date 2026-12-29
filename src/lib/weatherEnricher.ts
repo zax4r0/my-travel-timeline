@@ -101,7 +101,7 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
     const sec = Number(header)
     if (Number.isFinite(sec) && sec > 0) return Math.min(MAX_BACKOFF_MS, sec * 1000)
   }
-  return Math.min(MAX_BACKOFF_MS, 2000 * Math.pow(2, Math.min(attempt, 4)))
+  return Math.min(MAX_BACKOFF_MS, 2000 * 2 ** Math.min(attempt, 4))
 }
 
 interface OpenMeteoHourlyResponse {

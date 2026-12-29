@@ -23,7 +23,7 @@ function computeLegWeight(leg: TravelLeg, repeatIndex: number): number {
   const km = Math.max(1, safeKm(leg.km))
   const logFactor = Math.log1p(km) / Math.log1p(450)
   // Smooth continuous long-distance stretch (no kink at 120 km)
-  const longStretch = Math.pow(Math.max(0, km) / 1100, 0.52) * 1.35
+  const longStretch = (Math.max(0, km) / 1100) ** 0.52 * 1.35
   let base = 1.65 + logFactor * 2.9 + longStretch
 
   // Flights glide calmly without dragging on long-haul intercontinental arcs
@@ -174,7 +174,7 @@ export function computeSmartSuggestion(
   // transfers stay paired with their flight and a plane NEVER appears to depart from a road.
   const flightDateSet = new Set<string>()
   for (const leg of allLegs) {
-    if (!leg || leg.mode !== 'FLYING' || !leg.date) continue
+    if (leg?.mode !== 'FLYING' || !leg.date) continue
     flightDateSet.add(leg.date)
     const ms = Date.parse(`${leg.date}T12:00:00Z`)
     if (Number.isFinite(ms)) {
@@ -223,8 +223,7 @@ export function computeSmartSuggestion(
   allLegs.forEach((leg, index) => {
     // Edge-case guard: skip null entries, duplicate IDs, or legs with invalid coordinates
     if (
-      !leg ||
-      !leg.id ||
+      !leg?.id ||
       mustKeepIds.has(leg.id) ||
       !Array.isArray(leg.coords) ||
       leg.coords.length === 0

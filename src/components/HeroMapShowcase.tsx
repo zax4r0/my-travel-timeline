@@ -1289,7 +1289,7 @@ export function HeroMapShowcase() {
       )
 
       const cam = camRef.current
-      const scale = TILE_SIZE * Math.pow(2, cam.zoom)
+      const scale = TILE_SIZE * 2 ** cam.zoom
       const cx = width * 0.5
       const cy = height * 0.52
       const centerWX = lngToWorldX(cam.lng, scale)
@@ -1498,7 +1498,7 @@ export function HeroMapShowcase() {
         const accent =
           i === destIdx ? activeLeg.from.color : DEMO_STOPS[(i - 1 + STOP_COUNT) % STOP_COUNT].color
         const anchorX = clamp(sx, chosen.x1 + 6, chosen.x2 - 6)
-        const anchorY = sy < chosen.y1 ? chosen.y1 : sy > chosen.y2 ? chosen.y2 : sy
+        const anchorY = clamp(sy, chosen.y1, chosen.y2)
 
         ctx.save()
         ctx.strokeStyle = isPriority ? accent : 'rgba(255, 255, 255, 0.3)'
@@ -1742,7 +1742,10 @@ export function HeroMapShowcase() {
           <span className="font-mono text-[11px] tracking-wide text-zinc-400 uppercase sm:text-[11.5px]">
             Live map
           </span>
-          <div className="flex items-center gap-1" role="group" aria-label="Demo map layer">
+          <fieldset
+            className="m-0 flex items-center gap-1 border-0 p-0"
+            aria-label="Demo map layer"
+          >
             {DEMO_LAYERS.map((d) => (
               <button
                 key={d.id}
@@ -1773,7 +1776,7 @@ export function HeroMapShowcase() {
                 {d.label}
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
       </div>
     </div>

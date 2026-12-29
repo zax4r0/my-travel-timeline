@@ -166,6 +166,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
   }, [])
 
   useEffect(() => {
+    void uploadStatus
     if (allLegs.length === 0) return
     // Skip redundant IndexedDB write immediately after hydrating the exact same dataset
     if (skipNextSaveRef.current) {

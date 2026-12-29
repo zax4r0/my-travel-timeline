@@ -403,7 +403,6 @@ export function HomePage() {
               id={`export-panel-${current.id}`}
               role="tabpanel"
               aria-labelledby={`export-tab-${current.id}`}
-              tabIndex={0}
               className="animate-panel-swap mt-5 overflow-hidden rounded-2xl border border-zinc-800 bg-[#0d0d11] sm:mt-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 px-5 py-4 sm:px-8 sm:py-5">

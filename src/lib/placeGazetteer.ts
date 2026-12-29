@@ -1060,7 +1060,7 @@ export function isAirportRelatedLeg(leg: {
   const text = `${leg.cityStart || ''} ${leg.cityEnd || ''} ${leg.label}`
   if (/\bairport\b/i.test(text)) return true
   const upperTokens = text.match(/\b[A-Z]{3}\b/g)
-  if (upperTokens && upperTokens.some((tok) => AIRPORT_IATA_SET.has(tok))) {
+  if (upperTokens?.some((tok) => AIRPORT_IATA_SET.has(tok))) {
     return true
   }
   if (leg.coords.length >= 2) {

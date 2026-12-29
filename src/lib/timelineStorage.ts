@@ -44,9 +44,10 @@ export async function saveProcessedDataset(payload: StoredDataset): Promise<bool
   if (typeof window === 'undefined' || !Array.isArray(payload?.legs)) return false
   let db: IDBDatabase | null = null
   try {
-    db = await openDB()
+    const activeDb = await openDB()
+    db = activeDb
     await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readwrite')
+      const tx = activeDb.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).put(payload, DATASET_KEY)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
@@ -80,9 +81,10 @@ export async function loadProcessedDataset(): Promise<StoredDataset | null> {
   if (typeof window === 'undefined') return null
   let db: IDBDatabase | null = null
   try {
-    db = await openDB()
+    const activeDb = await openDB()
+    db = activeDb
     const result = await new Promise<StoredDataset | null>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readonly')
+      const tx = activeDb.transaction(STORE_NAME, 'readonly')
       const req = tx.objectStore(STORE_NAME).get(DATASET_KEY)
       req.onsuccess = () => resolve((req.result as StoredDataset) || null)
       req.onerror = () => reject(req.error)
@@ -113,9 +115,10 @@ export async function clearProcessedDataset(): Promise<void> {
   }
   let db: IDBDatabase | null = null
   try {
-    db = await openDB()
+    const activeDb = await openDB()
+    db = activeDb
     await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readwrite')
+      const tx = activeDb.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).delete(DATASET_KEY)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)

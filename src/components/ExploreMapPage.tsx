@@ -75,6 +75,11 @@ export function ExploreMapPage() {
   }, [exploreLegs])
 
   useEffect(() => {
+    void state.mapLayer
+    void labelsOn
+    void state.showWeather
+    void state.showTourism
+    void state.view3D
     if (allBBox && !fittedOnceRef.current) {
       fittedOnceRef.current = true
       mapHandleRef.current?.fitAll(allBBox)

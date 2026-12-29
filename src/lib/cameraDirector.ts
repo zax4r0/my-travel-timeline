@@ -337,7 +337,7 @@ export function precomputeCameraTrack(
 
   const clampSamples = () => {
     for (let s = 0; s < sampleCount; s++) {
-      const scale = TILE_SIZE * Math.pow(2, zoomSamples[s])
+      const scale = TILE_SIZE * 2 ** zoomSamples[s]
       const maxDX = halfW / scale
       const maxDYTop = halfTop / scale
       const maxDYBot = halfBot / scale

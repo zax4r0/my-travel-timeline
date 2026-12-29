@@ -100,9 +100,9 @@ export function computeTargetAtmosphere(
   // Smooth blend across 18°–28° so crossing the tropic never pops abruptly
   const tBlend = clamp((absLat - 18) / 10, 0, 1)
   const smoothBlend = tBlend * tBlend * (3 - 2 * tBlend)
-  let spring = tropSpring * (1 - smoothBlend) + tempSpring * smoothBlend
+  const spring = tropSpring * (1 - smoothBlend) + tempSpring * smoothBlend
   let summer = tropSummer * (1 - smoothBlend) + tempSummer * smoothBlend
-  let autumn = tempAutumn * smoothBlend
+  const autumn = tempAutumn * smoothBlend
   let winter = tempWinter * smoothBlend
 
   let wetness = 0

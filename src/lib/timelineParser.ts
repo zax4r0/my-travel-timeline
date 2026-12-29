@@ -83,7 +83,57 @@ function extractPlaceLabel(
   return undefined
 }
 
-function extractLegacyPathCoords(act: Record<string, any>): LatLngTuple[] {
+interface LegacyActivitySegment {
+  startLocation?: { latitudeE7?: unknown; longitudeE7?: unknown }
+  endLocation?: { latitudeE7?: unknown; longitudeE7?: unknown }
+  duration?: {
+    startTimestamp?: unknown
+    startTimestampMs?: unknown
+    endTimestamp?: unknown
+    endTimestampMs?: unknown
+  }
+  distance?: unknown
+  activityType?: unknown
+  simplifiedRawPath?: { points?: unknown }
+  waypointPath?: { waypoints?: unknown }
+}
+
+interface LegacyPlaceLocation {
+  latitudeE7?: unknown
+  longitudeE7?: unknown
+  name?: unknown
+  address?: unknown
+  semanticType?: unknown
+}
+
+interface LegacyTimelineObject {
+  placeVisit?: { location?: LegacyPlaceLocation }
+  activitySegment?: LegacyActivitySegment
+}
+
+interface SemanticSegment {
+  startTime?: unknown
+  startTimestampMs?: unknown
+  endTime?: unknown
+  endTimestampMs?: unknown
+  visit?: {
+    topCandidate?: {
+      placeLocation?: { latLng?: unknown }
+      semanticType?: unknown
+      name?: unknown
+      address?: unknown
+    }
+  }
+  activity?: {
+    start?: { latLng?: unknown }
+    end?: { latLng?: unknown }
+    distanceMeters?: unknown
+    topCandidate?: { type?: unknown }
+  }
+  timelinePath?: unknown
+}
+
+function extractLegacyPathCoords(act: LegacyActivitySegment): LatLngTuple[] {
   const rawPts = act.simplifiedRawPath?.points
   if (Array.isArray(rawPts) && rawPts.length >= 2) {
     const parsed = rawPts
@@ -209,7 +259,7 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
   }
 
   if (Array.isArray(json.semanticSegments)) {
-    const segs = json.semanticSegments as Array<Record<string, any>>
+    const segs = json.semanticSegments as SemanticSegment[]
     for (const seg of segs) {
       if (!seg?.visit) continue
       const coord = parseLatLngStr(seg.visit.topCandidate?.placeLocation?.latLng)
@@ -254,7 +304,7 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
       }
     })
   } else if (Array.isArray(json.timelineObjects)) {
-    const objs = json.timelineObjects as Array<Record<string, any>>
+    const objs = json.timelineObjects as LegacyTimelineObject[]
     for (const obj of objs) {
       const loc = obj?.placeVisit?.location
       if (!loc) continue

@@ -179,7 +179,7 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
     const sec = Number(header)
     if (Number.isFinite(sec) && sec > 0) return Math.min(OSRM_MAX_BACKOFF_MS, sec * 1000)
   }
-  return Math.min(OSRM_MAX_BACKOFF_MS, 1500 * Math.pow(2, Math.min(attempt, 4)))
+  return Math.min(OSRM_MAX_BACKOFF_MS, 1500 * 2 ** Math.min(attempt, 4))
 }
 
 /**

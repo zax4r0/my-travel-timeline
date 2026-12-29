@@ -256,7 +256,9 @@ function startMediaRecorderFallback(
 
     recorder.onerror = () => {
       cancelled = true
-      activeStream?.getTracks().forEach((t) => t.stop())
+      activeStream?.getTracks().forEach((t) => {
+        t.stop()
+      })
       try {
         if (recorder.state !== 'inactive') recorder.stop()
       } catch {
@@ -267,7 +269,9 @@ function startMediaRecorderFallback(
 
     recorder.onstop = () => {
       const durationMs = Math.max(100, performance.now() - startWallMs)
-      activeStream?.getTracks().forEach((t) => t.stop())
+      activeStream?.getTracks().forEach((t) => {
+        t.stop()
+      })
       if (cancelled || chunks.length === 0) return
 
       const rawBlob = new Blob(chunks, { type: actualMime })
@@ -298,7 +302,9 @@ function startMediaRecorderFallback(
       },
     }
   } catch (err) {
-    activeStream?.getTracks().forEach((t) => t.stop())
+    activeStream?.getTracks().forEach((t) => {
+      t.stop()
+    })
     onError(err instanceof Error ? err.message : 'Unable to start recording')
     return null
   }

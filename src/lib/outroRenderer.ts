@@ -111,7 +111,7 @@ function drawInsetGrayStreets(
 ): void {
   const source = 'esri-dark-gray' as const
   const tileZ = clamp(Math.floor(zoom + 0.55), 3, getSourceMaxZoom(source))
-  const maxIdx = Math.pow(2, tileZ)
+  const maxIdx = 2 ** tileZ
   const tilePx = scale / maxIdx
   const tx0 = Math.floor((iCenterWX + (cardX - icx)) / tilePx)
   const tx1 = Math.floor((iCenterWX + (cardX + cardW - icx)) / tilePx)
@@ -140,7 +140,7 @@ function drawInsetGrayStreets(
       }
       for (let dz = 1; tileZ - dz >= 2; dz++) {
         const az = tileZ - dz
-        const f = Math.pow(2, dz)
+        const f = 2 ** dz
         const aEntry = tileCache.get(
           `${source}/${az}/${Math.floor(wrappedTx / f)}/${Math.floor(ty / f)}`,
         )
@@ -245,7 +245,7 @@ function drawInsetCard(
   const innerH = cardH - headerH
   // Fit 100% of the cluster bbox inside the actual card plot area with comfortable margin
   const fit = fitInsetCardTarget(cluster.bbox, innerW, innerH, 13.8)
-  const iScale = TILE_SIZE * Math.pow(2, fit.zoom)
+  const iScale = TILE_SIZE * 2 ** fit.zoom
   const icx = cardX + innerW * 0.5
   const icy = cardY + headerH + innerH * 0.5
   const iCenterWX = lngToWorldX(fit.centerLon, iScale)
@@ -421,7 +421,7 @@ export function drawOutroClusterInsets(
     const settledFit = mergedBBox
       ? fitBBoxTarget(mergedBBox, width, height, 10.2)
       : { centerLat: 24, centerLon: camLng, zoom: 2.5 }
-    const sScale = TILE_SIZE * Math.pow(2, settledFit.zoom)
+    const sScale = TILE_SIZE * 2 ** settledFit.zoom
     const sCx = width * 0.5
     const sCy = height * 0.5
     const sCenterWX = lngToWorldX(settledFit.centerLon, sScale)

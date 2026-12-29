@@ -362,6 +362,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
   const onFreeInteractRef = useRef(onFreeInteract)
   onFreeInteractRef.current = onFreeInteract
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: schedulePaint is an imperative closure
   const handleFreePoseChange = useCallback((next: { lat: number; lng: number; zoom: number }) => {
     cameraRef.current.snapTo({ centerLat: next.lat, centerLon: next.lng, zoom: next.zoom })
     const theme = MAP_THEME_BY_ID[mapLayerRef.current]
@@ -446,7 +447,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
                 activeLeg.geoLen,
                 opts.easedProgress,
               )
-              const scale = TILE_SIZE * Math.pow(2, zoom)
+              const scale = TILE_SIZE * 2 ** zoom
               const padX = Math.max(32, vw * 0.14)
               const padTop = Math.max(120, vh * 0.18)
               const padBot = Math.max(80, vh * 0.15)
@@ -576,6 +577,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
     },
   }))
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: paintNow is a stable imperative closure reading refs
   useEffect(() => {
     mapLayerRef.current = mapLayer
     aspectRef.current = aspectRatio
@@ -647,6 +649,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
   ])
 
   // Lazily mount free MapLibre 3D Globe + 3D Buildings + 3D Terrain ONLY when user turns on 3D view
+  // biome-ignore lint/correctness/useExhaustiveDependencies: imperative render helpers read current refs
   useEffect(() => {
     if (!view3D || !gl3dHostRef.current) {
       gl3dRef.current?.dispose()
@@ -672,6 +675,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
     }
   }, [view3D])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only WebGL/canvas setup using refs
   useEffect(() => {
     const stage = stageRef.current
     const canvas = canvasRef.current
@@ -731,6 +735,8 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(function Tr
   const show2DLayer = view3D || use2DCanvas
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: double-tap gesture restores UI from clean mode
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard shortcut H already toggles clean mode
     <div
       ref={stageRef}
       onClick={freePan ? undefined : onMapClick}

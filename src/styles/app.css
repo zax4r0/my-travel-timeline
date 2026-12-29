@@ -194,18 +194,18 @@
   border-bottom: 1px solid rgba(39, 39, 42, 0.8);
 }
 
-.legal-prose p + p,
-.legal-prose ul + p,
-.legal-prose p + ul {
-  margin-top: 0.85rem;
-}
-
 .legal-prose ul {
   list-style: disc;
   padding-left: 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.legal-prose p + p,
+.legal-prose ul + p,
+.legal-prose p + ul {
+  margin-top: 0.85rem;
 }
 
 .legal-prose li {
@@ -263,16 +263,17 @@
   .animate-hero-rise,
   .animate-panel-swap,
   .animate-popover-in {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
   .accordion-grid {
-    transition: none !important;
+    transition: none;
   }
   [data-reveal] {
-    transition: none !important;
-    opacity: 1 !important;
+    transition: none;
+    opacity: 1;
+    /* biome-ignore lint/complexity/noImportantStyles: overrides inline transform from Reveal.tsx */
     transform: none !important;
   }
   html {

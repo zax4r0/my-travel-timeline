@@ -134,7 +134,7 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
     const sec = Number(header)
     if (Number.isFinite(sec) && sec > 0) return Math.min(OVERPASS_MAX_BACKOFF_MS, sec * 1000)
   }
-  return Math.min(OVERPASS_MAX_BACKOFF_MS, 2000 * Math.pow(2, Math.min(attempt, 4)))
+  return Math.min(OVERPASS_MAX_BACKOFF_MS, 2000 * 2 ** Math.min(attempt, 4))
 }
 
 function parseHeightMeters(raw?: string): number | null {
@@ -355,7 +355,7 @@ export function drawMonumentBuildings2D(
   const pal = getBuildingThemePalette(mapLayer)
   const shadowDirX = 0.42
   const shadowDirY = 0.36
-  const zoomScalePx = Math.pow(2, camZoom - 15.0) * 0.48
+  const zoomScalePx = 2 ** (camZoom - 15.0) * 0.48
 
   const drawList: Array<{ screenPts: Array<[number, number]>; extrudePx: number; sortY: number }> =
     []

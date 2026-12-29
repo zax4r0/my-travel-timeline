@@ -139,7 +139,7 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
       )
     }
   }
-  return Math.min(NOMINATIM_MAX_BACKOFF_MS, 2000 * Math.pow(2, Math.min(attempt, 4)))
+  return Math.min(NOMINATIM_MAX_BACKOFF_MS, 2000 * 2 ** Math.min(attempt, 4))
 }
 
 function fetchNominatimSerial(
@@ -225,7 +225,7 @@ async function fetchPlaceName(
 }
 
 function hasResolvedName(value?: string): boolean {
-  return Boolean(value && value.trim() && !value.includes('°'))
+  return Boolean(value?.trim() && !value.includes('°'))
 }
 
 function applyResolvedPlaces(legs: TravelLeg[], cache: Map<string, ResolvedPlace>): TravelLeg[] {

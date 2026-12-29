@@ -227,6 +227,7 @@ export class WebGLMapRenderer {
     if (cw <= 0 || ch <= 0) return
     const gl = this.gl
     gl.blendFunc(premultiplied ? gl.ONE : gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL2 API method, not a React hook
     gl.useProgram(this.tileProg)
     gl.bindVertexArray(this.quadVao)
     gl.activeTexture(gl.TEXTURE0)
@@ -266,6 +267,7 @@ export class WebGLMapRenderer {
   ): void {
     const gl = this.gl
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL2 API method, not a React hook
     gl.useProgram(this.bgProg)
     gl.bindVertexArray(this.quadVao)
     gl.uniform4f(this.uBgRect, 0, 0, w, h)
@@ -296,7 +298,7 @@ export class WebGLMapRenderer {
     colorGradeIndex = 0,
   ): number {
     let tileZ = pickTileZoom(zoom, dpr, source)
-    let maxIdx = Math.pow(2, tileZ)
+    let maxIdx = 2 ** tileZ
     let tileWorldPx = scale / maxIdx
     let tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
     let tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
@@ -304,7 +306,7 @@ export class WebGLMapRenderer {
     let ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
     while (tileZ > 2 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 256) {
       tileZ--
-      maxIdx = Math.pow(2, tileZ)
+      maxIdx = 2 ** tileZ
       tileWorldPx = scale / maxIdx
       tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
       tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
@@ -314,6 +316,7 @@ export class WebGLMapRenderer {
 
     const gl = this.gl
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL2 API method, not a React hook
     gl.useProgram(this.tileProg)
     gl.bindVertexArray(this.quadVao)
     gl.activeTexture(gl.TEXTURE0)
@@ -362,7 +365,7 @@ export class WebGLMapRenderer {
         }
         for (let dz = 1; tileZ - dz >= 2; dz++) {
           const az = tileZ - dz
-          const f = Math.pow(2, dz)
+          const f = 2 ** dz
           const ax = Math.floor(wrappedTx / f)
           const ay = Math.floor(ty / f)
           const aKey = `${source}/${az}/${ax}/${ay}`
@@ -441,7 +444,7 @@ export class WebGLMapRenderer {
     }
     const octx = this.overlayCtx
 
-    const scale = TILE_SIZE * Math.pow(2, camZoom)
+    const scale = TILE_SIZE * 2 ** camZoom
     const cx = width * 0.5
     const cy = height * 0.5
     const centerWX = lngToWorldX(camLng, scale)
@@ -451,18 +454,19 @@ export class WebGLMapRenderer {
     // 1. Base map layer + cinematic outro backdrop (Dimmed Map Atlas, Midnight Vector Atlas, or Pure Black)
     const skipBase = outroBackdrop === 'black' && finaleAlpha >= 0.999
     if (!skipBase) {
-      const useVectorAtlas =
-        !theme.tileSource ||
+      const tileSource = theme.tileSource
+      if (
+        !tileSource ||
         tileCache.isVectorFallback() ||
         (outroBackdrop === 'vector' && finaleAlpha > 0.35)
-      if (useVectorAtlas) {
+      ) {
         octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
         drawVectorBase(octx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
         this.drawFullCanvasTexture(this.vectorTex, width, height, false, atmosphere)
       } else {
         this.drawGpuBg(width, height, [0.055, 0.106, 0.16], [0.027, 0.051, 0.082], 1)
         const drawn = this.drawGpuRasterLayer(
-          theme.tileSource!,
+          tileSource,
           tileCache,
           camZoom,
           scale,

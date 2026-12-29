@@ -249,7 +249,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
           setAllLegs((curr) =>
             curr.map((leg) => {
               const e = byId.get(leg.id)
-              return e && e.weather ? { ...leg, weather: e.weather } : leg
+              return e?.weather ? { ...leg, weather: e.weather } : leg
             }),
           )
         }
@@ -297,7 +297,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
                 setAllLegs((curr) =>
                   curr.map((leg) => {
                     const e = byId.get(leg.id)
-                    return e && e.spot ? { ...leg, spot: e.spot } : leg
+                    return e?.spot ? { ...leg, spot: e.spot } : leg
                   }),
                 )
                 void prefetchMonumentBuildings(next, ac.signal)

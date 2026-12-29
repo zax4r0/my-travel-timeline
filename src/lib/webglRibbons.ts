@@ -48,8 +48,15 @@ export class WebGLRibbonBatch {
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
-    this.vao = gl.createVertexArray()!
-    this.vbo = gl.createBuffer()!
+    const vao = gl.createVertexArray()
+    const vbo = gl.createBuffer()
+    if (!vao || !vbo) {
+      if (vao) gl.deleteVertexArray(vao)
+      if (vbo) gl.deleteBuffer(vbo)
+      throw new Error('Failed to allocate WebGL2 ribbon buffers')
+    }
+    this.vao = vao
+    this.vbo = vbo
 
     gl.bindVertexArray(this.vao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo)
@@ -333,6 +340,7 @@ export class WebGLRibbonBatch {
     if (this.vertCount === 0) return
     const gl = this.gl
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL2 API method, not a React hook
     gl.useProgram(prog)
     gl.bindVertexArray(this.vao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo)

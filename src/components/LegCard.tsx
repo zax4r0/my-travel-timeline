@@ -106,6 +106,7 @@ export const LegCard = memo(function LegCard({
         <TransportIcon type={inferTransportType(leg)} />
       </div>
 
+      {/* biome-ignore lint/a11y/useSemanticElements: contains block-level flex layout children */}
       <div
         role="button"
         tabIndex={0}

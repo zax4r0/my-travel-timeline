@@ -72,8 +72,8 @@ export function useTimelinePlayback({
   exportPreset,
   exportFps = 60,
   view3D,
-  overviewMode = false,
-  zoomKeyframes = [],
+  overviewMode: _overviewMode = false,
+  zoomKeyframes: _zoomKeyframes = [],
   speedKeyframes = [],
   showWeather,
   speed,
@@ -378,6 +378,15 @@ export function useTimelinePlayback({
   )
 
   useEffect(() => {
+    void hiddenCompiled
+    void outroClusters
+    void aspectRatio
+    void selectedOutroClusters
+    void outroStyle
+    void outroBackdrop
+    void hudFont
+    void title
+    void showWeather
     activeIdxRef.current = -1
     fittedIdxRef.current = -1
     finaleRef.current = false

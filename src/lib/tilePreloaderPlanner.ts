@@ -58,8 +58,8 @@ export function planTimelineTileSet(
     budget = maxBudget,
   ) => {
     if (uniqueTiles.size >= budget) return
-    const scale = TILE_SIZE * Math.pow(2, zoom)
-    const maxIdx = Math.pow(2, tileZ)
+    const scale = TILE_SIZE * 2 ** zoom
+    const maxIdx = 2 ** tileZ
     const tileWorldPx = scale / maxIdx
     const cwx = lngToWorldX(normalizeLng(lng), scale)
     const cwy = latToWorldY(lat, scale)
@@ -97,9 +97,9 @@ export function planTimelineTileSet(
       addGridAtTileZ(src, lat, lng, zoom - 1, tileZ - 1, Math.min(10, cap), budget)
     }
     if (includeDem && view3D && demUrls.size < 54) {
-      const scale = TILE_SIZE * Math.pow(2, zoom)
+      const scale = TILE_SIZE * 2 ** zoom
       const dz = clamp(Math.floor(zoom - 1), 3, 11)
-      const dMax = Math.pow(2, dz)
+      const dMax = 2 ** dz
       const dPx = scale / dMax
       const rawDx = Math.floor(lngToWorldX(normalizeLng(lng), scale) / dPx)
       const dx = ((rawDx % dMax) + dMax) % dMax

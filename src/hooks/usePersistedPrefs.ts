@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs } from '../lib/types'
+import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, ZoomKeyframe } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -19,6 +19,8 @@ export function usePersistedPrefs() {
   const [hudFont, setHudFont] = useState<HudFontId>('geist')
   const [targetDurationSec, setTargetDurationSec] = useState(0)
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
+  const [zoomKeyframes, setZoomKeyframes] = useState<ZoomKeyframe[]>([])
+  const [overviewMode, setOverviewMode] = useState(false)
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
   const [showWeather, setShowWeather] = useState(false)
   const [showTourism, setShowTourism] = useState(true)
@@ -41,6 +43,8 @@ export function usePersistedPrefs() {
     if (saved.hudFont) setHudFont(saved.hudFont)
     if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
+    if (Array.isArray(saved.zoomKeyframes)) setZoomKeyframes(saved.zoomKeyframes)
+    if (typeof saved.overviewMode === 'boolean') setOverviewMode(saved.overviewMode)
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
     if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
     if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
@@ -65,6 +69,8 @@ export function usePersistedPrefs() {
       hudFont,
       targetDurationSec,
       legDurationOverrides,
+      zoomKeyframes,
+      overviewMode,
       selectedOutroClusters,
       showWeather,
       showTourism,
@@ -86,6 +92,8 @@ export function usePersistedPrefs() {
     hudFont,
     targetDurationSec,
     legDurationOverrides,
+    zoomKeyframes,
+    overviewMode,
     selectedOutroClusters,
     showWeather,
     showTourism,
@@ -107,6 +115,8 @@ export function usePersistedPrefs() {
     setHudFont('geist')
     setTargetDurationSec(0)
     setLegDurationOverrides({})
+    setZoomKeyframes([])
+    setOverviewMode(false)
     setSelectedOutroClusters([])
     setShowWeather(false)
     setShowTourism(true)
@@ -128,6 +138,8 @@ export function usePersistedPrefs() {
     if (saved.hudFont) setHudFont(saved.hudFont)
     if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
+    if (Array.isArray(saved.zoomKeyframes)) setZoomKeyframes(saved.zoomKeyframes)
+    if (typeof saved.overviewMode === 'boolean') setOverviewMode(saved.overviewMode)
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
     if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
     if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
@@ -149,6 +161,8 @@ export function usePersistedPrefs() {
     hudFont,
     targetDurationSec,
     legDurationOverrides,
+    zoomKeyframes,
+    overviewMode,
     selectedOutroClusters,
     showWeather,
     showTourism,
@@ -158,6 +172,8 @@ export function usePersistedPrefs() {
 
   return {
     ...prefsSnapshot,
+    zoomKeyframes,
+    overviewMode,
     prefsSnapshot,
     setManualOverrides,
     setPatternAutoHide,
@@ -172,6 +188,8 @@ export function usePersistedPrefs() {
     setHudFont,
     setTargetDurationSec,
     setLegDurationOverrides,
+    setZoomKeyframes,
+    setOverviewMode,
     setSelectedOutroClusters,
     setShowWeather,
     setShowTourism,

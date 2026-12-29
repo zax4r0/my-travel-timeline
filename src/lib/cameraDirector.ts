@@ -1,7 +1,7 @@
 import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, MAX_ZOOM, MIN_ZOOM, TILE_SIZE } from './camera'
 import { planSmartLegCamera } from './cameraZoomPlanner'
 import { cinemaEase, sampleAtProgress } from './geometry'
-import type { CameraTarget, CompiledLeg } from './types'
+import type { CameraTarget, CompiledLeg, ZoomKeyframe } from './types'
 
 /** Global zoom-speed envelope at 1× playback (zoom levels per second). */
 export const MIN_ZOOM_SPEED = 0.25
@@ -67,9 +67,15 @@ export function legEaseProgress(legs: CompiledLeg[], legIdx: number, rawProg: nu
   return rawProg <= hold ? 0 : cinemaEase((rawProg - hold) / (1 - hold))
 }
 
-/** Fast structural signature so `cameraTrackRef` always invalidates when legs, coords, or durations change. */
-export function computeTrackSignature(legs: CompiledLeg[], vw: number, vh: number): string {
-  let h = legs.length
+/** Fast structural signature so `cameraTrackRef` always invalidates when legs, coords, durations, manual keyframes, or overview mode change. */
+export function computeTrackSignature(
+  legs: CompiledLeg[],
+  vw: number,
+  vh: number,
+  manualKeyframes: ZoomKeyframe[] = [],
+  overviewMode = false,
+): string {
+  let h = legs.length ^ (overviewMode ? 0x55aa : 0)
   for (let i = 0; i < legs.length; i++) {
     const l = legs[i]
     const s = l.dense[0]
@@ -78,7 +84,11 @@ export function computeTrackSignature(legs: CompiledLeg[], vw: number, vh: numbe
     if (s) h = Math.imul(h ^ Math.round(s[0] * 1000) ^ Math.round(s[1] * 1000), 16777619)
     if (e) h = Math.imul(h ^ Math.round(e[0] * 1000) ^ Math.round(e[1] * 1000), 16777619)
   }
-  return `${legs.length}|${vw}x${vh}|${h >>> 0}`
+  for (let i = 0; i < manualKeyframes.length; i++) {
+    const kf = manualKeyframes[i]
+    h = Math.imul(h ^ Math.round(kf.u * 1000) ^ Math.round(kf.zoom * 1000) ^ kf.legId.length, 16777619)
+  }
+  return `${legs.length}|${manualKeyframes.length}|${overviewMode ? 1 : 0}|${vw}x${vh}|${h >>> 0}`
 }
 
 function sampleTipAtTime(legs: CompiledLeg[], t: number): { legIdx: number; lat: number; lng: number } {
@@ -115,17 +125,20 @@ export function precomputeCameraTrack(
   legs: CompiledLeg[],
   viewportW: number,
   viewportH: number,
+  manualKeyframes: ZoomKeyframe[] = [],
+  overviewMode = false,
 ): PrecomputedCameraTrack {
   const keyframes: PrecomputedCameraKeyframe[] = []
   let totalDuration = 0
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]
     const plan = planSmartLegCamera(legs, i, viewportW, viewportH)
-    const safe = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(plan.cruiseZoom, MAX_ZOOM))
+    const capZ = overviewMode ? (leg.mode === 'FLYING' ? 5.6 : 8.6) : MAX_ZOOM
+    const safe = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(plan.cruiseZoom, capZ))
     keyframes.push({
       lat: clamp(plan.anchorLat, -82, 82),
       lng: clamp(plan.anchorLng, -180, 180),
-      zoom: clamp(Math.min(plan.cruiseZoom, safe.zoom), MIN_ZOOM, MAX_ZOOM),
+      zoom: clamp(Math.min(plan.cruiseZoom, safe.zoom, capZ), MIN_ZOOM, MAX_ZOOM),
       startTime: leg.startTime,
       duration: leg.duration,
     })
@@ -175,7 +188,7 @@ export function precomputeCameraTrack(
     const leg = legs[tipNow.legIdx]
     let desiredZoom = kf.zoom
     let centerW = leg.mode === 'FLYING' ? 0.42 : 0.24
-    if (leg.mode === 'FLYING' && leg.km >= 180 && leg.duration >= 3.0) {
+    if (!overviewMode && leg.mode === 'FLYING' && leg.km >= 180 && leg.duration >= 3.0) {
       const u = clamp((t - leg.startTime) / leg.duration, 0, 1)
       const holdWin = 0.14
       const rampWin = 0.2
@@ -197,7 +210,33 @@ export function precomputeCameraTrack(
     zoomSamples[s] = desiredZoom
   }
 
-  // 2. Gentle smooth + hard two-pass slope limiter (|dz/dt| <= MAX_ZOOM_SPEED) preserving takeoff/landing holds
+  // 1b. Blend user manual zoom-only keyframes smoothly into the auto curve before stabilization
+  if (manualKeyframes.length > 0) {
+    const legMap = new Map<string, CompiledLeg>()
+    for (let i = 0; i < legs.length; i++) legMap.set(legs[i].id, legs[i])
+    const resolved = manualKeyframes
+      .map((kf) => {
+        const leg = legMap.get(kf.legId)
+        if (!leg) return null
+        const tKf = leg.startTime + clamp(kf.u, 0, 1) * leg.duration
+        return { s: Math.round(tKf * BAKE_HZ), zoom: clamp(kf.zoom, MIN_ZOOM, MAX_ZOOM) }
+      })
+      .filter((x): x is { s: number; zoom: number } => x !== null)
+      .sort((a, b) => a.s - b.s)
+
+    const blendHalf = Math.round(1.8 * BAKE_HZ)
+    for (const r of resolved) {
+      const lo = Math.max(0, r.s - blendHalf)
+      const hi = Math.min(sampleCount - 1, r.s + blendHalf)
+      for (let s = lo; s <= hi; s++) {
+        const dist = Math.abs(s - r.s) / Math.max(1, blendHalf)
+        const w = 0.5 * (1 + Math.cos(Math.PI * dist))
+        zoomSamples[s] = zoomSamples[s] * (1 - w) + r.zoom * w
+      }
+    }
+  }
+
+  // 2. Gentle smooth + hard two-pass slope limiter (|dz/dt| <= MAX_ZOOM_SPEED) preserving takeoff/landing & manual holds
   const maxStep = MAX_ZOOM_SPEED / BAKE_HZ
   smoothArray(zoomSamples, 3)
   for (let s = 1; s < sampleCount; s++) {

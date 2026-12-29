@@ -378,6 +378,32 @@ export function useTimelinePlayback({
     setIsPlaying(false)
   }, [])
 
+  const getCurrentPosition = useCallback((): { legId: string; legIdx: number; u: number; label: string } | null => {
+    const legs = compiledRef.current
+    if (legs.length === 0) return null
+    const t = Math.max(0, Math.min(totalDurRef.current, currentTimeRef.current))
+    let idx = 0
+    for (let i = 0; i < legs.length; i++) {
+      if (t >= legs[i].startTime) idx = i
+      else break
+    }
+    const leg = legs[idx]
+    const u = leg.duration > 0 ? Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)) : 0
+    return { legId: leg.id, legIdx: idx, u, label: leg.label }
+  }, [])
+
+  const stepLeg = useCallback((delta: -1 | 1) => {
+    const legs = compiledRef.current
+    if (legs.length === 0 || isRecordingRef.current) return
+    const pos = getCurrentPosition()
+    const nextIdx = Math.max(0, Math.min(legs.length - 1, (pos?.legIdx ?? 0) + delta))
+    currentTimeRef.current = legs[nextIdx].startTime + 0.01
+    fittedIdxRef.current = -1
+    finaleRef.current = false
+    setIsPlaying(false)
+    renderFrame(currentTimeRef.current, 0, true)
+  }, [getCurrentPosition, renderFrame])
+
   const stopPlayback = useCallback(() => {
     handleCancelRecordReel()
     currentTimeRef.current = 0
@@ -395,5 +421,6 @@ export function useTimelinePlayback({
     hudDistRef, hudMonthRef, hudDotRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
     handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
     handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,
+    getCurrentPosition, stepLeg,
   }
 }

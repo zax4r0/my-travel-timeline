@@ -274,28 +274,59 @@ export function useTimelineState(showToast: (msg: string) => void) {
   }, [annotatedLegs, yearFilter, smartSuggestion, prefs, showToast])
 
   const togglePattern = useCallback((key: string) => {
+    const pat = patternsMap.get(key)
+    // Single source of truth: clear per-leg manual overrides inside this pattern so the switch always wins
+    if (pat) {
+      prefs.setManualOverrides((prev) => {
+        const next = { ...prev }
+        for (const l of pat.legs) delete next[l.id]
+        return next
+      })
+    }
     prefs.setPatternAutoHide((prev) => {
-      const nextHide = !prev[key]
+      const currentlyHidden =
+        prev[key] !== undefined
+          ? prev[key]
+          : Boolean(pat && prefs.threshold > 0 && pat.legs.length >= prefs.threshold)
+      const nextHide = !currentlyHidden
       if (nextHide) prefs.setPatternKeepOne((k) => ({ ...k, [key]: false }))
       return { ...prev, [key]: nextHide }
     })
-  }, [prefs])
+  }, [patternsMap, prefs])
 
   const toggleKeepOne = useCallback((key: string) => {
+    const pat = patternsMap.get(key)
+    if (pat) {
+      prefs.setManualOverrides((prev) => {
+        const next = { ...prev }
+        for (const l of pat.legs) delete next[l.id]
+        return next
+      })
+    }
     prefs.setPatternKeepOne((prev) => {
       const next = !prev[key]
       if (next) prefs.setPatternAutoHide((h) => ({ ...h, [key]: false }))
       showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
       return { ...prev, [key]: next }
     })
-  }, [prefs, showToast])
+  }, [patternsMap, prefs, showToast])
 
   const selectAllFiltered = useCallback(() => {
+    // Single source of truth: turn OFF conflicting auto-hide filters so switches match reality
     prefs.setManualOverrides((prev) => {
       const next = { ...prev }
-      for (const l of filteredLegs) next[l.id] = 'show'
+      for (const l of filteredLegs) delete next[l.id]
       return next
     })
+    prefs.setPatternAutoHide((prev) => {
+      const next = { ...prev }
+      for (const l of filteredLegs) {
+        if (l.patternKey) next[l.patternKey] = false
+      }
+      return next
+    })
+    prefs.setPatternKeepOne({})
+    prefs.setMinDistanceKm(0)
     showToast('All filtered trips turned ON')
   }, [filteredLegs, prefs, showToast])
 
@@ -381,8 +412,36 @@ export function useTimelineState(showToast: (msg: string) => void) {
     [loader, prefs, showToast],
   )
 
+  const setMinDistanceKmSynced = useCallback((km: number) => {
+    prefs.setMinDistanceKm(km)
+    if (km > 0) {
+      prefs.setManualOverrides((prev) => {
+        const next = { ...prev }
+        for (const l of annotatedLegs) {
+          if (l.km < km && next[l.id] === 'show') delete next[l.id]
+        }
+        return next
+      })
+    }
+  }, [annotatedLegs, prefs])
+
+  const setThresholdSynced = useCallback((val: number) => {
+    prefs.setThreshold(val)
+    if (val > 0) {
+      prefs.setPatternAutoHide((prev) => {
+        const next = { ...prev }
+        for (const p of patterns) {
+          if (p.legs.length >= val) delete next[p.key]
+        }
+        return next
+      })
+    }
+  }, [patterns, prefs])
+
   return {
     ...prefs,
+    setMinDistanceKm: setMinDistanceKmSynced,
+    setThreshold: setThresholdSynced,
     hasData: loader.allLegs.length > 0, isProcessing: loader.isProcessing, weatherLoading,
     uploadStatus: loader.uploadStatus, setLegCustomDuration, outroClusters, toggleOutroCluster,
     smartSuggestion, applySmartSuggestion, quickFilter, setQuickFilter, yearFilter, setYearFilter,

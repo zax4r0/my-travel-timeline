@@ -1,3 +1,4 @@
+import { assignOverlapAwareColors, generateUniqueColor } from './data'
 import {
   buildCumDist,
   buildFlightArc,
@@ -211,8 +212,11 @@ export function compileVisibleLegs(
     accTime += duration
     accKm += leg.km
 
+    const color = generateUniqueColor(i)
+
     return {
       ...leg,
+      color,
       idx: i,
       dense,
       cum,
@@ -224,6 +228,11 @@ export function compileVisibleLegs(
       prevKm,
     }
   })
+
+  const smartColors = assignOverlapAwareColors(compiled.map((c) => c.bbox))
+  for (let i = 0; i < compiled.length; i++) {
+    compiled[i].color = smartColors[i]
+  }
 
   return { compiled, totalDuration: accTime, totalKm: accKm }
 }

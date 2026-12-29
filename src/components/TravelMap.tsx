@@ -15,6 +15,7 @@ import type {
   OutroBackdrop,
   OutroCluster,
   OutroStyle,
+  ZoomKeyframe,
 } from '../lib/types'
 import { WebGLMapRenderer } from '../lib/webglRenderer'
 
@@ -53,6 +54,7 @@ export interface TravelMapHandle {
   /** Synchronously resize canvas to exact even 2K backing pixels BEFORE MediaRecorder captures stream. */
   prepareForRecording: () => HTMLCanvasElement | null
   getCanvasElement: () => HTMLCanvasElement | null
+  getZoom: () => number
   zoomBy: (delta: number) => void
   fitAll: (bbox: [number, number, number, number]) => void
   isCameraAnimating: () => boolean
@@ -67,6 +69,8 @@ interface TravelMapProps {
   view3D: boolean
   isRecording: boolean
   freePan?: boolean
+  overviewMode?: boolean
+  zoomKeyframes?: ZoomKeyframe[]
   onFreeInteract?: () => void
   onMapClick?: () => void
   onVectorFallbackChange?: (isFallback: boolean) => void
@@ -86,7 +90,7 @@ function get2KTargetPixels(aspectRatio: AspectRatio, cssW: number, cssH: number)
  */
 export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
   function TravelMap(
-    { mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, freePan = false, onFreeInteract, onMapClick, onVectorFallbackChange },
+    { mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, freePan = false, overviewMode = false, zoomKeyframes = [], onFreeInteract, onMapClick, onVectorFallbackChange },
     ref,
   ) {
     const stageRef = useRef<HTMLDivElement | null>(null)
@@ -232,6 +236,10 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
 
     const freePanRef = useRef(freePan)
     freePanRef.current = freePan
+    const overviewModeRef = useRef(overviewMode)
+    overviewModeRef.current = Boolean(overviewMode)
+    const zoomKeyframesRef = useRef(zoomKeyframes)
+    zoomKeyframesRef.current = Array.isArray(zoomKeyframes) ? zoomKeyframes : []
     const onFreeInteractRef = useRef(onFreeInteract)
     onFreeInteractRef.current = onFreeInteract
 
@@ -267,9 +275,12 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
             : opts.legs[opts.legs.length - 1]
         if (opts.allowCameraStep && !freePanRef.current) {
           if (!opts.isFinished && activeLeg && opts.legs.length > 0) {
-            const trackKey = computeTrackSignature(opts.legs, sizeRef.current.w, sizeRef.current.h)
+            const trackKey = computeTrackSignature(opts.legs, sizeRef.current.w, sizeRef.current.h, zoomKeyframesRef.current, overviewModeRef.current)
             if (cameraTrackRef.current.key !== trackKey) {
-              cameraTrackRef.current = { key: trackKey, track: precomputeCameraTrack(opts.legs, sizeRef.current.w, sizeRef.current.h) }
+              cameraTrackRef.current = {
+                key: trackKey,
+                track: precomputeCameraTrack(opts.legs, sizeRef.current.w, sizeRef.current.h, zoomKeyframesRef.current, overviewModeRef.current),
+              }
             }
             const tSample = opts.currentTimeSec ?? activeLeg.startTime + opts.easedProgress * activeLeg.duration
             const predicted = cameraTrackRef.current.track ? samplePredictiveCamera(cameraTrackRef.current.track, tSample) : null
@@ -319,6 +330,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         return view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current
       },
       getCanvasElement: () => (view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current),
+      getZoom: () => cameraRef.current.zoom,
       zoomBy: (delta) => {
         const cam = cameraRef.current
         handleFreePoseChange({ lat: cam.lat, lng: cam.lng, zoom: clamp(cam.zoom + delta, 1.5, 17.2) })
@@ -339,11 +351,28 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       showTourismRef.current = showTourism
       view3DRef.current = view3D
       isRecordingRef.current = isRecording
+      overviewModeRef.current = Boolean(overviewMode)
+      zoomKeyframesRef.current = Array.isArray(zoomKeyframes) ? zoomKeyframes : []
       tileCacheRef.current?.resetFailures()
       if (mapLayer === 'vector') onFallbackRef.current?.(false)
       gl3dRef.current?.setTheme(mapLayer)
-      paintNow(lastOptsRef.current)
-    }, [mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording])
+      // Re-bake & repaint immediately when paused so Zoom Out / Keyframe toggles update the preview live
+      const opts = lastOptsRef.current
+      if (opts.allowCameraStep && !freePanRef.current && !opts.isFinished && opts.legs.length > 0 && opts.activeIdx >= 0 && opts.activeIdx < opts.legs.length) {
+        const activeLeg = opts.legs[opts.activeIdx]
+        const trackKey = computeTrackSignature(opts.legs, sizeRef.current.w, sizeRef.current.h, zoomKeyframesRef.current, overviewModeRef.current)
+        if (cameraTrackRef.current.key !== trackKey) {
+          cameraTrackRef.current = {
+            key: trackKey,
+            track: precomputeCameraTrack(opts.legs, sizeRef.current.w, sizeRef.current.h, zoomKeyframesRef.current, overviewModeRef.current),
+          }
+        }
+        const tSample = opts.currentTimeSec ?? activeLeg.startTime + opts.easedProgress * activeLeg.duration
+        const predicted = cameraTrackRef.current.track ? samplePredictiveCamera(cameraTrackRef.current.track, tSample) : null
+        if (predicted) cameraRef.current.snapTo(predicted)
+      }
+      paintNow(opts)
+    }, [mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, overviewMode, zoomKeyframes])
 
     // Lazily mount free MapLibre 3D Globe + 3D Buildings + 3D Terrain ONLY when user turns on 3D view
     useEffect(() => {

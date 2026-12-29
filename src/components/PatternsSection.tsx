@@ -93,7 +93,10 @@ export const PatternsSection = memo(function PatternsSection({
 
           <div className="panel-scroll flex max-h-60 flex-col gap-2 overflow-y-auto">
             {filtered.map((p) => {
-              const isAutoHidden = !!patternAutoHide[p.key]
+              const isAutoHidden =
+                patternAutoHide[p.key] !== undefined
+                  ? !!patternAutoHide[p.key]
+                  : threshold > 0 && p.legs.length >= threshold
               const isKeep1 = !!patternKeepOne[p.key]
               const isShown = !isAutoHidden
               return (

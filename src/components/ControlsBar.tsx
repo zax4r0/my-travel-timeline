@@ -1,26 +1,31 @@
 import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  ChevronLeft,
+  ChevronRight,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
   Square,
   Tag,
+  Trash2,
   Unlock,
   Video,
 } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
-import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter } from '../lib/types'
+import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter, ZoomKeyframe } from '../lib/types'
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
-const SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 9] as const
 
 const QUICK_FILTERS: Array<{ key: QuickFilter; label: string }> = [
   { key: 'all', label: 'All' },
@@ -44,6 +49,9 @@ interface ControlsBarProps {
   cleanMode: boolean
   labelsOn: boolean
   freePan: boolean
+  overviewMode: boolean
+  keyframeMode: boolean
+  zoomKeyframes: ZoomKeyframe[]
   onTogglePlay: () => void
   onReplay: () => void
   onStartRecord: () => void
@@ -55,6 +63,11 @@ interface ControlsBarProps {
   onToggleLabels: () => void
   onToggleClean: () => void
   onToggleFreePan: () => void
+  onToggleOverviewMode: () => void
+  onToggleKeyframeMode: () => void
+  onRecordKeyframe: () => void
+  onStepLeg: (delta: -1 | 1) => void
+  onClearKeyframes: () => void
   onSeek: (timeSec: number) => void
   counterRef: React.RefObject<HTMLSpanElement | null>
   scrubberFillRef: React.RefObject<HTMLDivElement | null>
@@ -79,6 +92,9 @@ export function ControlsBar({
   cleanMode,
   labelsOn,
   freePan,
+  overviewMode,
+  keyframeMode,
+  zoomKeyframes = [],
   onTogglePlay,
   onReplay,
   onStartRecord,
@@ -90,6 +106,11 @@ export function ControlsBar({
   onToggleLabels,
   onToggleClean,
   onToggleFreePan,
+  onToggleOverviewMode,
+  onToggleKeyframeMode,
+  onRecordKeyframe,
+  onStepLeg,
+  onClearKeyframes,
   onSeek,
   counterRef,
   scrubberFillRef,
@@ -193,6 +214,21 @@ export function ControlsBar({
                       className="absolute -top-0.5 h-2.5 w-[2px] -translate-x-1/2 rounded-full opacity-75"
                     />
                   ))
+                : null}
+              {totalDuration > 0 && zoomKeyframes.length > 0
+                ? zoomKeyframes.map((kf, i) => {
+                    const leg = visibleLegs.find((l) => l.id === kf.legId)
+                    if (!leg) return null
+                    const pct = ((leg.startTime + kf.u * leg.duration) / totalDuration) * 100
+                    return (
+                      <span
+                        key={`${kf.legId}-${i}`}
+                        style={{ left: `${pct}%` }}
+                        title={`Zoom keyframe z=${kf.zoom.toFixed(1)}`}
+                        className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-950 bg-amber-400 shadow"
+                      />
+                    )
+                  })
                 : null}
             </div>
             <div
@@ -347,6 +383,28 @@ export function ControlsBar({
             <span>{freePan ? 'Free' : 'Unlock'}</span>
           </Button>
 
+          <Button
+            variant={overviewMode ? 'secondary' : 'outline'}
+            size="xs"
+            disabled={isRecording}
+            title={overviewMode ? 'Zoomed-Out Map View active — click for full dynamic zoom' : 'Zoomed-Out Map View — stays calm & never zooms in too deep'}
+            onClick={onToggleOverviewMode}
+          >
+            <Minimize2 className={cn('h-3 w-3', overviewMode ? 'text-cyan-300' : 'text-zinc-400')} />
+            <span>{overviewMode ? 'Map View' : 'Zoom Out'}</span>
+          </Button>
+
+          <Button
+            variant={keyframeMode ? 'secondary' : 'outline'}
+            size="xs"
+            disabled={isRecording || visibleLegs.length === 0}
+            title="Manual Zoom Keyframes — zoom with mouse, save key points, auto-stabilized"
+            onClick={onToggleKeyframeMode}
+          >
+            <KeyRound className={cn('h-3 w-3', keyframeMode || zoomKeyframes.length > 0 ? 'text-amber-300' : 'text-zinc-400')} />
+            <span>{zoomKeyframes.length > 0 ? `KF (${zoomKeyframes.length})` : 'Keyframe'}</span>
+          </Button>
+
           <Link
             to="/explore"
             title="Open Full-Screen Free Explorer"
@@ -362,6 +420,38 @@ export function ControlsBar({
           </Button>
         </div>
       </div>
+
+      {/* Inline Manual Zoom Keyframe Recorder Strip (only visible when Keyframe Mode is active) */}
+      {keyframeMode ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-100">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span>Scroll to set zoom, then save. Unset dots stay Auto and stabilize on Play.</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="xs" title="Previous dot" onClick={() => onStepLeg(-1)}>
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span>Prev</span>
+            </Button>
+            <Button variant="default" size="xs" onClick={onRecordKeyframe}>
+              <span>Save Zoom KF</span>
+            </Button>
+            <Button variant="outline" size="xs" title="Next dot" onClick={() => onStepLeg(1)}>
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+            {zoomKeyframes.length > 0 ? (
+              <Button variant="outline" size="xs" title="Clear all manual keyframes" onClick={onClearKeyframes}>
+                <Trash2 className="h-3 w-3 text-red-300" />
+                <span>Clear</span>
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="xs" onClick={onToggleKeyframeMode}>
+              <span>Stabilize &amp; Done</span>
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

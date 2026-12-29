@@ -1,4 +1,4 @@
-import { NEON_COLORS } from './data'
+import { generateUniqueColor } from './data'
 import { formatLegLabel } from './geocoder'
 import { haversineKm } from './geometry'
 import { matchGazetteer, matchNearestAirport } from './placeGazetteer'
@@ -364,8 +364,7 @@ export function curateTimelineLegs(
       defaultAutoHidePatterns[patternHint] = true
     }
 
-    const isAutoHidden = patternHint !== undefined
-    const color = isAutoHidden ? '#64748b' : NEON_COLORS[neonIdx++ % NEON_COLORS.length]
+    const color = generateUniqueColor(neonIdx++)
 
     const fallbackStart = `${startPt[0].toFixed(2)}°, ${startPt[1].toFixed(2)}°`
     const fallbackEnd = `${endPt[0].toFixed(2)}°, ${endPt[1].toFixed(2)}°`

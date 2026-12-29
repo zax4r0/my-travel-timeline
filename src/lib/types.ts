@@ -142,6 +142,13 @@ export interface LegVisibility {
   badgeText: string
 }
 
+export interface ZoomKeyframe {
+  legId: string
+  /** Normalized progress inside the leg (0..1) so keyframes survive speed/duration changes. */
+  u: number
+  zoom: number
+}
+
 export interface PersistedPrefs {
   manualOverrides: Record<string, OverrideValue>
   patternAutoHide: Record<string, boolean>
@@ -156,6 +163,8 @@ export interface PersistedPrefs {
   hudFont: HudFontId
   targetDurationSec: number
   legDurationOverrides: Record<string, number>
+  zoomKeyframes?: ZoomKeyframe[]
+  overviewMode?: boolean
   selectedOutroClusters: string[]
   showWeather: boolean
   showTourism: boolean

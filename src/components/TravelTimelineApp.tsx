@@ -22,6 +22,7 @@ const RATIO_CLASS_MAP: Record<AspectRatio, string> = { '9:16': 'ratio-9-16', '4:
 export function TravelTimelineApp() {
   const [labelsOn, setLabelsOn] = useState(false)
   const [freePan, setFreePan] = useState(false)
+  const [keyframeMode, setKeyframeMode] = useState(false)
   const [cleanMode, setCleanMode] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [stageDragging, setStageDragging] = useState(false)
@@ -139,7 +140,9 @@ export function TravelTimelineApp() {
             showTourism={state.showTourism}
             view3D={state.view3D}
             isRecording={playback.isRecording}
-            freePan={freePan && !playback.isRecording}
+            freePan={(freePan || keyframeMode) && !playback.isRecording}
+            overviewMode={Boolean(state.overviewMode)}
+            zoomKeyframes={state.zoomKeyframes}
             onVectorFallbackChange={setVectorFallback}
             onMapClick={() => {
               if (!cleanMode) return
@@ -298,10 +301,13 @@ export function TravelTimelineApp() {
           quickFilter={state.quickFilter}
           cleanMode={cleanMode}
           labelsOn={labelsOn}
-          freePan={freePan}
-          onTogglePlay={() => { setFreePan(false); playback.handleTogglePlay() }}
-          onReplay={() => { setFreePan(false); playback.handleReplay() }}
-          onStartRecord={() => { setFreePan(false); playback.handleStartRecordReel() }}
+          freePan={freePan || keyframeMode}
+          overviewMode={Boolean(state.overviewMode)}
+          keyframeMode={keyframeMode}
+          zoomKeyframes={state.zoomKeyframes ?? []}
+          onTogglePlay={() => { setFreePan(false); setKeyframeMode(false); playback.handleTogglePlay() }}
+          onReplay={() => { setFreePan(false); setKeyframeMode(false); playback.handleReplay() }}
+          onStartRecord={() => { setFreePan(false); setKeyframeMode(false); playback.handleStartRecordReel() }}
           onCancelRecord={playback.handleCancelRecordReel}
           onSpeedChange={playback.setSpeed}
           onMapLayerChange={state.setMapLayer}
@@ -310,12 +316,56 @@ export function TravelTimelineApp() {
           onToggleLabels={() => setLabelsOn((v) => !v)}
           onToggleClean={handleToggleClean}
           onToggleFreePan={() => {
+            setKeyframeMode(false)
             setFreePan((prev) => {
               const next = !prev
               if (next && playback.isPlaying) playback.handleTogglePlay()
               showToast(next ? 'Camera unlocked — scroll to zoom, drag to pan' : 'Camera locked back to timeline')
               return next
             })
+          }}
+          onToggleOverviewMode={() => {
+            state.setOverviewMode((prev) => {
+              const next = !prev
+              showToast(next ? 'Zoomed-Out Map View ON — gentle overview zoom' : 'Dynamic close-up zoom restored')
+              return next
+            })
+          }}
+          onToggleKeyframeMode={() => {
+            setKeyframeMode((prev) => {
+              const next = !prev
+              if (next) {
+                setFreePan(true)
+                if (playback.isPlaying) playback.handleTogglePlay()
+                showToast('Keyframe mode — scroll to zoom, then Save Zoom KF')
+              } else {
+                setFreePan(false)
+                const kfCount = (state.zoomKeyframes ?? []).length
+                showToast(
+                  kfCount > 0
+                    ? `Stabilized ${kfCount} zoom keyframe${kfCount === 1 ? '' : 's'} with auto camera`
+                    : 'Returned to auto camera',
+                )
+              }
+              return next
+            })
+          }}
+          onRecordKeyframe={() => {
+            const pos = playback.getCurrentPosition()
+            const z = mapHandleRef.current?.getZoom()
+            if (!pos || z === undefined) return
+            const roundedZ = Math.round(z * 100) / 100
+            const roundedU = Math.round(pos.u * 1000) / 1000
+            state.setZoomKeyframes((prev) => {
+              const filtered = prev.filter((k) => !(k.legId === pos.legId && Math.abs(k.u - roundedU) < 0.12))
+              return [...filtered, { legId: pos.legId, u: roundedU, zoom: roundedZ }]
+            })
+            showToast(`Saved zoom z=${roundedZ.toFixed(1)} at ${pos.label}`)
+          }}
+          onStepLeg={playback.stepLeg}
+          onClearKeyframes={() => {
+            state.setZoomKeyframes([])
+            showToast('Cleared all manual zoom keyframes')
           }}
           onSeek={playback.handleSeek}
           counterRef={playback.counterRef}

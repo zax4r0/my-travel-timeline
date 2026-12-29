@@ -1,7 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useFreeMapCamera } from '../hooks/useFreeMapCamera'
-import { clamp, fitBBoxTarget, NativeCameraController } from '../lib/camera'
+import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, NativeCameraController, TILE_SIZE } from '../lib/camera'
 import { computeTrackSignature, precomputeCameraTrack, samplePredictiveCamera, type PrecomputedCameraTrack } from '../lib/cameraDirector'
+import { sampleAtProgress } from '../lib/geometry'
 import { MapLibre3DEngine } from '../lib/map3dEngine'
 import { computeTargetAtmosphere, MapAtmosphereController } from '../lib/mapAtmosphere'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
@@ -53,6 +54,7 @@ export interface TravelMapHandle {
   retryTiles: () => void
   /** Synchronously resize canvas to exact even 2K backing pixels BEFORE MediaRecorder captures stream. */
   prepareForRecording: () => HTMLCanvasElement | null
+  cancelRecordingResize: () => void
   getCanvasElement: () => HTMLCanvasElement | null
   getZoom: () => number
   zoomBy: (delta: number) => void
@@ -78,9 +80,35 @@ interface TravelMapProps {
 
 function evenPx(v: number): number { return Math.max(2, Math.round(v / 2) * 2) }
 
-function get2KTargetPixels(aspectRatio: AspectRatio, cssW: number, cssH: number): { pw: number; ph: number; dpr: number } {
-  const targetH = aspectRatio === '9:16' ? 2560 : aspectRatio === '4:5' ? 1800 : aspectRatio === '1:1' ? 1440 : 0
-  const dpr = targetH ? Math.max(2, targetH / Math.max(1, cssH)) : Math.max(2, Math.min(3.5, Math.min(2560 / Math.max(1, cssW), 1440 / Math.max(1, cssH))))
+function getSafeGpuMaxEdge(canvas: HTMLCanvasElement | null): number {
+  const MAX_CAP = 4096
+  if (!canvas) return MAX_CAP
+  try {
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (gl) {
+      const maxTex = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || MAX_CAP
+      const maxRb = Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || MAX_CAP
+      return Math.max(2048, Math.min(MAX_CAP, maxTex, maxRb))
+    }
+  } catch {
+    // Fall back safely to 4096 if canvas context query fails
+  }
+  return MAX_CAP
+}
+
+function get2KTargetPixels(
+  aspectRatio: AspectRatio,
+  cssW: number,
+  cssH: number,
+  _gpuMax: number,
+): { pw: number; ph: number; dpr: number } {
+  // Exact Instagram Reels / Feed native masters (zero harsh re-encoding or fractional blur!):
+  //  9:16 -> 1080×1920 | 4:5 -> 1080×1350 | 1:1 -> 1080×1080 | full -> 1920×1080
+  if (aspectRatio === '9:16') return { pw: 1080, ph: 1920, dpr: 1080 / Math.max(1, cssW) }
+  if (aspectRatio === '4:5') return { pw: 1080, ph: 1350, dpr: 1080 / Math.max(1, cssW) }
+  if (aspectRatio === '1:1') return { pw: 1080, ph: 1080, dpr: 1080 / Math.max(1, cssW) }
+  const maxEdge = Math.max(cssW, cssH, 1)
+  const dpr = Math.max(1, 1920 / maxEdge)
   return { pw: evenPx(cssW * dpr), ph: evenPx(cssH * dpr), dpr }
 }
 
@@ -115,6 +143,9 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
     const showTourismRef = useRef(showTourism)
     const view3DRef = useRef(view3D)
     const isRecordingRef = useRef(isRecording)
+    const prevMapLayerRef = useRef<MapLayer>(mapLayer)
+    const gpuMaxEdgeRef = useRef(4096)
+    const loggedRenderErrorRef = useRef(false)
 
     const lastOptsRef = useRef<DrawFrameOpts>({
       legs: [], hiddenLegs: [], outroClusters: [], selectedOutroClusters: [],
@@ -148,7 +179,8 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
 
       let pw: number, ph: number, dpr: number
       if (isRecordingRef.current) {
-        ;({ pw, ph, dpr } = get2KTargetPixels(aspectRef.current, w, h))
+        const safeGpuMax = use2DCanvasRef.current || view3DRef.current ? 4096 : gpuMaxEdgeRef.current
+        ;({ pw, ph, dpr } = get2KTargetPixels(aspectRef.current, w, h, safeGpuMax))
       } else {
         dpr = Math.min(2.5, Math.max(window.devicePixelRatio || 1, 2))
         if (Math.max(w * dpr, h * dpr) > 2560) dpr = 2560 / Math.max(w, h)
@@ -211,9 +243,17 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
 
         activate2DFallback()
         paint2D(null, null)
-      } catch {
+      } catch (err) {
+        if (!loggedRenderErrorRef.current) {
+          loggedRenderErrorRef.current = true
+          console.warn('TravelMap WebGL render error, falling back to 2D canvas:', err)
+        }
         activate2DFallback()
-        try { paint2D(null, null) } catch {}
+        try {
+          paint2D(null, null)
+        } catch (err2) {
+          console.warn('TravelMap 2D fallback render error:', err2)
+        }
       }
     }
 
@@ -258,12 +298,16 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       zoom: cameraRef.current.zoom,
     }), [])
 
+    const handleFreeInteract = useCallback(() => {
+      onFreeInteractRef.current?.()
+    }, [])
+
     useFreeMapCamera({
       ref: stageRef,
       enabled: freePan,
       getPose: getFreePose,
       onChange: handleFreePoseChange,
-      onInteract: () => onFreeInteractRef.current?.(),
+      onInteract: handleFreeInteract,
     })
 
     useImperativeHandle(ref, () => ({
@@ -284,7 +328,37 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
             }
             const tSample = opts.currentTimeSec ?? activeLeg.startTime + opts.easedProgress * activeLeg.duration
             const predicted = cameraTrackRef.current.track ? samplePredictiveCamera(cameraTrackRef.current.track, tSample) : null
-            if (predicted) cameraRef.current.snapTo(predicted)
+            if (predicted) {
+              // Sub-sample speed-independent safe-frame guard: guarantees the live tracer tip
+              // stays inside the visible viewport at ANY playback speed (0.25x through 9x).
+              const vw = sizeRef.current.w
+              const vh = sizeRef.current.h
+              let { centerLat, centerLon, zoom } = predicted
+              if (activeLeg.dense.length > 0 && vw > 80 && vh > 80) {
+                const { tip } = sampleAtProgress(activeLeg.dense, activeLeg.cum, activeLeg.geoLen, opts.easedProgress)
+                const scale = TILE_SIZE * Math.pow(2, zoom)
+                const padX = Math.max(32, vw * 0.14)
+                const padTop = Math.max(120, vh * 0.18)
+                const padBot = Math.max(80, vh * 0.15)
+                const halfW = Math.max(30, vw * 0.5 - padX) / scale
+                const halfTop = Math.max(30, vh * 0.5 - padTop) / scale
+                const halfBot = Math.max(30, vh * 0.5 - padBot) / scale
+                let nx = lngToWorldX(centerLon, 1)
+                let ny = latToWorldY(centerLat, 1)
+                let tipX = lngToWorldX(tip[1], 1)
+                while (tipX - nx > 0.5) tipX -= 1
+                while (tipX - nx < -0.5) tipX += 1
+                const tipY = latToWorldY(tip[0], 1)
+                if (tipX - nx > halfW) nx = tipX - halfW
+                else if (tipX - nx < -halfW) nx = tipX + halfW
+                if (tipY - ny > halfBot) ny = tipY - halfBot
+                else if (tipY - ny < -halfTop) ny = tipY + halfTop
+                const n = Math.PI - 2 * Math.PI * clamp(ny, 0.005, 0.995)
+                centerLat = clamp((180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), -82, 82)
+                centerLon = (((nx % 1) + 1) % 1) * 360 - 180
+              }
+              cameraRef.current.snapTo({ centerLat, centerLon, zoom })
+            }
           } else {
             cameraRef.current.step(opts.dt, true)
           }
@@ -296,12 +370,16 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       choreographLeg: (legs, legIdx, _speed, _forceSnap = false) => {
         if (freePanRef.current) return
         syncCanvasSize()
-        const fit = cameraRef.current.choreographLeg(legs, legIdx, sizeRef.current.w, sizeRef.current.h, 1, false)
-        if (fit) prefetchDestination(fit.centerLat, fit.centerLon, fit.zoom)
+        // Only prefetch destination tiles here — never overwrite cameraRef while cameraDirector owns playback
+        const leg = legs[legIdx]
+        if (leg && leg.dense.length >= 2) {
+          const mid = leg.dense[Math.floor(leg.dense.length * 0.5)]
+          prefetchDestination(mid[0], mid[1], Math.min(12, cameraRef.current.zoom))
+        }
         const nextLeg = legs[legIdx + 1]
         if (nextLeg && nextLeg.dense.length >= 2) {
           const mid = nextLeg.dense[Math.floor(nextLeg.dense.length * 0.5)]
-          prefetchDestination(mid[0], mid[1], Math.min(12, fit?.zoom ?? 8))
+          prefetchDestination(mid[0], mid[1], Math.min(12, cameraRef.current.zoom))
         }
       },
       choreographFinale: (bbox) => {
@@ -329,6 +407,12 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         syncCanvasSize()
         return view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current
       },
+      cancelRecordingResize: () => {
+        if (!isRecordingRef.current) return
+        isRecordingRef.current = false
+        syncCanvasSize()
+        paintNow(lastOptsRef.current)
+      },
       getCanvasElement: () => (view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current),
       getZoom: () => cameraRef.current.zoom,
       zoomBy: (delta) => {
@@ -353,7 +437,10 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       isRecordingRef.current = isRecording
       overviewModeRef.current = Boolean(overviewMode)
       zoomKeyframesRef.current = Array.isArray(zoomKeyframes) ? zoomKeyframes : []
-      tileCacheRef.current?.resetFailures()
+      if (prevMapLayerRef.current !== mapLayer) {
+        prevMapLayerRef.current = mapLayer
+        tileCacheRef.current?.resetFailures()
+      }
       if (mapLayer === 'vector') onFallbackRef.current?.(false)
       gl3dRef.current?.setTheme(mapLayer)
       // Re-bake & repaint immediately when paused so Zoom Out / Keyframe toggles update the preview live
@@ -381,13 +468,18 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         gl3dRef.current = null
         return
       }
+      let cancelled = false
       const engine = new MapLibre3DEngine()
       gl3dRef.current = engine
-      void engine.mount(gl3dHostRef.current, mapLayerRef.current, () => schedulePaint()).then(() => {
+      void engine.mount(gl3dHostRef.current, mapLayerRef.current, () => {
+        if (!cancelled) schedulePaint()
+      }).then(() => {
+        if (cancelled) return
         syncCanvasSize()
         paintNow(lastOptsRef.current)
       })
       return () => {
+        cancelled = true
         engine.dispose()
         if (gl3dRef.current === engine) gl3dRef.current = null
       }
@@ -411,6 +503,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       const glRenderer = WebGLMapRenderer.tryCreate(canvas)
       if (glRenderer && !glRenderer.isContextLost()) {
         webglRef.current = glRenderer
+        gpuMaxEdgeRef.current = getSafeGpuMaxEdge(canvas)
       } else {
         activate2DFallback()
       }

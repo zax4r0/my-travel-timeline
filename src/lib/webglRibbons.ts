@@ -2,21 +2,39 @@ import { latToWorldY, lngToWorldX } from './camera'
 import { sampleAtProgress } from './geometry'
 import type { CompiledLeg, LatLngTuple, TouristSpot } from './types'
 
-const FLOATS_PER_VERT = 8
+const FLOATS_PER_VERT = 9
+const HEX6_RE = /^#?([0-9a-fA-F]{6})$/
+const HEX3_RE = /^#?([0-9a-fA-F]{3})$/
+
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
 
 function parseHexColor(hex: string): [number, number, number] {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex
-  if (clean.length !== 6) return [0.13, 0.83, 0.93]
-  const n = parseInt(clean, 16)
-  if (!Number.isFinite(n)) return [0.13, 0.83, 0.93]
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+  const s = hex.trim()
+  const m6 = HEX6_RE.exec(s)
+  if (m6) {
+    const n = parseInt(m6[1], 16)
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+  }
+  const m3 = HEX3_RE.exec(s)
+  if (m3) {
+    const c = m3[1]
+    return [
+      parseInt(c[0] + c[0], 16) / 255,
+      parseInt(c[1] + c[1], 16) / 255,
+      parseInt(c[2] + c[2], 16) / 255,
+    ]
+  }
+  return [0.13, 0.83, 0.93]
 }
 
 /**
  * Dynamic GPU Ribbon & Glowing-Dot Batcher for WebGL2.
  *
  * Packs ALL hidden, completed, and active routes into a single interleaved
- * `Float32Array` VBO (`x, y, side, r, g, b, alpha, coreMix`) and renders them in
+ * `Float32Array` VBO (`x, y, uvX, uvY, r, g, b, alpha, coreMix`) and renders them in
  * ONE hardware draw call with an analytical Gaussian neon fragment shader.
  */
 export class WebGLRibbonBatch {
@@ -41,11 +59,11 @@ export class WebGLRibbonBatch {
     gl.enableVertexAttribArray(0)
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0)
     gl.enableVertexAttribArray(1)
-    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, stride, 8)
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 8)
     gl.enableVertexAttribArray(2)
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 12)
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 16)
     gl.enableVertexAttribArray(3)
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 28)
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 32)
     gl.bindVertexArray(null)
   }
 
@@ -81,10 +99,10 @@ export class WebGLRibbonBatch {
     if (this.projScratch.length < need) this.projScratch = new Float32Array(need * 2)
 
     let count = 0
+    let prevLng: number | null = null
     const pushPt = (pt: LatLngTuple) => {
-      let lng = pt[1]
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
+      const lng = prevLng === null ? wrapLngNear(pt[1], camLng) : wrapLngNear(pt[1], prevLng)
+      prevLng = lng
       const px = cx + (lngToWorldX(lng, scale) - centerWX)
       const py = cy + (latToWorldY(pt[0], scale) - centerWY)
       if (Number.isFinite(px) && Number.isFinite(py)) {
@@ -119,11 +137,12 @@ export class WebGLRibbonBatch {
       d[o] = x
       d[o + 1] = y
       d[o + 2] = side
-      d[o + 3] = r
-      d[o + 4] = g
-      d[o + 5] = b
-      d[o + 6] = alpha
-      d[o + 7] = coreMix
+      d[o + 3] = 0
+      d[o + 4] = r
+      d[o + 5] = g
+      d[o + 6] = b
+      d[o + 7] = alpha
+      d[o + 8] = coreMix
       v++
     }
 
@@ -158,30 +177,31 @@ export class WebGLRibbonBatch {
     this.vertCount = v
   }
 
-  /** Add a compact glowing point quad so sub-6px hidden city commutes shimmer on black outro. */
+  /** Add a circular radial glowing dot so sub-6px hidden city commutes shimmer on black outro. */
   public addGlowingDot(x: number, y: number, radius: number, hex: string, alpha: number): void {
     const [r, g, b] = parseHexColor(hex)
     this.ensureCapacity(6)
     const d = this.data
     let v = this.vertCount
-    const push = (px: number, py: number, side: number) => {
+    const push = (px: number, py: number, ux: number, uy: number) => {
       const o = v * FLOATS_PER_VERT
       d[o] = px
       d[o + 1] = py
-      d[o + 2] = side
-      d[o + 3] = r
-      d[o + 4] = g
-      d[o + 5] = b
-      d[o + 6] = alpha
-      d[o + 7] = 0.45
+      d[o + 2] = ux
+      d[o + 3] = uy
+      d[o + 4] = r
+      d[o + 5] = g
+      d[o + 6] = b
+      d[o + 7] = alpha
+      d[o + 8] = 0.45
       v++
     }
-    push(x - radius, y - radius, -1)
-    push(x + radius, y - radius, 1)
-    push(x - radius, y + radius, -1)
-    push(x + radius, y - radius, 1)
-    push(x + radius, y + radius, 1)
-    push(x - radius, y + radius, -1)
+    push(x - radius, y - radius, -1, -1)
+    push(x + radius, y - radius, 1, -1)
+    push(x - radius, y + radius, -1, 1)
+    push(x + radius, y - radius, 1, -1)
+    push(x + radius, y + radius, 1, 1)
+    push(x - radius, y + radius, -1, 1)
     this.vertCount = v
   }
 

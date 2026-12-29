@@ -23,25 +23,56 @@ export interface ExportedTimelineBundle {
 
 export type ExportScope = 'all' | 'visible'
 
+function isValidLegShape(leg: unknown): leg is TravelLeg {
+  if (!leg || typeof leg !== 'object') return false
+  const rec = leg as Record<string, unknown>
+  if (
+    typeof rec.id !== 'string' ||
+    typeof rec.date !== 'string' ||
+    typeof rec.month !== 'string' ||
+    typeof rec.label !== 'string' ||
+    typeof rec.source !== 'string' ||
+    typeof rec.color !== 'string' ||
+    (rec.mode !== 'FLYING' && rec.mode !== 'GROUND') ||
+    typeof rec.km !== 'number' ||
+    !Number.isFinite(rec.km) ||
+    !Array.isArray(rec.coords)
+  ) {
+    return false
+  }
+  return rec.coords.every(
+    (c) =>
+      Array.isArray(c) &&
+      c.length >= 2 &&
+      typeof c[0] === 'number' &&
+      Number.isFinite(c[0]) &&
+      typeof c[1] === 'number' &&
+      Number.isFinite(c[1]),
+  )
+}
+
 /** Type guard detecting a previously exported processed timeline JSON bundle. */
 export function isExportedTimelineBundle(json: unknown): json is ExportedTimelineBundle {
   if (!json || typeof json !== 'object') return false
   const rec = json as Record<string, unknown>
   return (
     rec.format === EXPORT_FORMAT_ID &&
-    typeof rec.version === 'number' &&
-    Array.isArray(rec.legs)
+    rec.version === EXPORT_FORMAT_VERSION &&
+    Array.isArray(rec.legs) &&
+    rec.legs.every(isValidLegShape)
   )
 }
 
-/** Build a safe lowercase filename slug from the user's editable timeline title. */
+/** Build a safe Unicode-preserving lowercase filename slug from the timeline title. */
 export function buildExportFilename(title: string, scope: ExportScope): string {
   const slug = (title || 'travel-timeline')
+    .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
-  const day = new Date().toISOString().slice(0, 10)
+  const now = new Date()
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const suffix = scope === 'visible' ? 'timeline' : 'processed'
   return `${slug || 'travel-timeline'}-${suffix}-${day}.json`
 }
@@ -64,10 +95,18 @@ export function buildProcessedExportBundle(params: {
 
   const targetLegs = scope === 'visible' ? visibleLegs : allLegs
   const visibleIdSet = new Set(visibleLegs.map((l) => l.id))
-  const totalKm = Math.round(targetLegs.reduce((sum, l) => sum + (l.km || 0), 0))
-  const visibleKm = Math.round(
-    targetLegs.reduce((sum, l) => sum + (visibleIdSet.has(l.id) ? l.km || 0 : 0), 0),
+  const totalKm = Math.round(
+    targetLegs.reduce((sum, l) => sum + (Number.isFinite(l.km) ? l.km : 0), 0),
   )
+  let visibleCount = 0
+  let visibleKmRaw = 0
+  for (const l of targetLegs) {
+    if (visibleIdSet.has(l.id)) {
+      visibleCount++
+      visibleKmRaw += Number.isFinite(l.km) ? l.km : 0
+    }
+  }
+  const visibleKm = Math.round(visibleKmRaw)
 
   const dates = targetLegs
     .map((l) => l.date)
@@ -81,7 +120,7 @@ export function buildProcessedExportBundle(params: {
     title,
     stats: {
       totalLegs: targetLegs.length,
-      visibleLegs: scope === 'visible' ? targetLegs.length : visibleLegs.length,
+      visibleLegs: visibleCount,
       totalKm,
       visibleKm,
       dateRange: {

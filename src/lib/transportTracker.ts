@@ -9,19 +9,29 @@ export function inferTransportType(
 ): TransportType {
   if (leg.transport) return leg.transport
   if (leg.mode === 'FLYING') return 'flight'
-  const text = `${leg.activityPrefix || ''} ${leg.label}`.toLowerCase()
-  if (text.includes('bus') || text.includes('coach')) return 'bus'
-  if (text.includes('train') || text.includes('rail') || text.includes('metro') || text.includes('tram') || text.includes('subway')) return 'train'
-  if (text.includes('ferry') || text.includes('boat') || text.includes('ship')) return 'ferry'
-  if (text.includes('cycle') || text.includes('bicycl') || text.includes('cycling')) return 'bike'
-  if (text.includes('motor') || text.includes('scooter') || text.startsWith('ride:')) return 'motorcycle'
-  if (text.includes('run')) return 'run'
-  if (text.includes('walk')) return 'walk'
+  const prefix = (leg.activityPrefix || '').trim().toLowerCase()
+  const label = (leg.label || '').trim().toLowerCase()
+  const text = `${prefix} ${label}`.trim()
+  if (/\b(bus|buses|coach)\b/.test(text)) return 'bus'
+  if (/\b(train|trains|rail|railway|metro|tram|subway|shinkansen|tgv|eurostar)\b/.test(text)) return 'train'
+  if (/\b(ferry|ferries|boat|ship)\b/.test(text)) return 'ferry'
+  if (
+    /\b(motor|motorcycle|motorbike|scooter|moped)\b/.test(text) ||
+    prefix === 'ride' ||
+    /^ride\s*:/.test(label)
+  ) {
+    return 'motorcycle'
+  }
+  if (/\b(cycle|cycling|bicycl\w*|bike|biking)\b/.test(text)) return 'bike'
+  if (/\b(run|running|jog|jogging)\b/.test(text)) return 'run'
+  if (/\b(walk|walking|hike|hiking)\b/.test(text)) return 'walk'
   return 'car'
 }
 
 function drawAura(ctx: CanvasRenderingContext2D, tx: number, ty: number, color: string, pulse: number, rBase: number): void {
   const outerR = rBase + pulse * 8
+  if (!Number.isFinite(outerR) || outerR <= 2) return
+  ctx.save()
   const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, outerR)
   g.addColorStop(0, color)
   g.addColorStop(1, 'rgba(0,0,0,0)')
@@ -30,6 +40,7 @@ function drawAura(ctx: CanvasRenderingContext2D, tx: number, ty: number, color: 
   ctx.beginPath()
   ctx.arc(tx, ty, outerR, 0, Math.PI * 2)
   ctx.fill()
+  ctx.restore()
 }
 
 function drawHeadlightBeam(ctx: CanvasRenderingContext2D, x: number, halfSpread: number, reach: number): void {

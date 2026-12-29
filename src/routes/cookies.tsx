@@ -84,8 +84,14 @@ function CookiesRoute() {
           </table>
         </div>
         <p className="mt-4 text-[13px] text-zinc-400">
-          In addition, your browser maintains its own standard HTTP cache for downloaded map tiles,
-          terrain images, fonts, and scripts according to browser settings and response headers.
+          In addition, our Service Worker maintains Cache Storage entries solely for public map
+          tiles (<code>travel-timeline-tiles-v1</code>) and offline HTML navigation fallbacks (
+          <code>travel-timeline-pages-v1</code>). Coordinate-lookup API responses (such as
+          geocoding, OSRM routing, weather, landmarks, and Overpass buildings) are{' '}
+          <strong>not</strong> stored in Service Worker caches, and any legacy{' '}
+          <code>travel-timeline-data-v1</code> cache is automatically deleted when the updated
+          Service Worker activates. Your browser also maintains its own standard HTTP cache for
+          downloaded assets according to browser settings and response headers.
         </p>
       </section>
 
@@ -112,18 +118,20 @@ function CookiesRoute() {
               /app
             </Link>{' '}
             and click <strong>Clear Data &amp; Preferences</strong>. This deletes the saved dataset
-            from IndexedDB (`travelTimelineDB_v1`) and resets preferences
-            (`travelTimeline_prefs_v3`).
+            from IndexedDB (<code>travelTimelineDB_v1</code>) and resets preferences (
+            <code>travelTimeline_prefs_v3</code>).
           </li>
           <li>
-            <strong>Remove API caches too:</strong> To also wipe `travelTimeline_geoCache_v1`,
-            `travelTimeline_roadCache_v2`, and `travelTimeline_buildings_v1`, clear this site&apos;s
-            storage in your browser developer tools or privacy settings (`Settings → Privacy &amp;
-            Security → Site data / Delete browsing data`).
+            <strong>Remove API &amp; Service Worker caches too:</strong> To also wipe{' '}
+            <code>travelTimeline_geoCache_v1</code>, <code>travelTimeline_roadCache_v2</code>,{' '}
+            <code>travelTimeline_buildings_v1</code>, and the Service Worker caches (
+            <code>travel-timeline-tiles-v1</code>, <code>travel-timeline-pages-v1</code>), clear
+            this site&apos;s storage in your browser developer tools or privacy settings (
+            <code>Settings → Privacy &amp; Security → Site data / Delete browsing data</code>).
           </li>
           <li>
             <strong>Private / Incognito mode:</strong> Using a private window automatically wipes
-            IndexedDB and `localStorage` when all private windows close.
+            IndexedDB and <code>localStorage</code> when all private windows close.
           </li>
         </ul>
       </section>

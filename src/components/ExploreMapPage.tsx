@@ -15,7 +15,6 @@ import { useTimelineState } from '../hooks/useTimelineState'
 import { cn } from '../lib/cn'
 import { formatKm, mergeBBoxes } from '../lib/geometry'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
-import { compileHiddenLegsFast } from '../lib/routeCompiler'
 import { MapThemePicker } from './MapThemePicker'
 import { TravelMap, type TravelMapHandle } from './TravelMap'
 import { Button } from './ui/primitives'
@@ -38,12 +37,18 @@ export function ExploreMapPage() {
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2000)
   }, [])
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
   const state = useTimelineState(showToast)
   const activeTheme = MAP_THEME_BY_ID[state.mapLayer] ?? MAP_THEME_BY_ID.satellite
 
   const exploreLegs = useMemo(() => {
     if (!showAllLegs) return state.compiled
-    const merged = [...state.compiled, ...compileHiddenLegsFast(state.hiddenCompiled).compiled]
+    const merged = [...state.compiled, ...state.hiddenCompiled]
     return merged.map((leg, i) => ({ ...leg, idx: i, startTime: i, duration: 1 }))
   }, [showAllLegs, state.compiled, state.hiddenCompiled])
 
@@ -118,6 +123,7 @@ export function ExploreMapPage() {
           <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-900 p-0.5">
             <button
               type="button"
+              aria-pressed={showAllLegs}
               onClick={() => setShowAllLegs(true)}
               className={cn(
                 'cursor-pointer rounded-sm px-2 py-1 text-[11.5px] font-medium transition-colors',
@@ -128,6 +134,7 @@ export function ExploreMapPage() {
             </button>
             <button
               type="button"
+              aria-pressed={!showAllLegs}
               onClick={() => setShowAllLegs(false)}
               className={cn(
                 'cursor-pointer rounded-sm px-2 py-1 text-[11.5px] font-medium transition-colors',
@@ -138,12 +145,13 @@ export function ExploreMapPage() {
             </button>
           </div>
 
-          <MapThemePicker mapLayer={state.mapLayer} disabled={false} onChange={state.setMapLayer} />
+          <MapThemePicker mapLayer={state.mapLayer} disabled={false} side="bottom" onChange={state.setMapLayer} />
 
           <Button
             variant={labelsOn && activeTheme.supportsLabelsOverlay ? 'secondary' : 'outline'}
             size="xs"
             disabled={!activeTheme.supportsLabelsOverlay}
+            aria-pressed={labelsOn && activeTheme.supportsLabelsOverlay}
             onClick={() => setLabelsOn((v) => !v)}
           >
             <Tag className="h-3 w-3" />
@@ -152,6 +160,7 @@ export function ExploreMapPage() {
           <Button
             variant={state.view3D ? 'secondary' : 'outline'}
             size="xs"
+            aria-pressed={state.view3D}
             onClick={() => state.setView3D((v) => !v)}
           >
             <Globe className="h-3 w-3" />
@@ -160,6 +169,7 @@ export function ExploreMapPage() {
           <Button
             variant={state.showTourism ? 'secondary' : 'outline'}
             size="xs"
+            aria-pressed={state.showTourism}
             onClick={() => state.setShowTourism((v) => !v)}
           >
             <Compass className="h-3 w-3" />
@@ -168,6 +178,7 @@ export function ExploreMapPage() {
           <Button
             variant={state.showWeather ? 'secondary' : 'outline'}
             size="xs"
+            aria-pressed={state.showWeather}
             onClick={() => state.setShowWeather((v) => !v)}
           >
             <CloudSun className="h-3 w-3" />

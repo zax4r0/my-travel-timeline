@@ -84,6 +84,7 @@ export function SearchInput({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         className="pl-8 pr-7"
       />
       {value ? (
@@ -198,7 +199,12 @@ export function SectionCard({
 /** Smooth 60fps CSS-Grid collapsible container with zero jank. */
 export function CollapsibleBody({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div className="accordion-grid" data-open={open ? 'true' : 'false'}>
+    <div
+      className="accordion-grid"
+      data-open={open ? 'true' : 'false'}
+      aria-hidden={!open || undefined}
+      inert={!open || undefined}
+    >
       <div className="accordion-inner">{children}</div>
     </div>
   )

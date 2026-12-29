@@ -31,6 +31,22 @@ function traceRoundedRect(
 const CANVAS_SANS = '"Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif'
 const CANVAS_MONO = '"Geist Mono Variable", ui-monospace, monospace'
 
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
+
+/** Compute dynamic top safe margin so city labels never collide with the drawn Canvas HUD. */
+export function getHudTopMargin(height: number, hudOverlay?: CanvasHudSnapshot | null): number {
+  if (!hudOverlay) return 72
+  const hudFontSpec = HUD_FONT_BY_ID[hudOverlay.hudFont ?? 'geist'] ?? HUD_FONT_BY_ID.geist
+  const topY = Math.max(16, Math.min(32, height * 0.036))
+  const distSize = Math.round(clamp(height * 0.062, 36, 62) * hudFontSpec.scale)
+  const monthSize = Math.round(clamp(height * 0.02, 15, 20))
+  const titleSize = Math.round(clamp(height * 0.016, 13, 17))
+  return topY + distSize + 7 + monthSize + 6 + titleSize + 14
+}
+
 /** Draw a clamped floating `+X km` pill badge underneath the leading tracker. */
 export function drawDistanceBadge(
   ctx: CanvasRenderingContext2D,
@@ -41,6 +57,7 @@ export function drawDistanceBadge(
   width: number,
   height: number,
 ): void {
+  ctx.save()
   const kmText = `+${formatKm(km)}`
   ctx.globalAlpha = 1
   ctx.font = `600 11px ${CANVAS_MONO}`
@@ -58,6 +75,7 @@ export function drawDistanceBadge(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(kmText, bx + bw / 2, by + bh / 2 + 0.5)
+  ctx.restore()
 }
 
 /**
@@ -77,8 +95,10 @@ export function drawVisitedCityLabels(
   width: number,
   height: number,
   project3D?: ((lat: number, lng: number) => [number, number] | null) | null,
+  topSafeMargin = 72,
 ): void {
   if (visited.size === 0) return
+  ctx.save()
   const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
   ctx.font = `600 11.5px ${CANVAS_SANS}`
 
@@ -94,9 +114,7 @@ export function drawVisitedCityLabels(
       px = p[0]
       py = p[1]
     } else {
-      let lng = item.coord[1]
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
+      const lng = wrapLngNear(item.coord[1], camLng)
       px = cx + (lngToWorldX(lng, scale) - centerWX)
       py = cy + (latToWorldY(item.coord[0], scale) - centerWY)
     }
@@ -133,7 +151,7 @@ export function drawVisitedCityLabels(
       (c) =>
         c.box.x1 >= 4 &&
         c.box.x2 <= width - 4 &&
-        c.box.y1 >= 72 &&
+        c.box.y1 >= topSafeMargin &&
         c.box.y2 <= height - 40 &&
         !boxes.some((b) => !(c.box.x2 < b.x1 || c.box.x1 > b.x2 || c.box.y2 < b.y1 || c.box.y1 > b.y2)),
     )
@@ -149,6 +167,7 @@ export function drawVisitedCityLabels(
     ctx.fillStyle = '#ffffff'
     ctx.fillText(name, chosen.tx, chosen.ty)
   }
+  ctx.restore()
 }
 
 /**
@@ -166,29 +185,30 @@ export function drawCanvasHudOverlay(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
 
+  const maxWidth = Math.max(80, width - 32)
   const hudFontSpec = HUD_FONT_BY_ID[hud.hudFont ?? 'geist'] ?? HUD_FONT_BY_ID.geist
   const topY = Math.max(16, Math.min(32, height * 0.036))
   const distSize = Math.round(clamp(height * 0.062, 36, 62) * hudFontSpec.scale)
   ctx.font = `${hudFontSpec.weight} ${distSize}px ${hudFontSpec.family}`
   ctx.lineWidth = 4.5
   ctx.strokeStyle = 'rgba(0,0,0,0.74)'
-  ctx.strokeText(hud.distanceText, width * 0.5, topY)
+  ctx.strokeText(hud.distanceText, width * 0.5, topY, maxWidth)
   ctx.fillStyle = '#ffffff'
-  ctx.fillText(hud.distanceText, width * 0.5, topY)
+  ctx.fillText(hud.distanceText, width * 0.5, topY, maxWidth)
 
   const monthSize = Math.round(clamp(height * 0.02, 15, 20))
   const monthY = topY + distSize + 7
   ctx.font = `600 ${monthSize}px ${CANVAS_SANS}`
   ctx.lineWidth = 3
-  ctx.strokeText(hud.monthText, width * 0.5, monthY)
+  ctx.strokeText(hud.monthText, width * 0.5, monthY, maxWidth)
   ctx.fillStyle = 'rgba(255,255,255,0.95)'
-  ctx.fillText(hud.monthText, width * 0.5, monthY)
+  ctx.fillText(hud.monthText, width * 0.5, monthY, maxWidth)
 
   const titleSize = Math.round(clamp(height * 0.016, 13, 17))
   const titleY = monthY + monthSize + 6
   ctx.font = `500 ${titleSize}px ${CANVAS_SANS}`
-  ctx.strokeText(hud.titleText, width * 0.5, titleY)
+  ctx.strokeText(hud.titleText, width * 0.5, titleY, maxWidth)
   ctx.fillStyle = 'rgba(255,255,255,0.86)'
-  ctx.fillText(hud.titleText, width * 0.5, titleY)
+  ctx.fillText(hud.titleText, width * 0.5, titleY, maxWidth)
   ctx.restore()
 }

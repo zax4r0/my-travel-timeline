@@ -165,5 +165,5 @@ export const MAP_THEME_BY_ID: Record<MapLayer, MapThemeSpec> = Object.fromEntrie
 ) as Record<MapLayer, MapThemeSpec>
 
 export function isValidMapLayer(v: unknown): v is MapLayer {
-  return typeof v === 'string' && v in MAP_THEME_BY_ID
+  return typeof v === 'string' && Object.hasOwn(MAP_THEME_BY_ID, v)
 }

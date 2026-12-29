@@ -1,6 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TravelMapHandle } from '../components/TravelMap'
 import type { AspectRatio, CompiledLeg, MapLayer, PreloadStatus } from '../lib/types'
+
+function buildLegsSignature(legs: CompiledLeg[]): string {
+  if (legs.length === 0) return '0'
+  let hash = legs.length
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i]
+    const b = l.bbox
+    hash = ((hash * 31) + l.dense.length) | 0
+    hash = ((hash * 31) + Math.round((b[0] + b[2]) * 100)) | 0
+    hash = ((hash * 31) + Math.round((b[1] + b[3]) * 100)) | 0
+  }
+  const first = legs[0]
+  const last = legs[legs.length - 1]
+  return `${legs.length}:${first.id}:${last.id}:${hash >>> 0}`
+}
 
 /**
  * Automatically pre-caches all required map tiles across the compiled timeline
@@ -22,24 +37,40 @@ export function useTilePreloader(
     ready: true,
   })
   const abortRef = useRef<AbortController | null>(null)
+  const compiledRef = useRef(compiled)
+  compiledRef.current = compiled
+  const hiddenRef = useRef(hiddenCompiled)
+  hiddenRef.current = hiddenCompiled
+
+  const signature = useMemo(
+    () => `${buildLegsSignature(compiled)}|${buildLegsSignature(hiddenCompiled)}|${mapLayer}|${view3D ? 1 : 0}|${aspectRatio}`,
+    [compiled, hiddenCompiled, mapLayer, view3D, aspectRatio],
+  )
 
   useEffect(() => {
     abortRef.current?.abort()
-    if (compiled.length === 0 || mapLayer === 'vector') {
+    if (compiledRef.current.length === 0 || mapLayer === 'vector') {
       setStatus({ loading: false, loaded: 1, total: 1, ready: true })
       return
     }
 
     const ac = new AbortController()
     abortRef.current = ac
-    setStatus({ loading: true, loaded: 0, total: 1, ready: false })
+    setStatus({ loading: true, loaded: 0, total: 0, ready: false })
 
     let lastEmit = 0
     const timer = setTimeout(() => {
-      void mapHandleRef.current
-        ?.preloadAssets(
-          compiled,
-          hiddenCompiled,
+      const handle = mapHandleRef.current
+      if (!handle) {
+        if (!ac.signal.aborted) {
+          setStatus({ loading: false, loaded: 1, total: 1, ready: true })
+        }
+        return
+      }
+      void handle
+        .preloadAssets(
+          compiledRef.current,
+          hiddenRef.current,
           view3D,
           (loaded, total) => {
             if (ac.signal.aborted) return
@@ -67,7 +98,7 @@ export function useTilePreloader(
       clearTimeout(timer)
       ac.abort()
     }
-  }, [compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef])
+  }, [signature, mapLayer, view3D, mapHandleRef])
 
   return status
 }

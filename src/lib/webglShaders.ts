@@ -83,7 +83,7 @@ void main() {
     rgb = mix(vec3(luma), rgb, 0.82) * vec3(0.84, 0.88, 0.92);
   } else if (u_gradeMode >= 3.5 && u_gradeMode < 4.5) {
     // 4: Sci-Fi holographic tactical cyan HUD + subtle micro-grid
-    float boosted = pow(clamp(luma * 1.85, 0.0, 1.0), 1.15);
+    float boosted = pow(max(clamp(luma * 1.85, 0.0, 1.0), 1e-5), 1.15);
     vec3 holo = mix(vec3(0.015, 0.045, 0.075), vec3(0.08, 0.56, 0.68), boosted);
     float gx = step(0.965, fract(v_px.x / 36.0));
     float gy = step(0.965, fract(v_px.y / 36.0));
@@ -91,7 +91,7 @@ void main() {
     rgb = holo + vec3(0.0, 0.55, 0.68) * grid;
   } else if (u_gradeMode >= 4.5) {
     // 5: Midnight architectural cobalt blueprint
-    float boosted = pow(clamp(luma * 1.7, 0.0, 1.0), 1.1);
+    float boosted = pow(max(clamp(luma * 1.7, 0.0, 1.0), 1e-5), 1.1);
     rgb = mix(vec3(0.02, 0.035, 0.095), vec3(0.24, 0.42, 0.86), boosted);
   }
 
@@ -142,17 +142,17 @@ void main() {
 export const RIBBON_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_pos;
-layout(location = 1) in float a_side;
+layout(location = 1) in vec2 a_uv;
 layout(location = 2) in vec4 a_color;
 layout(location = 3) in float a_core;
 uniform vec2 u_res;
-out float v_side;
+out vec2 v_uv;
 out vec4 v_color;
 out float v_core;
 void main() {
   vec2 ndc = (a_pos / u_res) * 2.0 - 1.0;
   gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-  v_side = a_side;
+  v_uv = a_uv;
   v_color = a_color;
   v_core = a_core;
 }
@@ -160,12 +160,13 @@ void main() {
 
 export const RIBBON_FS = `#version 300 es
 precision highp float;
-in float v_side;
+in vec2 v_uv;
 in vec4 v_color;
 in float v_core;
 out vec4 outColor;
 void main() {
-  float d = abs(v_side);
+  float d = length(v_uv);
+  if (d > 1.0) discard;
   float outerGlow = exp(-d * d * 4.2) * 0.24;
   float midHalo = exp(-d * d * 18.0) * 0.46;
   float coreLine = smoothstep(0.24, 0.05, d) * 0.96;
@@ -196,9 +197,17 @@ export function compileProgram(
   }
   const vs = compile(gl.VERTEX_SHADER, vsSrc)
   const fs = compile(gl.FRAGMENT_SHADER, fsSrc)
-  if (!vs || !fs) return null
+  if (!vs || !fs) {
+    if (vs) gl.deleteShader(vs)
+    if (fs) gl.deleteShader(fs)
+    return null
+  }
   const prog = gl.createProgram()
-  if (!prog) return null
+  if (!prog) {
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    return null
+  }
   gl.attachShader(prog, vs)
   gl.attachShader(prog, fs)
   gl.linkProgram(prog)

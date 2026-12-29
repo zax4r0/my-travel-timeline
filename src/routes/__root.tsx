@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
+import { LEGAL_OPERATOR } from '../lib/legalConfig'
 import appCss from '../styles/app.css?url'
 
 export const Route = createRootRoute({
@@ -11,7 +12,7 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1.0',
       },
       { name: 'theme-color', content: '#09090b' },
-      { title: 'My Travel Timeline' },
+      { title: LEGAL_OPERATOR.brandName },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
@@ -46,7 +47,9 @@ function RootComponent() {
     }
     void import('virtual:pwa-register').then(({ registerSW }) => {
       registerSW({ immediate: true })
-    }).catch(() => {})
+    }).catch((err) => {
+      if (import.meta.env.DEV) console.warn('Service worker registration failed:', err)
+    })
   }, [])
 
   return (
@@ -61,6 +64,9 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <noscript>
+          <style>{'.animate-hero-rise,[data-reveal]{opacity:1!important;transform:none!important;animation:none!important;}'}</style>
+        </noscript>
       </head>
       <body>
         {children}

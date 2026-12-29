@@ -7,7 +7,10 @@ const MAX_LAT = 82
 export const MIN_ZOOM = 1.8
 export const MAX_ZOOM = 17.2
 
-export function clamp(v: number, min: number, max: number): number { return v < min ? min : v > max ? max : v }
+export function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return v === Infinity ? max : min
+  return v < min ? min : v > max ? max : v
+}
 export function clampLat(lat: number): number { return clamp(lat, -MAX_LAT, MAX_LAT) }
 export function latToWorldY(lat: number, scale: number): number {
   const s = Math.sin((clampLat(lat) * Math.PI) / 180)
@@ -24,6 +27,18 @@ function normYToLat(ny: number): number {
 }
 function lngToNormX(lng: number): number { return (lng + 180) / 360 }
 function normXToLng(nx: number): number { return (((nx % 1) + 1) % 1) * 360 - 180 }
+function wrapLng180(lng: number): number {
+  if (!Number.isFinite(lng)) return 0
+  return (((lng + 180) % 360) + 360) % 360 - 180
+}
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
+function wrapNormXNear(x: number, ref: number): number {
+  if (!Number.isFinite(x) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((x - ref + 0.5) % 1) + 1) % 1 - 0.5)
+}
 
 /**
  * Exact analytical Critically-Damped Spring Damper (preserves C1 velocity, zero overshoot).
@@ -52,13 +67,31 @@ export function fitBBoxTarget(
   maxZoom: number,
 ): CameraTarget {
   const [minLat, minLng, maxLat, maxLng] = bbox
-  if (!isValidLatLng(minLat, minLng) || !isValidLatLng(maxLat, maxLng)) {
+  if (
+    !isValidLatLng(minLat, wrapLng180(minLng)) ||
+    !isValidLatLng(maxLat, wrapLng180(maxLng)) ||
+    !Number.isFinite(minLng) ||
+    !Number.isFinite(maxLng) ||
+    Math.abs(maxLng - minLng) > 360
+  ) {
     return { centerLat: 24, centerLon: 20, zoom: 2.5 }
   }
 
-  const lngSpan = Math.max(0.06, Math.abs(maxLng - minLng))
+  let rawSpan = Math.abs(maxLng - minLng)
+  let midLng = (minLng + maxLng) * 0.5
+  if (rawSpan > 180 && minLng >= -180 && maxLng <= 180) {
+    const low = Math.min(minLng, maxLng)
+    const high = Math.max(minLng, maxLng)
+    const wrappedSpan = 360 - (high - low)
+    if (wrappedSpan < rawSpan) {
+      rawSpan = wrappedSpan
+      midLng = high + wrappedSpan * 0.5
+    }
+  }
+
+  const lngSpan = Math.max(0.06, rawSpan)
   const centerLat = clampLat((minLat + maxLat) * 0.5)
-  const centerLon = clamp((minLng + maxLng) * 0.5, -180, 180)
+  const centerLon = wrapLng180(midLng)
 
   const aspect = viewportW / Math.max(1, viewportH)
   const availW = Math.max(120, viewportW * (aspect < 0.72 ? 0.80 : aspect > 1.15 ? 0.78 : 0.76))
@@ -86,8 +119,14 @@ function isBoxComfortablyVisible(
   const cwx = lngToWorldX(lng, scale)
   const cwy = latToWorldY(lat, scale)
 
-  const x1 = cx + (lngToWorldX(bbox[1], scale) - cwx)
-  const x2 = cx + (lngToWorldX(bbox[3], scale) - cwx)
+  const rawSpan = bbox[3] - bbox[1]
+  const loLng = wrapLngNear(bbox[1], lng)
+  const hiLng =
+    Math.abs(rawSpan) > 180 && bbox[1] >= -180 && bbox[3] <= 180
+      ? wrapLngNear(bbox[3], loLng)
+      : loLng + rawSpan
+  const x1 = cx + (lngToWorldX(loLng, scale) - cwx)
+  const x2 = cx + (lngToWorldX(hiLng, scale) - cwx)
   const y1 = cy + (latToWorldY(bbox[2], scale) - cwy)
   const y2 = cy + (latToWorldY(bbox[0], scale) - cwy)
 
@@ -150,7 +189,7 @@ export class NativeCameraController {
   }
   public snapTo(target: CameraTarget): void {
     this.lat = clampLat(target.centerLat)
-    this.lng = clamp(target.centerLon, -180, 180)
+    this.lng = wrapLng180(target.centerLon)
     this.zoom = this.targetZoom = this.baseTargetZoom = clamp(target.zoom, MIN_ZOOM, MAX_ZOOM)
     this.nx = this.targetNX = this.baseTargetNX = lngToNormX(this.lng)
     this.ny = this.targetNY = this.baseTargetNY = latToNormY(this.lat)
@@ -165,9 +204,7 @@ export class NativeCameraController {
     maxZoomSpeed: number,
     maxPosSpeed = 1.35,
   ): void {
-    let tx = lngToNormX(target.centerLon)
-    if (tx - this.nx > 0.5) tx -= 1
-    else if (tx - this.nx < -0.5) tx += 1
+    const tx = wrapNormXNear(lngToNormX(target.centerLon), this.nx)
 
     this.targetNX = this.baseTargetNX = tx
     this.targetNY = this.baseTargetNY = latToNormY(target.centerLat)
@@ -235,9 +272,7 @@ export class NativeCameraController {
    */
   public trackLiveTip(tip: LatLngTuple, leg: CompiledLeg, easedProgress: number, speed = 1): void {
     const spd = clamp(speed, 0.4, 4.5)
-    let tipX = lngToNormX(tip[1])
-    if (tipX - this.nx > 0.5) tipX -= 1
-    else if (tipX - this.nx < -0.5) tipX += 1
+    const tipX = wrapNormXNear(lngToNormX(tip[1]), this.nx)
     const tipY = latToNormY(tip[0])
 
     const plan = this.activePlan
@@ -246,16 +281,12 @@ export class NativeCameraController {
     // Sample the ~40–60 km Catmull-Rom stepping-stone camera rail slightly ahead of the tip
     const leadT = clamp(easedProgress + Math.sin(Math.PI * easedProgress) * 0.08, 0, 1)
     const railPt = plan && plan.midpointRail.length >= 2 ? sampleMidpointRail(plan.midpointRail, leadT) : tip
-    let railX = lngToNormX(railPt[1])
-    if (railX - this.nx > 0.5) railX -= 1
-    else if (railX - this.nx < -0.5) railX += 1
+    const railX = wrapNormXNear(lngToNormX(railPt[1]), this.nx)
     const railY = latToNormY(railPt[0])
 
     if (isLong) {
       // Keep zoom locked strictly to the exact node-to-node bbox fit — zero zoom-out/zoom-in whips
-      let anchorX = this.baseTargetNX
-      if (anchorX - this.nx > 0.5) anchorX -= 1
-      else if (anchorX - this.nx < -0.5) anchorX += 1
+      const anchorX = wrapNormXNear(this.baseTargetNX, this.nx)
       const tipShare = leg.mode === 'FLYING' ? 0.12 : 0.22
       const railShare = leg.mode === 'FLYING' ? 0.08 : 0.16
       const aShare = 1 - tipShare - railShare
@@ -269,9 +300,7 @@ export class NativeCameraController {
     }
 
     // Short/medium ground legs: steady constant zoom (zero in/out breathing wobble while moving)
-    let baseX = this.baseTargetNX
-    if (baseX - tipX > 0.5) baseX -= 1
-    else if (baseX - tipX < -0.5) baseX += 1
+    const baseX = wrapNormXNear(this.baseTargetNX, tipX)
     const tipWeight = plan && plan.clusterCount >= 3 ? 0.42 : 0.55
     const followX = railX * 0.45 + tipX * 0.55
     const followY = railY * 0.45 + tipY * 0.55
@@ -305,7 +334,7 @@ export class NativeCameraController {
    * pre-calculated once per leg inside `planSmartLegCamera()`.
    */
   public step(dt: number, allowStep: boolean, _activeTip?: LatLngTuple | null, _viewportW = 0, _viewportH = 0): boolean {
-    if (!allowStep || !this.autoMoving || dt <= 0) return false
+    if (!allowStep || !this.autoMoving || !(dt > 0) || !Number.isFinite(dt)) return false
     // Pure analytical critically-damped spring: zoom leads naturally on large zoom-outs
     // without reactive per-frame bounds nudging or artificial pan stalls.
     const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, this.smoothTimePos, this.maxPosSpeed, dt)

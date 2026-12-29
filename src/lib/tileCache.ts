@@ -16,15 +16,16 @@ export interface TileEntry {
   waiters: Array<() => void>
 }
 
+const MAX_OVERVIEW_TILES = 1200
 const MAX_DETAIL_TILES = 2000
 const MAX_IN_FLIGHT = 16
+const DEM_CONCURRENCY = 6
 const TILE_TIMEOUT_MS = 8000
 const RETRY_COOLDOWN_MS = 3500
 
 /**
  * Maximum verified zoom level per keyless Esri tile source so we NEVER request
  * zoom levels that return "Map data not yet available" placeholder tiles.
- * Satellite/Streets/Topo unlock z=17 for razor-sharp rooftop buildings & monuments!
  */
 export function getSourceMaxZoom(source: TileSourceId): number {
   if (source === 'esri-ocean') return 9
@@ -67,7 +68,7 @@ interface QueuedRequest {
 /**
  * Multi-Zoom Pre-Decoded Bitmap Tile Manager for 120 FPS / 2K Rendering.
  *  - Decodes every tile into an `ImageBitmap` off the main render loop
- *  - Keeps `z <= 5` global overview tiles permanently resident (never evicted)
+ *  - Caps both `z <= 5` overview and `z > 5` detail caches with LRU eviction
  *  - Pre-calculates AND pre-loads destination + intermediate zoom levels before playback/export
  */
 export class RasterTileCache {
@@ -94,20 +95,33 @@ export class RasterTileCache {
     return this.lastFallbackShown
   }
 
-  private put(key: string, z: number, entry: TileEntry): void {
-    if (z <= 5) {
-      this.overviewCache.set(key, entry)
-      return
+  private releaseEntry(entry: TileEntry, cancelNetwork: boolean): void {
+    if (entry.timer) {
+      clearTimeout(entry.timer)
+      entry.timer = null
     }
-    this.detailCache.delete(key)
-    this.detailCache.set(key, entry)
-    if (this.detailCache.size > MAX_DETAIL_TILES) {
-      const oldestKey = this.detailCache.keys().next().value
+    if (cancelNetwork && (entry.status === 'loading' || entry.status === 'queued')) {
+      entry.status = 'failed'
+      entry.img.onload = null
+      entry.img.onerror = null
+      entry.img.src = ''
+    }
+    entry.bitmap?.close()
+    entry.bitmap = null
+    this.flushWaiters(entry)
+  }
+
+  private put(key: string, z: number, entry: TileEntry): void {
+    const cache = z <= 5 ? this.overviewCache : this.detailCache
+    const maxSize = z <= 5 ? MAX_OVERVIEW_TILES : MAX_DETAIL_TILES
+    cache.delete(key)
+    cache.set(key, entry)
+    if (cache.size > maxSize) {
+      const oldestKey = cache.keys().next().value
       if (oldestKey !== undefined) {
-        const old = this.detailCache.get(oldestKey)
-        if (old?.timer) clearTimeout(old.timer)
-        old?.bitmap?.close()
-        this.detailCache.delete(oldestKey)
+        const old = cache.get(oldestKey)
+        if (old) this.releaseEntry(old, false)
+        cache.delete(oldestKey)
       }
     }
   }
@@ -128,10 +142,17 @@ export class RasterTileCache {
 
     if (existing) {
       if (existing.status === 'loaded' || existing.status === 'loading' || existing.status === 'queued') {
-        if (z > 5) {
-          this.detailCache.delete(key)
-          this.detailCache.set(key, existing)
+        if (existing.status === 'queued') {
+          for (let i = 0; i < this.queue.length; i++) {
+            if (this.queue[i].entry === existing && priority > this.queue[i].priority) {
+              this.queue[i].priority = priority
+              break
+            }
+          }
         }
+        const cache = z <= 5 ? this.overviewCache : this.detailCache
+        cache.delete(key)
+        cache.set(key, existing)
         return existing
       }
       if (now - existing.failedAt < RETRY_COOLDOWN_MS) return existing
@@ -149,6 +170,8 @@ export class RasterTileCache {
       const dropped = this.queue.splice(128)
       for (const item of dropped) {
         if (item.entry.status === 'queued') {
+          item.entry.status = 'failed'
+          item.entry.failedAt = now
           this.flushWaiters(item.entry)
           this.overviewCache.delete(item.key)
           this.detailCache.delete(item.key)
@@ -183,14 +206,15 @@ export class RasterTileCache {
     const halfW = viewportW * 0.55
     const halfH = viewportH * 0.55
 
-    const tx0 = clamp(Math.floor((cwx - halfW) / tileWorldPx), 0, maxIdx - 1)
-    const tx1 = clamp(Math.floor((cwx + halfW) / tileWorldPx), 0, maxIdx - 1)
+    const rawTx0 = Math.floor((cwx - halfW) / tileWorldPx)
+    const rawTx1 = Math.floor((cwx + halfW) / tileWorldPx)
     const ty0 = clamp(Math.floor((cwy - halfH) / tileWorldPx), 0, maxIdx - 1)
     const ty1 = clamp(Math.floor((cwy + halfH) / tileWorldPx), 0, maxIdx - 1)
-    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 32) return
+    if ((rawTx1 - rawTx0 + 1) * (ty1 - ty0 + 1) > 32) return
 
     for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
+      for (let rawTx = rawTx0; rawTx <= rawTx1; rawTx++) {
+        const tx = ((rawTx % maxIdx) + maxIdx) % maxIdx
         this.request(source, tileZ, tx, ty, 10)
       }
     }
@@ -221,13 +245,14 @@ export class RasterTileCache {
           clearTimeout(entry.timer)
           entry.timer = null
         }
-        this.inFlight = Math.max(0, this.inFlight - 1)
 
         if (entry.gen !== this.gen) {
           bmp?.close()
-          this.pumpQueue()
+          this.flushWaiters(entry)
           return
         }
+
+        this.inFlight = Math.max(0, this.inFlight - 1)
 
         if (ok && entry.img.complete && entry.img.naturalWidth > 0) {
           entry.bitmap = bmp
@@ -271,22 +296,26 @@ export class RasterTileCache {
     }
   }
 
+  private clearCaches(): void {
+    for (const e of this.overviewCache.values()) this.releaseEntry(e, true)
+    for (const e of this.detailCache.values()) this.releaseEntry(e, true)
+    this.overviewCache.clear()
+    this.detailCache.clear()
+  }
+
   public retryAll(): void {
     this.gen++
     this.queue = []
     this.inFlight = 0
-    for (const e of this.overviewCache.values()) { if (e.timer) clearTimeout(e.timer); e.bitmap?.close() }
-    for (const e of this.detailCache.values()) { if (e.timer) clearTimeout(e.timer); e.bitmap?.close() }
-    this.overviewCache.clear()
-    this.detailCache.clear()
+    this.clearCaches()
     this.resetFailures()
     this.onTileReady()
   }
 
   /**
-   * Pre-calculate & pre-decode ALL needed tile bitmaps across EVERY zoom level
+   * Pre-calculate & pre-decode ALL needed tile bitmaps across every zoom level
    * traversed by the camera (plus 3D Terrarium DEM tiles when 3D Globe is ON)
-   * so ZERO assets load mid-playback!
+   * so assets are warmed before playback.
    */
   public async preloadTimelineTiles(
     mapLayer: MapLayer,
@@ -344,37 +373,43 @@ export class RasterTileCache {
           onProgress(done, total)
           resolve()
         }
-        const guardTimer = setTimeout(finishOne, 4500)
+        const guardTimer = setTimeout(finishOne, TILE_TIMEOUT_MS + 500)
         signal.addEventListener('abort', finishOne, { once: true })
         entry.waiters.push(finishOne)
       })
 
-    const workers = Array.from({ length: Math.min(16, pending.length) }, async () => {
+    const workers = Array.from({ length: Math.min(MAX_IN_FLIGHT, pending.length) }, async () => {
       while (cursor < pending.length && !signal.aborted) {
         const next = pending[cursor++]
         if (next) await loadOne(next)
       }
     })
-    // Warm 3D Globe elevation DEM tiles in browser HTTP cache alongside raster bitmaps
-    const demWarm = demList.length > 0
-      ? Promise.all(
-          demList.map((url) =>
-            fetch(url, { mode: 'cors', signal })
-              .catch(() => null)
-              .finally(() => { done++; onProgress(done, total) }),
-          ),
-        )
-      : Promise.resolve()
 
-    await Promise.all([...workers, demWarm])
+    // Warm 3D Globe elevation DEM tiles with bounded concurrency and body consumption
+    let demCursor = 0
+    const demWorkers = Array.from({ length: Math.min(DEM_CONCURRENCY, demList.length) }, async () => {
+      while (demCursor < demList.length && !signal.aborted) {
+        const url = demList[demCursor++]
+        if (!url) break
+        try {
+          const res = await fetch(url, { mode: 'cors', signal })
+          if (res.ok) await res.arrayBuffer()
+        } catch {
+          // Ignore individual DEM warm failures
+        } finally {
+          done++
+          onProgress(done, total)
+        }
+      }
+    })
+
+    await Promise.all([...workers, ...demWorkers])
   }
 
   public dispose(): void {
     this.gen++
     this.queue = []
-    for (const e of this.overviewCache.values()) { if (e.timer) clearTimeout(e.timer); e.bitmap?.close() }
-    for (const e of this.detailCache.values()) { if (e.timer) clearTimeout(e.timer); e.bitmap?.close() }
-    this.overviewCache.clear()
-    this.detailCache.clear()
+    this.inFlight = 0
+    this.clearCaches()
   }
 }

@@ -3,16 +3,60 @@ import { haversineKm, isValidLatLng, sanitizeAndDedupe } from './geometry'
 import { curateTimelineLegs, type CuratedTimelineResult, type RawSegment } from './smartCurator'
 import type { LatLngTuple } from './types'
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const LAT_LNG_RE = /^(?:geo:)?\s*(-?\d+(?:\.\d+)?)\s*°?\s*,\s*(-?\d+(?:\.\d+)?)\s*°?\s*$/i
+const ISO_HOUR_RE = /T(\d{2}):/
+
 function parseLatLngStr(str: unknown): LatLngTuple | null {
   if (typeof str !== 'string') return null
-  const parts = str
-    .replace(/°/g, '')
-    .trim()
-    .split(',')
-    .map((s) => parseFloat(s.trim()))
-  return parts.length === 2 && isValidLatLng(parts[0], parts[1])
-    ? [parts[0], parts[1]]
-    : null
+  const m = LAT_LNG_RE.exec(str.trim())
+  if (!m) return null
+  const lat = Number(m[1])
+  const lng = Number(m[2])
+  return isValidLatLng(lat, lng) ? [lat, lng] : null
+}
+
+function parseE7Coord(latE7: unknown, lngE7: unknown): LatLngTuple | null {
+  if (
+    typeof latE7 !== 'number' ||
+    typeof lngE7 !== 'number' ||
+    !Number.isFinite(latE7) ||
+    !Number.isFinite(lngE7)
+  ) {
+    return null
+  }
+  const lat = latE7 / 1e7
+  const lng = lngE7 / 1e7
+  return isValidLatLng(lat, lng) ? [lat, lng] : null
+}
+
+function parseTimestamp(isoVal: unknown, msVal: unknown): { iso?: string; ms: number } {
+  if (typeof isoVal === 'string' && isoVal.trim()) {
+    const ms = new Date(isoVal).getTime()
+    if (Number.isFinite(ms)) return { iso: isoVal.trim(), ms }
+  }
+  if (msVal !== undefined && msVal !== null && msVal !== '') {
+    const num = typeof msVal === 'number' ? msVal : Number(msVal)
+    if (Number.isFinite(num)) {
+      return { iso: new Date(num).toISOString(), ms: num }
+    }
+  }
+  return { ms: NaN }
+}
+
+function extractIsoHour(iso: string | undefined): number | undefined {
+  if (!iso) return undefined
+  const m = ISO_HOUR_RE.exec(iso)
+  if (!m) return undefined
+  const hr = Number(m[1])
+  return hr >= 0 && hr <= 23 ? hr : undefined
+}
+
+function deriveMonthFromDate(date: string): string {
+  const m = /^(\d{4})-(\d{2})-\d{2}/.exec(date)
+  if (!m) return 'Unknown'
+  const monthIdx = Number(m[2]) - 1
+  return monthIdx >= 0 && monthIdx < 12 ? `${MONTHS[monthIdx]} ${m[1]}` : 'Unknown'
 }
 
 function extractPlaceLabel(name: unknown, address: unknown, semanticType: unknown): string | undefined {
@@ -25,10 +69,43 @@ function extractPlaceLabel(name: unknown, address: unknown, semanticType: unknow
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-    if (parts.length >= 2) return parts[parts.length - 3] || parts[0]
+    if (parts.length >= 4) return parts[parts.length - 3] || parts[0]
+    if (parts.length === 3) {
+      // "Street, City, Country" -> pick the middle city segment unless it's purely numeric/postcode
+      return /^\d[\d\s-]*$/.test(parts[1]) ? parts[0] : parts[1]
+    }
     return parts[0]
   }
   return undefined
+}
+
+function extractLegacyPathCoords(act: Record<string, any>): LatLngTuple[] {
+  const rawPts = act.simplifiedRawPath?.points
+  if (Array.isArray(rawPts) && rawPts.length >= 2) {
+    const parsed = rawPts
+      .map((p: unknown) =>
+        p && typeof p === 'object'
+          ? parseLatLngStr((p as Record<string, unknown>).latLng) ||
+            parseE7Coord((p as Record<string, unknown>).latE7, (p as Record<string, unknown>).lngE7)
+          : null,
+      )
+      .filter((p): p is LatLngTuple => p !== null)
+    if (parsed.length >= 2) return parsed
+  }
+
+  const waypoints = act.waypointPath?.waypoints
+  if (Array.isArray(waypoints) && waypoints.length >= 2) {
+    const parsed = waypoints
+      .map((p: unknown) =>
+        p && typeof p === 'object'
+          ? parseE7Coord((p as Record<string, unknown>).latE7, (p as Record<string, unknown>).lngE7)
+          : null,
+      )
+      .filter((p): p is LatLngTuple => p !== null)
+    if (parsed.length >= 2) return parsed
+  }
+
+  return []
 }
 
 /**
@@ -76,8 +153,8 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
 
   const pushRaw = (
     id: string,
-    startIso: string | undefined,
-    endIso: string | undefined,
+    startInfo: { iso?: string; ms: number },
+    endInfo: { iso?: string; ms: number },
     coords: LatLngTuple[],
     kmHint: number,
     rawType: string,
@@ -88,14 +165,14 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
     const clean = sanitizeAndDedupe(coords)
     if (clean.length < 2) return
 
-    let km = kmHint > 0 ? kmHint : 0
+    let km = Number.isFinite(kmHint) && kmHint > 0 ? kmHint : 0
     if (km <= 0) {
       for (let i = 1; i < clean.length; i++) km += haversineKm(clean[i - 1], clean[i])
     }
     if (km < 0.05) return
 
-    const startMs = startIso ? new Date(startIso).getTime() : NaN
-    const endMs = endIso ? new Date(endIso).getTime() : NaN
+    const startMs = startInfo.ms
+    const endMs = endInfo.ms
     if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
       const hrs = (endMs - startMs) / 3600000
       if (hrs > 0.001 && km / hrs > 1200) {
@@ -104,10 +181,9 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
       }
     }
 
-    const date = Number.isFinite(startMs) && startIso ? startIso.slice(0, 10) : 'Unknown'
-    const month = Number.isFinite(startMs)
-      ? new Date(startMs).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-      : 'Unknown'
+    const date =
+      Number.isFinite(startMs) && startInfo.iso ? startInfo.iso.slice(0, 10) : 'Unknown'
+    const month = deriveMonthFromDate(date)
 
     const sKey = geoBucketKey(clean[0])
     const eKey = geoBucketKey(clean[clean.length - 1])
@@ -116,6 +192,8 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
       id,
       startMs,
       endMs,
+      localHour: extractIsoHour(startInfo.iso),
+      endLocalHour: extractIsoHour(endInfo.iso),
       date,
       month,
       coords: clean,
@@ -130,7 +208,7 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
   if (Array.isArray(json.semanticSegments)) {
     const segs = json.semanticSegments as Array<Record<string, any>>
     for (const seg of segs) {
-      if (!seg.visit) continue
+      if (!seg?.visit) continue
       const coord = parseLatLngStr(seg.visit.topCandidate?.placeLocation?.latLng)
       const semType = String(seg.visit.topCandidate?.semanticType || '').toUpperCase()
       if (coord && semType.includes('HOME')) explicitHome = coord
@@ -144,14 +222,17 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
     }
 
     segs.forEach((seg, i) => {
+      if (!seg || typeof seg !== 'object') return
+      const startInfo = parseTimestamp(seg.startTime, seg.startTimestampMs)
+      const endInfo = parseTimestamp(seg.endTime, seg.endTimestampMs)
       if (seg.activity) {
         const s = parseLatLngStr(seg.activity.start?.latLng)
         const e = parseLatLngStr(seg.activity.end?.latLng)
         if (s && e) {
           pushRaw(
             `up-a-${i}`,
-            seg.startTime,
-            seg.endTime,
+            startInfo,
+            endInfo,
             [s, e],
             Number(seg.activity.distanceMeters || 0) / 1000,
             String(seg.activity.topCandidate?.type || ''),
@@ -160,17 +241,22 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
         }
       } else if (Array.isArray(seg.timelinePath) && seg.timelinePath.length >= 2) {
         const rawPts = seg.timelinePath
-          .map((x: Record<string, unknown>) => parseLatLngStr(x.point))
+          .map((x: unknown) =>
+            x && typeof x === 'object'
+              ? parseLatLngStr((x as Record<string, unknown>).point)
+              : null,
+          )
           .filter((p): p is LatLngTuple => p !== null)
-        pushRaw(`up-p-${i}`, seg.startTime, seg.endTime, despikePath(rawPts), 0, '', true)
+        pushRaw(`up-p-${i}`, startInfo, endInfo, despikePath(rawPts), 0, '', true)
       }
     })
   } else if (Array.isArray(json.timelineObjects)) {
     const objs = json.timelineObjects as Array<Record<string, any>>
     for (const obj of objs) {
-      const loc = obj.placeVisit?.location
-      if (!loc || typeof loc.latitudeE7 !== 'number' || typeof loc.longitudeE7 !== 'number') continue
-      const coord: LatLngTuple = [loc.latitudeE7 / 1e7, loc.longitudeE7 / 1e7]
+      const loc = obj?.placeVisit?.location
+      if (!loc) continue
+      const coord = parseE7Coord(loc.latitudeE7, loc.longitudeE7)
+      if (!coord) continue
       const semType = String(loc.semanticType || '').toUpperCase()
       if (semType.includes('HOME')) explicitHome = coord
       if (semType.includes('WORK')) explicitWork = coord
@@ -179,17 +265,32 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
     }
 
     objs.forEach((obj, i) => {
-      const act = obj.activitySegment
+      const act = obj?.activitySegment
       if (!act?.startLocation || !act?.endLocation) return
-      const s: LatLngTuple = [act.startLocation.latitudeE7 / 1e7, act.startLocation.longitudeE7 / 1e7]
-      const e: LatLngTuple = [act.endLocation.latitudeE7 / 1e7, act.endLocation.longitudeE7 / 1e7]
+      const s = parseE7Coord(act.startLocation.latitudeE7, act.startLocation.longitudeE7)
+      const e = parseE7Coord(act.endLocation.latitudeE7, act.endLocation.longitudeE7)
+      if (!s || !e) return
+
+      const pathPts = extractLegacyPathCoords(act)
+      const coords: LatLngTuple[] =
+        pathPts.length >= 2 ? [s, ...pathPts, e] : [s, e]
+
+      const startInfo = parseTimestamp(
+        act.duration?.startTimestamp,
+        act.duration?.startTimestampMs,
+      )
+      const endInfo = parseTimestamp(
+        act.duration?.endTimestamp,
+        act.duration?.endTimestampMs,
+      )
+
       const prevVisit = objs[i - 1]?.placeVisit?.location
       const nextVisit = objs[i + 1]?.placeVisit?.location
       pushRaw(
         `up-o-${i}`,
-        act.duration?.startTimestamp,
-        act.duration?.endTimestamp,
-        [s, e],
+        startInfo,
+        endInfo,
+        despikePath(coords),
         Number(act.distance || 0) / 1000,
         String(act.activityType || ''),
         false,
@@ -197,6 +298,10 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
         nextVisit ? extractPlaceLabel(nextVisit.name, nextVisit.address, nextVisit.semanticType) : undefined,
       )
     })
+  } else if (Array.isArray(json.locations)) {
+    throw new Error(
+      'Records.json contains raw GPS pings rather than trip segments. Please export Google Maps Timeline.json (on-device export) or a Semantic Location History file.',
+    )
   } else {
     throw new Error('Unsupported format. Upload Google Maps Timeline.json')
   }

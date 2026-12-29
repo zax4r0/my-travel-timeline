@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ChevronDown, Download, FileJson, Trash2, Upload } from 'lucide-react'
 import { cn } from '../lib/cn'
 import type { ExportScope } from '../lib/timelineExporter'
@@ -25,12 +25,37 @@ export const UploadSection = memo(function UploadSection({
   const [open, setOpen] = useState(true)
   const [dragging, setDragging] = useState(false)
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace')
+  const [confirmClear, setConfirmClear] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hasData) setConfirmClear(false)
+  }, [hasData])
+
+  const handleClearClick = () => {
+    if (!confirmClear) {
+      setConfirmClear(true)
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
+      confirmTimerRef.current = setTimeout(() => setConfirmClear(false), 4000)
+      return
+    }
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
+    setConfirmClear(false)
+    onResetSaved()
+  }
 
   return (
     <SectionCard>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full cursor-pointer items-center justify-between px-3.5 py-3 text-[13px] leading-5 font-semibold text-zinc-100 transition-colors hover:bg-zinc-900"
       >
@@ -49,6 +74,7 @@ export const UploadSection = memo(function UploadSection({
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={importMode === m}
                   onClick={() => setImportMode(m)}
                   className={cn(
                     'min-h-[38px] cursor-pointer rounded-md px-3 py-2 text-[12.5px] leading-4 font-medium capitalize transition-colors',
@@ -68,7 +94,9 @@ export const UploadSection = memo(function UploadSection({
               e.preventDefault()
               setDragging(true)
             }}
-            onDragLeave={() => setDragging(false)}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+            }}
             onDrop={(e) => {
               e.preventDefault()
               setDragging(false)
@@ -136,15 +164,40 @@ export const UploadSection = memo(function UploadSection({
                   <span>Export Timeline</span>
                 </Button>
               </div>
-              <Button
-                variant="outline"
-                size="default"
-                onClick={onResetSaved}
-                className="h-10 w-full rounded-lg border-zinc-800 bg-zinc-950/70 px-3 text-[12.5px] font-medium text-zinc-300 hover:border-red-500/40 hover:bg-red-950/30 hover:text-red-200"
-              >
-                <Trash2 className="h-4 w-4 shrink-0" />
-                <span>Clear Data &amp; Preferences</span>
-              </Button>
+              {confirmClear ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="destructive"
+                    size="default"
+                    onClick={handleClearClick}
+                    className="h-10 w-full rounded-lg px-3 text-[12.5px] font-medium"
+                  >
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                    <span>Confirm Clear</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="default"
+                    onClick={() => {
+                      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
+                      setConfirmClear(false)
+                    }}
+                    className="h-10 w-full rounded-lg px-3 text-[12.5px] font-medium"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="default"
+                  onClick={handleClearClick}
+                  className="h-10 w-full rounded-lg border-zinc-800 bg-zinc-950/70 px-3 text-[12.5px] font-medium text-zinc-300 hover:border-red-500/40 hover:bg-red-950/30 hover:text-red-200"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" />
+                  <span>Clear Data &amp; Preferences</span>
+                </Button>
+              )}
             </div>
           ) : null}
         </div>

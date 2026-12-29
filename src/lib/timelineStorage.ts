@@ -25,8 +25,13 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME)
       }
     }
-    req.onsuccess = () => resolve(req.result)
+    req.onsuccess = () => {
+      const db = req.result
+      db.onversionchange = () => db.close()
+      resolve(db)
+    }
     req.onerror = () => reject(req.error || new Error('IndexedDB open failed'))
+    req.onblocked = () => reject(new Error('IndexedDB open blocked by another tab'))
   })
 }
 
@@ -35,45 +40,58 @@ function openDB(): Promise<IDBDatabase> {
  * and OSRM road geometries) in IndexedDB so reloads are instant with zero re-fetching.
  * Falls back gracefully to localStorage for smaller datasets if IndexedDB is blocked.
  */
-export async function saveProcessedDataset(payload: StoredDataset): Promise<void> {
-  if (typeof window === 'undefined' || !Array.isArray(payload?.legs)) return
+export async function saveProcessedDataset(payload: StoredDataset): Promise<boolean> {
+  if (typeof window === 'undefined' || !Array.isArray(payload?.legs)) return false
+  let db: IDBDatabase | null = null
   try {
-    const db = await openDB()
+    db = await openDB()
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const tx = db!.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).put(payload, DATASET_KEY)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
     })
-    db.close()
-    return
+    try {
+      window.localStorage.removeItem(LS_FALLBACK_KEY)
+    } catch {
+      // Ignore storage cleanup errors
+    }
+    return true
   } catch {
     // Fallback to localStorage for modest datasets
     try {
       const serialized = JSON.stringify(payload)
       if (serialized.length < 3_500_000) {
         window.localStorage.setItem(LS_FALLBACK_KEY, serialized)
+        return true
       }
+      return false
     } catch {
       // Ignore quota errors
+      return false
     }
+  } finally {
+    db?.close()
   }
 }
 
 export async function loadProcessedDataset(): Promise<StoredDataset | null> {
   if (typeof window === 'undefined') return null
+  let db: IDBDatabase | null = null
   try {
-    const db = await openDB()
+    db = await openDB()
     const result = await new Promise<StoredDataset | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly')
+      const tx = db!.transaction(STORE_NAME, 'readonly')
       const req = tx.objectStore(STORE_NAME).get(DATASET_KEY)
       req.onsuccess = () => resolve((req.result as StoredDataset) || null)
       req.onerror = () => reject(req.error)
     })
-    db.close()
     if (result && Array.isArray(result.legs)) return result
   } catch {
     // Try localStorage fallback
+  } finally {
+    db?.close()
   }
 
   try {
@@ -93,16 +111,19 @@ export async function clearProcessedDataset(): Promise<void> {
   } catch {
     // Ignore
   }
+  let db: IDBDatabase | null = null
   try {
-    const db = await openDB()
+    db = await openDB()
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const tx = db!.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).delete(DATASET_KEY)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
     })
-    db.close()
   } catch {
     // Ignore
+  } finally {
+    db?.close()
   }
 }

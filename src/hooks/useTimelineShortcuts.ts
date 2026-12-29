@@ -11,11 +11,19 @@ export function useTimelineShortcuts(handlers: {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (!target || target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable) {
+      if (
+        !target ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      ) {
         return
       }
       if (e.code === 'Space') {
+        if (target.closest('button, a, [role="switch"], [role="button"]')) return
         e.preventDefault()
         ref.current.onTogglePlay()
       } else if (e.key.toLowerCase() === 'r') {

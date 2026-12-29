@@ -16,11 +16,11 @@ export interface VectorRegionLabel {
 
 /**
  * Built-in world vector coastline polygons so the native HiDPI canvas map
- * is ALWAYS crisp and never blank — even offline, in sandboxed iframes,
- * or during rapid 120fps zooms before raster tiles finish decoding.
+ * is always crisp and never blank — even offline, in sandboxed iframes,
+ * or during rapid zooms before raster tiles finish decoding.
  */
 export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
-  // India Peninsula
+  // South Asia Peninsula
   {
     fill: '#1e281f',
     pts: [
@@ -49,7 +49,7 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [28.2, 48.6], [29.8, 48.5], [30.5, 46.0], [32.0, 40.0], [30.8, 36.0], [29.5, 35.0],
     ],
   },
-  // Iran, Pakistan, Afghanistan & Central Asia
+  // Western & Central Asia
   {
     fill: '#24241c',
     pts: [
@@ -60,7 +60,7 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [25.6, 70.5], [24.0, 68.8],
     ],
   },
-  // Turkey & Levant
+  // Anatolia & Levant
   {
     fill: '#21271f',
     pts: [
@@ -80,6 +80,11 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [-18.0, 11.8], [-34.5, 18.5], [-34.0, 26.0], [-25.5, 33.0], [-11.0, 40.5], [2.0, 45.5],
       [11.8, 51.2], [12.0, 43.2], [17.5, 39.2], [23.5, 35.5], [29.8, 32.5], [31.5, 34.4],
     ],
+  },
+  // Madagascar
+  {
+    fill: '#22261c',
+    pts: [[-12.0, 49.2], [-15.5, 50.4], [-21.0, 48.5], [-25.2, 47.0], [-25.0, 44.0], [-20.0, 44.2], [-15.8, 46.2], [-12.0, 49.2]],
   },
   // Mainland Europe
   {
@@ -108,6 +113,11 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
     fill: '#1f2820',
     pts: [[51.8, -9.8], [53.4, -6.1], [55.2, -6.5], [54.1, -9.9], [51.8, -9.8]],
   },
+  // Iceland
+  {
+    fill: '#232c2b',
+    pts: [[64.0, -22.8], [66.2, -23.5], [66.4, -14.8], [64.3, -14.5], [63.4, -19.2], [64.0, -22.8]],
+  },
   // Scandinavia
   {
     fill: '#1d261f',
@@ -134,6 +144,23 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
     fill: '#1f2820',
     pts: [[31.5, 130.5], [34.5, 136.8], [35.8, 140.8], [41.0, 141.5], [43.5, 145.0], [40.5, 139.8], [35.5, 133.5], [31.5, 130.5]],
   },
+  // Indonesia & Maritime Southeast Asia
+  {
+    fill: '#1d271e',
+    pts: [[5.5, 95.3], [1.0, 101.8], [-5.8, 105.9], [-5.5, 103.5], [0.5, 99.0], [5.5, 95.3]],
+  },
+  {
+    fill: '#1d271e',
+    pts: [[-6.2, 105.9], [-6.8, 110.5], [-8.2, 114.6], [-8.6, 111.0], [-7.5, 106.2], [-6.2, 105.9]],
+  },
+  {
+    fill: '#1d271e',
+    pts: [[7.0, 116.8], [1.5, 118.8], [-3.8, 115.8], [-3.0, 110.2], [2.0, 109.2], [7.0, 116.8]],
+  },
+  {
+    fill: '#1d271e',
+    pts: [[-1.0, 131.0], [-3.5, 141.0], [-9.5, 148.0], [-8.5, 138.0], [-4.5, 133.0], [-1.0, 131.0]],
+  },
   // Australia
   {
     fill: '#26231a',
@@ -142,6 +169,15 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [-28.0, 153.5], [-37.5, 150.0], [-38.5, 141.0], [-32.0, 132.0], [-34.5, 115.0],
       [-22.0, 114.0], [-16.5, 123.0], [-12.5, 130.8],
     ],
+  },
+  // New Zealand
+  {
+    fill: '#1e2820',
+    pts: [[-34.5, 173.0], [-37.5, 178.0], [-41.4, 175.0], [-39.0, 173.8], [-34.5, 173.0]],
+  },
+  {
+    fill: '#1e2820',
+    pts: [[-41.0, 173.0], [-43.5, 172.8], [-46.6, 168.5], [-45.5, 166.8], [-41.8, 171.2], [-41.0, 173.0]],
   },
   // North America
   {
@@ -153,6 +189,14 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [62.0, -75.0], [70.0, -95.0], [70.0, -160.0],
     ],
   },
+  // Greenland
+  {
+    fill: '#263030',
+    pts: [
+      [60.0, -44.0], [66.0, -35.0], [75.0, -19.0], [82.0, -25.0],
+      [81.0, -58.0], [74.0, -68.0], [65.0, -53.0], [60.0, -44.0],
+    ],
+  },
   // South America
   {
     fill: '#1e281f',
@@ -162,29 +206,31 @@ export const VECTOR_LAND_POLYS: VectorLandPoly[] = [
       [8.5, -78.0], [10.5, -75.5],
     ],
   },
+  // Antarctica
+  {
+    fill: '#283135',
+    pts: [
+      [-68.0, -180.0], [-72.0, -135.0], [-74.0, -95.0], [-65.0, -60.0],
+      [-70.0, -15.0], [-69.0, 35.0], [-66.5, 90.0], [-67.5, 145.0],
+      [-72.0, 180.0], [-83.0, 180.0], [-83.0, -180.0], [-68.0, -180.0],
+    ],
+  },
 ]
 
-export const VECTOR_BORDERS: LatLngTuple[][] = [
-  [[24.0, 68.8], [27.8, 70.9], [30.2, 73.8], [32.5, 73.8], [34.5, 74.0]],
-  [[51.0, 2.5], [51.2, 4.8], [50.2, 5.8], [49.5, 5.5]],
-  [[51.3, 3.3], [51.5, 5.0], [51.1, 6.0]],
-  [[49.5, 5.5], [48.8, 7.9], [47.5, 7.6]],
-  [[49.0, -123.0], [49.0, -95.0], [45.0, -75.0]],
-]
+export const VECTOR_BORDERS: LatLngTuple[][] = []
 
 export const VECTOR_LABELS: VectorRegionLabel[] = [
-  { text: 'INDIA', lat: 21.8, lng: 78.8, minZ: 1.8, maxZ: 5.8 },
-  { text: 'ARABIAN SEA', lat: 15.2, lng: 64.5, minZ: 1.8, maxZ: 6.2, sea: true },
-  { text: 'BAY OF BENGAL', lat: 14.5, lng: 88.5, minZ: 2.2, maxZ: 6.0, sea: true },
-  { text: 'EUROPE', lat: 49.5, lng: 13.5, minZ: 1.8, maxZ: 4.1 },
-  { text: 'AFRICA', lat: 8.0, lng: 20.0, minZ: 1.8, maxZ: 4.0 },
-  { text: 'NORTH AMERICA', lat: 43.0, lng: -100.0, minZ: 1.8, maxZ: 4.0 },
-  { text: 'SOUTH AMERICA', lat: -14.0, lng: -58.0, minZ: 1.8, maxZ: 4.0 },
-  { text: 'AUSTRALIA', lat: -25.0, lng: 134.0, minZ: 1.8, maxZ: 4.5 },
-  { text: 'FRANCE', lat: 46.6, lng: 2.4, minZ: 4.0, maxZ: 7.5 },
-  { text: 'BELGIUM', lat: 50.6, lng: 4.6, minZ: 5.2, maxZ: 8.8 },
-  { text: 'NETHERLANDS', lat: 52.3, lng: 5.4, minZ: 5.0, maxZ: 8.6 },
-  { text: 'QATAR', lat: 25.3, lng: 51.2, minZ: 4.6, maxZ: 8.6 },
-  { text: 'KARNATAKA', lat: 14.6, lng: 75.8, minZ: 5.4, maxZ: 9.2 },
-  { text: 'GOA', lat: 15.4, lng: 74.1, minZ: 6.0, maxZ: 10.2 },
+  { text: 'NORTH AMERICA', lat: 43.0, lng: -100.0, minZ: 1.4, maxZ: 4.4 },
+  { text: 'SOUTH AMERICA', lat: -14.0, lng: -58.0, minZ: 1.4, maxZ: 4.4 },
+  { text: 'EUROPE', lat: 50.0, lng: 14.0, minZ: 1.6, maxZ: 4.6 },
+  { text: 'AFRICA', lat: 6.0, lng: 20.0, minZ: 1.4, maxZ: 4.4 },
+  { text: 'ASIA', lat: 42.0, lng: 88.0, minZ: 1.4, maxZ: 4.4 },
+  { text: 'AUSTRALIA', lat: -25.0, lng: 134.0, minZ: 1.6, maxZ: 4.6 },
+  { text: 'ANTARCTICA', lat: -76.0, lng: 0.0, minZ: 1.4, maxZ: 4.0 },
+  { text: 'PACIFIC OCEAN', lat: 10.0, lng: -145.0, minZ: 1.4, maxZ: 4.8, sea: true },
+  { text: 'PACIFIC OCEAN', lat: 12.0, lng: 165.0, minZ: 1.4, maxZ: 4.8, sea: true },
+  { text: 'ATLANTIC OCEAN', lat: 18.0, lng: -38.0, minZ: 1.4, maxZ: 4.8, sea: true },
+  { text: 'INDIAN OCEAN', lat: -18.0, lng: 76.0, minZ: 1.4, maxZ: 4.8, sea: true },
+  { text: 'ARCTIC OCEAN', lat: 76.0, lng: 0.0, minZ: 1.4, maxZ: 4.2, sea: true },
+  { text: 'SOUTHERN OCEAN', lat: -58.0, lng: 20.0, minZ: 1.4, maxZ: 4.4, sea: true },
 ]

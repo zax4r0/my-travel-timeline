@@ -176,15 +176,16 @@ const DEMO_LEGS: CompiledDemoLeg[] = (() => {
     const km = Math.max(1, Math.round(haversineKm(from.coord, to.coord)))
     const pts = isFlight
       ? buildFlightArc(from.coord, to.coord, 64)
-      : km < 160
-        ? Array.from({ length: 24 }, (_, idx) => {
-            const f = idx / 23
+      : (() => {
+          const steps = km < 160 ? 24 : 36
+          return Array.from({ length: steps }, (_, idx) => {
+            const f = idx / (steps - 1)
             return [
               from.coord[0] + (to.coord[0] - from.coord[0]) * f,
               from.coord[1] + unwrapDeltaLng(to.coord[1] - from.coord[1]) * f,
             ] as LatLngTuple
           })
-        : buildFlightArc(from.coord, to.coord, 36)
+        })()
     const cum = buildSafeCumDist(pts)
     const geoLen = cum.length > 0 ? cum[cum.length - 1] : 0
     out.push({
@@ -205,6 +206,47 @@ const DEMO_LEGS: CompiledDemoLeg[] = (() => {
 })()
 
 const CYCLE_SEC = DEMO_LEGS[DEMO_LEGS.length - 1].endT
+
+function findLegIndexAt(rawT: number): number {
+  const t = ((rawT % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC
+  for (let i = 0; i < DEMO_LEGS.length; i++) {
+    if (t < DEMO_LEGS[i].endT || (i === DEMO_LEGS.length - 1 && t <= DEMO_LEGS[i].endT)) {
+      return i
+    }
+  }
+  return 0
+}
+
+/** Eased km accumulation matching `smootherstep` tip progress, splitting `dt` across leg boundaries. */
+function accumulateEasedKm(fromT: number, advanceDt: number): number {
+  let gained = 0
+  let remaining = Math.max(0, advanceDt)
+  let cursor = ((fromT % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC
+  let guard = 0
+  while (remaining > 1e-9 && guard++ < STOP_COUNT + 2) {
+    const leg = DEMO_LEGS[findLegIndexAt(cursor)]
+    const dur = Math.max(0.001, leg.endT - leg.startT)
+    const step = Math.min(remaining, Math.max(0, leg.endT - cursor))
+    if (step <= 0) break
+    const nextCursor = cursor + step
+    const p0 = smootherstep((cursor - leg.startT) / dur)
+    const p1 = smootherstep((nextCursor - leg.startT) / dur)
+    if (p1 > p0) gained += leg.km * (p1 - p0)
+    remaining -= step
+    cursor = nextCursor >= CYCLE_SEC - 1e-9 ? 0 : nextCursor
+  }
+  return gained
+}
+
+const INITIAL_ELAPSED = 1.9
+const INITIAL_LEG_IDX = findLegIndexAt(INITIAL_ELAPSED)
+const INITIAL_LEG = DEMO_LEGS[INITIAL_LEG_IDX]
+const INITIAL_TOTAL_KM = Math.round(accumulateEasedKm(0, INITIAL_ELAPSED))
+const INITIAL_PROGRESS_PCT = clamp((INITIAL_ELAPSED / CYCLE_SEC) * 100, 0, 100)
+const INITIAL_STOP_NUM = String(INITIAL_LEG_IDX + 1).padStart(2, '0')
+const INITIAL_CAM_LAT = 14.18
+const INITIAL_CAM_LNG = 74.72
+const INITIAL_CAM_ZOOM = 8.8
 
 type DemoLayerId = 'dark' | 'satellite' | 'ocean'
 const DEMO_LAYERS: Array<{ id: DemoLayerId; label: string; source: TileSourceId }> = [
@@ -343,10 +385,10 @@ export function HeroMapShowcase() {
   const isFallbackRef = useRef(isFallback)
   isFallbackRef.current = isFallback
 
-      // Start smoothly on Jog Falls → Murudeshwar coastal drive right after the waterfall trail
-  const elapsedRef = useRef(1.9)
-  const totalKmRef = useRef(0)
-  const camRef = useRef({ lat: 14.18, lng: 74.72, zoom: 8.8 })
+  // Start smoothly on leg matching SSR default values so frame 0 has zero hydration flash
+  const elapsedRef = useRef(INITIAL_ELAPSED)
+  const totalKmRef = useRef(INITIAL_TOTAL_KM)
+  const camRef = useRef({ lat: INITIAL_CAM_LAT, lng: INITIAL_CAM_LNG, zoom: INITIAL_CAM_ZOOM })
   const tileCacheRef = useRef<RasterTileCache | null>(null)
   const wakePaintRef = useRef<() => void>(() => {})
 
@@ -365,10 +407,23 @@ export function HeroMapShowcase() {
         playingRef.current = false
         setPlaying(false)
         elapsedRef.current = 3.4
+        totalKmRef.current = accumulateEasedKm(0, 3.4)
       }
     }
 
-    const persistNow = () => {
+    let lastSavedElapsed = saved ? saved.elapsed : Number.NaN
+    let lastSavedLayer: DemoLayerId | null = saved ? saved.layer : null
+
+    const persistIfChanged = () => {
+      if (
+        Number.isFinite(lastSavedElapsed) &&
+        Math.abs(elapsedRef.current - lastSavedElapsed) < 1e-4 &&
+        layerRef.current === lastSavedLayer
+      ) {
+        return
+      }
+      lastSavedElapsed = elapsedRef.current
+      lastSavedLayer = layerRef.current
       saveHeroPos({
         elapsed: elapsedRef.current,
         totalKm: totalKmRef.current,
@@ -392,6 +447,7 @@ export function HeroMapShowcase() {
     let lastTs = 0
     let lastSaveTs = 0
     let alive = true
+    let inView = true
 
     const syncSize = () => {
       const rect = wrap.getBoundingClientRect()
@@ -415,18 +471,22 @@ export function HeroMapShowcase() {
 
     // Warm tiles around the initial/restored camera position so reload is immediately crisp
     const initialSource = DEMO_LAYERS.find((d) => d.id === layerRef.current)?.source ?? 'esri-dark-gray'
+    const restoredLat = camRef.current.lat
+    const restoredLng = wrapLng(camRef.current.lng)
     cache.prefetchArea(
       initialSource,
-      camRef.current.lat,
-      wrapLng(camRef.current.lng),
+      restoredLat,
+      restoredLng,
       Math.min(7.0, Math.max(2.5, camRef.current.zoom)),
       width,
       height,
       dpr,
     )
-    cache.prefetchArea(initialSource, 20, 88, 2.5, width, height, dpr)
+    if (camRef.current.zoom > 4.0) {
+      cache.prefetchArea(initialSource, restoredLat, restoredLng, 2.5, width, height, dpr)
+    }
 
-    const onVisibilityOrUnload = () => persistNow()
+    const onVisibilityOrUnload = () => persistIfChanged()
     window.addEventListener('pagehide', onVisibilityOrUnload)
     window.addEventListener('beforeunload', onVisibilityOrUnload)
     document.addEventListener('visibilitychange', onVisibilityOrUnload)
@@ -439,29 +499,20 @@ export function HeroMapShowcase() {
       const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000))
       lastTs = ts
 
-      if (playingRef.current) {
+      const isAnimating = playingRef.current && inView
+      if (isAnimating && dt > 0) {
         const prev = elapsedRef.current
-        const next = (prev + dt) % CYCLE_SEC
-        // Count every km continuously across endless loops
-        const prevLeg = DEMO_LEGS.find((l) => prev <= l.endT) ?? DEMO_LEGS[0]
-        const speedKmPerSec = prevLeg.km / Math.max(0.001, prevLeg.endT - prevLeg.startT)
-        totalKmRef.current += speedKmPerSec * dt
-        elapsedRef.current = next
+        totalKmRef.current += accumulateEasedKm(prev, dt)
+        elapsedRef.current = (prev + dt) % CYCLE_SEC
       }
 
       if (ts - lastSaveTs > 1200) {
         lastSaveTs = ts
-        persistNow()
+        persistIfChanged()
       }
 
       const rawT = elapsedRef.current
-      let activeIdx = 0
-      for (let i = 0; i < DEMO_LEGS.length; i++) {
-        if (rawT <= DEMO_LEGS[i].endT) {
-          activeIdx = i
-          break
-        }
-      }
+      const activeIdx = findLegIndexAt(rawT)
       const activeLeg = DEMO_LEGS[activeIdx]
       const legProgress = smootherstep(
         (rawT - activeLeg.startT) / Math.max(0.001, activeLeg.endT - activeLeg.startT),
@@ -730,27 +781,55 @@ export function HeroMapShowcase() {
         progressBarRef.current.style.width = `${pct.toFixed(1)}%`
       }
 
-      rafId = requestAnimationFrame(renderFrame)
+      if (alive && inView && playingRef.current) {
+        rafId = requestAnimationFrame(renderFrame)
+      } else {
+        lastTs = 0
+      }
     }
 
     wakePaintRef.current = () => {
       if (!rafId && alive) rafId = requestAnimationFrame(renderFrame)
     }
+
     const ro = new ResizeObserver(() => {
       syncSize()
       wakePaintRef.current()
     })
     ro.observe(wrap)
 
+    const io = 'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (entries) => {
+            const visible = entries.some((e) => e.isIntersecting)
+            if (visible === inView) return
+            inView = visible
+            if (inView) {
+              lastTs = 0
+              wakePaintRef.current()
+            } else {
+              lastTs = 0
+              if (rafId) {
+                cancelAnimationFrame(rafId)
+                rafId = 0
+              }
+            }
+          },
+          { threshold: 0.05 },
+        )
+      : null
+    io?.observe(wrap)
+
     rafId = requestAnimationFrame(renderFrame)
 
     return () => {
       alive = false
-      persistNow()
+      persistIfChanged()
       window.removeEventListener('pagehide', onVisibilityOrUnload)
       window.removeEventListener('beforeunload', onVisibilityOrUnload)
       document.removeEventListener('visibilitychange', onVisibilityOrUnload)
       cancelAnimationFrame(rafId)
+      io?.disconnect()
       ro.disconnect()
       cache.dispose()
       tileCacheRef.current = null
@@ -761,6 +840,7 @@ export function HeroMapShowcase() {
     elapsedRef.current = 0
     totalKmRef.current = 0
     camRef.current = { lat: 14.228, lng: 74.812, zoom: 14.2 }
+    playingRef.current = true
     saveHeroPos({
       elapsed: 0,
       totalKm: 0,
@@ -794,13 +874,13 @@ export function HeroMapShowcase() {
               style={{ fontFamily: '"Space Grotesk Variable", var(--font-sans)' }}
               className="hud-distance-shadow text-[clamp(2rem,4vw,2.65rem)] leading-none font-bold tracking-tight text-white tabular-nums"
             >
-              0 km
+              {INITIAL_TOTAL_KM.toLocaleString('en-US')} km
             </span>
             <span
               ref={dateRef}
               className="hud-text-shadow mt-1.5 font-mono text-[12px] font-medium tracking-[0.08em] text-zinc-200 uppercase"
             >
-              Jan · Stop 01 / {STOP_COUNT}
+              {INITIAL_LEG.from.month} · Stop {INITIAL_STOP_NUM} / {STOP_COUNT}
             </span>
           </div>
 
@@ -810,30 +890,38 @@ export function HeroMapShowcase() {
                 <div className="flex items-center gap-2">
                   <span
                     ref={modePillRef}
-                    style={{ borderColor: '#a3e63588', color: '#a3e635' }}
+                    style={{
+                      borderColor: `${INITIAL_LEG.from.color}88`,
+                      color: INITIAL_LEG.from.color,
+                    }}
                     className="shrink-0 rounded border bg-zinc-950/85 px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold tracking-wider uppercase"
                   >
-                    Walk
+                    {TRANSPORT_LABEL[INITIAL_LEG.from.transport]}
                   </span>
                   <span
                     ref={routeRef}
                     className="truncate text-[13.5px] font-semibold text-zinc-50"
                   >
-                    Jog Falls → Raja Trail
+                    {INITIAL_LEG.label}
                   </span>
                 </div>
                 <span
                   ref={regionRef}
                   className="mt-1 block truncate font-mono text-[11px] text-zinc-300"
                 >
-                  Waterfall overlook walk · Karnataka
+                  {INITIAL_LEG.from.via} · {INITIAL_LEG.to.region}
                 </span>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setPlaying((p) => !p)}
+                  onClick={() => {
+                    const next = !playingRef.current
+                    playingRef.current = next
+                    setPlaying(next)
+                    if (next) wakePaintRef.current()
+                  }}
                   aria-label={playing ? 'Pause demo animation' : 'Play demo animation'}
                   className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-zinc-950/80 text-zinc-100 backdrop-blur-md transition-colors hover:bg-zinc-800 sm:h-8 sm:w-8"
                 >
@@ -854,7 +942,7 @@ export function HeroMapShowcase() {
               <div
                 ref={progressBarRef}
                 className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-fuchsia-400"
-                style={{ width: '0%' }}
+                style={{ width: `${INITIAL_PROGRESS_PCT.toFixed(1)}%` }}
               />
             </div>
           </div>

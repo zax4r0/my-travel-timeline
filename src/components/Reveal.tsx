@@ -46,6 +46,7 @@ export function Reveal({ children, className, delayMs = 0, yOffset = 22 }: Revea
   return (
     <div
       ref={ref}
+      data-reveal=""
       style={{
         transitionDelay: `${delayMs}ms`,
         transform: visible ? 'translate3d(0, 0, 0)' : `translate3d(0, ${yOffset}px, 0)`,

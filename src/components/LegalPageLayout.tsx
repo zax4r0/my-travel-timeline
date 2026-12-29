@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { AlertTriangle, ArrowLeft } from 'lucide-react'
-import { LEGAL_LINKS, LEGAL_OPERATOR } from '../lib/legalConfig'
+import { hasPlaceholders, LEGAL_LINKS, LEGAL_OPERATOR } from '../lib/legalConfig'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
 
@@ -56,20 +56,18 @@ export function LegalPageLayout({
           </div>
         </header>
 
-        {/* Honest template review banner */}
-        <div className="mt-8 flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-[13px] leading-relaxed text-amber-100/90">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-          <p>
-            <strong className="font-semibold text-amber-200">Operator Setup Notice:</strong> This
-            document accurately reflects the app&apos;s current code behavior, but it is a
-            comprehensive draft template — not formal legal advice. Before commercial launch,
-            replace bracketed placeholder fields in{' '}
-            <code className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] text-amber-100">
-              src/lib/legalConfig.ts
-            </code>{' '}
-            and have qualified counsel in your jurisdiction review it.
-          </p>
-        </div>
+        {/* Honest template review banner shown only while operator placeholders remain */}
+        {hasPlaceholders() ? (
+          <div className="mt-8 flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-[13px] leading-relaxed text-amber-100/90">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <p>
+              <strong className="font-semibold text-amber-200">Operator Setup Notice:</strong> This
+              document reflects the app&apos;s current behavior, but it is a draft template and not
+              formal legal advice. Before commercial launch, complete the bracketed operator details
+              and have qualified counsel in your jurisdiction review it.
+            </p>
+          </div>
+        ) : null}
 
         <div className="mt-8 grid gap-8 lg:mt-10 lg:grid-cols-12 lg:gap-10">
           {/* Collapsible TOC on mobile, sticky sidebar on desktop */}

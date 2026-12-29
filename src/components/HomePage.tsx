@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   AlertCircle,
@@ -180,8 +180,23 @@ const EXTERNAL_ITEMS = [
 
 export function HomePage() {
   const [activeDevice, setActiveDevice] = useState<DeviceKey>('android')
+  const tabRefs = useRef<Partial<Record<DeviceKey, HTMLButtonElement | null>>>({})
   const current = EXPORT_METHODS.find((m) => m.id === activeDevice) ?? EXPORT_METHODS[0]
   const ActiveIcon = current.icon
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % EXPORT_METHODS.length
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + EXPORT_METHODS.length) % EXPORT_METHODS.length
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = EXPORT_METHODS.length - 1
+    else return
+
+    e.preventDefault()
+    const nextMethod = EXPORT_METHODS[nextIndex]
+    setActiveDevice(nextMethod.id)
+    tabRefs.current[nextMethod.id]?.focus()
+  }
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-[#070709] text-[#f4f4f2]">
@@ -327,16 +342,23 @@ export function HomePage() {
                 aria-label="Choose your device"
                 className="mt-8 grid grid-cols-2 gap-2 sm:mt-10 sm:flex sm:flex-wrap sm:gap-3"
               >
-                {EXPORT_METHODS.map((method) => {
+                {EXPORT_METHODS.map((method, index) => {
                   const Icon = method.icon
                   const active = method.id === activeDevice
                   return (
                     <button
                       key={method.id}
+                      ref={(el) => {
+                        tabRefs.current[method.id] = el
+                      }}
+                      id={`export-tab-${method.id}`}
                       role="tab"
                       type="button"
+                      tabIndex={active ? 0 : -1}
                       aria-selected={active}
+                      aria-controls={`export-panel-${method.id}`}
                       onClick={() => setActiveDevice(method.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, index)}
                       className={cn(
                         'inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-200 sm:gap-2.5 sm:px-4 sm:py-3',
                         active
@@ -355,7 +377,10 @@ export function HomePage() {
             {/* Animated Active Guide Panel */}
             <div
               key={current.id}
+              id={`export-panel-${current.id}`}
               role="tabpanel"
+              aria-labelledby={`export-tab-${current.id}`}
+              tabIndex={0}
               className="animate-panel-swap mt-5 overflow-hidden rounded-2xl border border-zinc-800 bg-[#0d0d11] sm:mt-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 px-5 py-4 sm:px-8 sm:py-5">

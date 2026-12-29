@@ -46,6 +46,7 @@ export const PatternsSection = memo(function PatternsSection({
     <SectionCard>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full cursor-pointer items-center justify-between px-3.5 py-3 text-[13px] leading-5 font-semibold text-zinc-100 transition-colors hover:bg-zinc-900"
       >
@@ -118,6 +119,7 @@ export const PatternsSection = memo(function PatternsSection({
                   <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
+                      aria-pressed={isKeep1}
                       title="Keep 1 representative trip"
                       onClick={() => onToggleKeepOne(p.key)}
                       className={cn(

@@ -52,8 +52,12 @@ interface ReelStudioSectionProps {
   onApplySmartSuggestion: () => void
   outroClusters: OutroCluster[]
   selectedOutroClusters: string[]
-  onToggleOutroCluster: (clusterId: string) => void
-  onPreviewOutro: () => void
+  onToggleOutroCluster: (clusterId: string) => string[]
+  onPreviewOutro: (overrides?: {
+    outroStyle?: OutroStyle
+    outroBackdrop?: OutroBackdrop
+    selectedOutroClusters?: string[]
+  }) => void
   preloadStatus: PreloadStatus
   isRecording: boolean
   onStartRecordReel: () => void
@@ -110,13 +114,16 @@ export const ReelStudioSection = memo(function ReelStudioSection({
     <SectionCard>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full cursor-pointer items-center justify-between px-3.5 py-3 text-[13px] leading-5 font-semibold text-zinc-100 transition-colors hover:bg-zinc-900"
       >
         <span className="inline-flex items-center gap-2">
           <Clapperboard className="h-4 w-4 text-zinc-400" />
           <span>Reel Studio &amp; 2K Export</span>
-          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">
+            {hasData && actualTotalSec > 0 ? `${Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s` : '—'}
+          </Badge>
         </span>
         <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform duration-200', open ? '' : '-rotate-90')} />
       </button>
@@ -130,7 +137,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {ASPECT_OPTIONS.map((opt) => (
                   <button
-                    key={opt.key} type="button" disabled={locked} onClick={() => onAspectRatioChange(opt.key)}
+                    key={opt.key} type="button" disabled={locked} aria-pressed={aspectRatio === opt.key} onClick={() => onAspectRatioChange(opt.key)}
                     className={cn(
                       'cursor-pointer rounded-sm py-1.5 font-mono text-[12px] leading-4 font-medium transition-colors',
                       aspectRatio === opt.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
@@ -146,7 +153,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               <div className="grid grid-cols-3 gap-1.5">
                 {HUD_FONTS.map((f) => (
                   <button
-                    key={f.id} type="button" disabled={locked} onClick={() => onHudFontChange(f.id)}
+                    key={f.id} type="button" disabled={locked} aria-pressed={hudFont === f.id} onClick={() => onHudFontChange(f.id)}
                     style={{ fontFamily: f.family }}
                     className={cn(
                       'cursor-pointer rounded-md border py-1.5 text-[12px] leading-4 font-bold transition-colors',
@@ -166,13 +173,15 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                 <span className="font-mono text-[11.5px] font-medium text-zinc-200 tabular-nums">
                   {targetDurationSec > 0
                     ? `${targetDurationSec}s (+${FINALE_OUTRO_SEC}s outro)`
-                    : `Auto (${Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s)`}
+                    : hasData && actualTotalSec > 0
+                      ? `Auto (${Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s)`
+                      : 'Auto'}
                 </span>
               </div>
               <div className="grid grid-cols-6 gap-1">
                 {DURATION_PRESETS.map((p) => (
                   <button
-                    key={p.label} type="button" disabled={locked} onClick={() => onTargetDurationChange(p.sec)}
+                    key={p.label} type="button" disabled={locked} aria-pressed={targetDurationSec === p.sec} onClick={() => onTargetDurationChange(p.sec)}
                     className={cn(
                       'cursor-pointer rounded-md border py-1.5 font-mono text-[11.5px] leading-4 font-medium transition-colors',
                       targetDurationSec === p.sec
@@ -259,7 +268,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                   <button
                     type="button"
                     disabled={locked}
-                    onClick={onPreviewOutro}
+                    onClick={() => onPreviewOutro()}
                     className="inline-flex cursor-pointer items-center gap-1 text-[12px] leading-4 font-medium text-zinc-200 hover:underline"
                   >
                     <Eye className="h-3.5 w-3.5" />
@@ -270,8 +279,8 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {OUTRO_STYLE_OPTIONS.map((st) => (
                   <button
-                    key={st.key} type="button" disabled={locked}
-                    onClick={() => { onOutroStyleChange(st.key); onPreviewOutro() }}
+                    key={st.key} type="button" disabled={locked} aria-pressed={outroStyle === st.key}
+                    onClick={() => { onOutroStyleChange(st.key); onPreviewOutro({ outroStyle: st.key }) }}
                     className={cn(
                       'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
                       outroStyle === st.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
@@ -282,8 +291,8 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               <div className="grid grid-cols-3 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {OUTRO_BACKDROP_OPTIONS.map((bg) => (
                   <button
-                    key={bg.key} type="button" disabled={locked}
-                    onClick={() => { onOutroBackdropChange(bg.key); onPreviewOutro() }}
+                    key={bg.key} type="button" disabled={locked} aria-pressed={outroBackdrop === bg.key}
+                    onClick={() => { onOutroBackdropChange(bg.key); onPreviewOutro({ outroBackdrop: bg.key }) }}
                     className={cn(
                       'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
                       outroBackdrop === bg.key ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
@@ -313,8 +322,11 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                 <div className="panel-scroll flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
                   {filteredClusters.map((c) => (
                     <button
-                      key={c.id} type="button" disabled={locked}
-                      onClick={() => { onToggleOutroCluster(c.id); onPreviewOutro() }}
+                      key={c.id} type="button" disabled={locked} aria-pressed={activeSet.has(c.id)}
+                      onClick={() => {
+                        const nextClusters = onToggleOutroCluster(c.id)
+                        onPreviewOutro({ selectedOutroClusters: nextClusters })
+                      }}
                       className={cn(
                         'cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
                         activeSet.has(c.id)
@@ -356,7 +368,9 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>All zoom bitmaps cached</span>
                     </span>
-                    <span className="font-mono text-[11px] text-zinc-500">WebGL2 · 2K</span>
+                    <span className="font-mono text-[11px] text-zinc-500">
+                      {view3D ? '3D Globe' : 'Ready'}
+                    </span>
                   </div>
                 )}
               </div>

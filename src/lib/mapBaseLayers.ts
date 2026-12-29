@@ -2,23 +2,33 @@ import { clamp, latToWorldY, lngToWorldX } from './camera'
 import { pickTileZoom, type RasterTileCache, type TileSourceId } from './tileCache'
 import { VECTOR_BORDERS, VECTOR_LABELS, VECTOR_LAND_POLYS } from './vectorMapData'
 
-// Cache ocean radial gradient by canvas size so we don't allocate 120 gradients/sec
-let cachedGradW = -1
-let cachedGradH = -1
-let cachedOceanGrad: CanvasGradient | null = null
+// Cache ocean radial gradients per context & canvas size (capped at 4) so multiple canvases don't thrash
+const oceanGradCaches = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasGradient>>()
 
 function getOceanGradient(ctx: CanvasRenderingContext2D, w: number, h: number): CanvasGradient {
-  if (!cachedOceanGrad || cachedGradW !== w || cachedGradH !== h) {
-    const cx = w * 0.5
-    const cy = h * 0.5
-    const g = ctx.createRadialGradient(cx, cy, w * 0.08, cx, cy, Math.max(w, h) * 0.78)
-    g.addColorStop(0, '#0e1b29')
-    g.addColorStop(1, '#070d15')
-    cachedOceanGrad = g
-    cachedGradW = w
-    cachedGradH = h
+  let cache = oceanGradCaches.get(ctx)
+  if (!cache) {
+    cache = new Map()
+    oceanGradCaches.set(ctx, cache)
   }
-  return cachedOceanGrad
+  const key = `${Math.round(w)}x${Math.round(h)}`
+  const existing = cache.get(key)
+  if (existing) {
+    cache.delete(key)
+    cache.set(key, existing)
+    return existing
+  }
+  const cx = w * 0.5
+  const cy = h * 0.5
+  const g = ctx.createRadialGradient(cx, cy, w * 0.08, cx, cy, Math.max(w, h) * 0.78)
+  g.addColorStop(0, '#0e1b29')
+  g.addColorStop(1, '#070d15')
+  if (cache.size >= 4) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, g)
+  return g
 }
 
 /**
@@ -40,7 +50,13 @@ export function drawVectorBase(
   ctx.fillStyle = getOceanGradient(ctx, w, h)
   ctx.fillRect(0, 0, w, h)
 
-  const worldOffsets = [-scale, 0, scale]
+  const safeScale = Math.max(1, scale)
+  const kMin = Math.floor((centerWX - cx) / safeScale)
+  const kMax = Math.floor((centerWX + cx) / safeScale)
+  const worldOffsets: number[] = []
+  for (let k = kMin; k <= kMax; k++) {
+    worldOffsets.push(k * safeScale)
+  }
 
   ctx.strokeStyle = 'rgba(148, 180, 210, 0.08)'
   ctx.lineWidth = 1
@@ -141,19 +157,27 @@ export function drawRasterLayer(
   centerWX: number,
   centerWY: number,
   alpha = 1,
-  _isFastZooming = false,
+  isFastZooming = false,
   dpr = 1,
 ): void {
-  const tileZ = pickTileZoom(zoom, dpr, source)
-  const maxIdx = Math.pow(2, tileZ)
-  const tileWorldPx = scale / maxIdx
+  let tileZ = pickTileZoom(zoom, dpr, source)
+  let maxIdx = Math.pow(2, tileZ)
+  let tileWorldPx = scale / maxIdx
 
   // Allow tile X to extend past [0, maxIdx - 1] and wrap modulo maxIdx so antimeridian views never go blank!
-  const tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
-  const tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
-  const ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
-  const ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
-  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return
+  let tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
+  let tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
+  let ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
+  let ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
+  while (tileZ > 2 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 256) {
+    tileZ--
+    maxIdx = Math.pow(2, tileZ)
+    tileWorldPx = scale / maxIdx
+    tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
+    tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
+    ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
+    ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
+  }
 
   ctx.globalAlpha = alpha
   const midTx = (tx0 + tx1) * 0.5
@@ -163,7 +187,9 @@ export function drawRasterLayer(
     for (let tx = tx0; tx <= tx1; tx++) {
       const wrappedTx = ((tx % maxIdx) + maxIdx) % maxIdx
       const prio = tileZ <= 5 ? 12 : Math.abs(tx - midTx) + Math.abs(ty - midTy) < 1.5 ? 10 : 6
-      const entry = tileCache.request(source, tileZ, wrappedTx, ty, prio)
+      const entry = isFastZooming
+        ? tileCache.get(`${source}/${tileZ}/${wrappedTx}/${ty}`)
+        : tileCache.request(source, tileZ, wrappedTx, ty, prio)
 
       const dx = cx + (tx * tileWorldPx - centerWX)
       const dy = cy + (ty * tileWorldPx - centerWY)

@@ -41,12 +41,20 @@ export function TravelTimelineApp() {
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2200)
   }, [])
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
   const state = useTimelineState(showToast)
   const fullScreen = state.aspectRatio === 'full'
 
   useEffect(() => {
-    if (titleElRef.current && titleElRef.current.textContent !== state.title) {
-      titleElRef.current.textContent = state.title
+    const el = titleElRef.current
+    if (!el || document.activeElement === el) return
+    if (el.textContent !== state.title) {
+      el.textContent = state.title
     }
   }, [state.title])
 
@@ -93,6 +101,7 @@ export function TravelTimelineApp() {
 
   const handleStageDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault(); setStageDragging(false)
+    if (isLocked) return
     const file = e.dataTransfer.files?.[0]
     if (file) state.importFile(file, 'replace', playback.resetPlaybackStart)
   }
@@ -127,8 +136,13 @@ export function TravelTimelineApp() {
         <div
           aria-label="Animated Travel Map Stage"
           className={cn('reel-frame relative overflow-hidden bg-[#070d15]', RATIO_CLASS_MAP[state.aspectRatio])}
-          onDragOver={(e) => { e.preventDefault(); setStageDragging(true) }}
-          onDragLeave={() => setStageDragging(false)}
+          onDragOver={(e) => {
+            e.preventDefault()
+            if (!isLocked) setStageDragging(true)
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setStageDragging(false)
+          }}
           onDrop={handleStageDrop}
         >
           <TravelMap
@@ -213,11 +227,28 @@ export function TravelTimelineApp() {
             </div>
             <div
               ref={titleElRef}
+              role="textbox"
+              aria-label="Timeline title"
               contentEditable
               suppressContentEditableWarning
               spellCheck={false}
               title="Click to edit title"
-              onInput={(e) => state.setTitle(e.currentTarget.textContent?.trim() || DEFAULT_TITLE)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }
+              }}
+              onInput={(e) => {
+                state.setTitle(e.currentTarget.textContent ?? '')
+              }}
+              onBlur={(e) => {
+                const cleaned = (e.currentTarget.textContent ?? '').trim() || DEFAULT_TITLE
+                if (e.currentTarget.textContent !== cleaned) {
+                  e.currentTarget.textContent = cleaned
+                }
+                state.setTitle(cleaned)
+              }}
               className="hud-text-shadow pointer-events-auto mt-1 cursor-text rounded-md px-2.5 py-0.5 text-[clamp(0.84rem,1.6vh,0.98rem)] leading-[1.4] font-medium text-white/86 transition-colors outline-none hover:bg-black/45 focus:bg-black/45"
             >
               {DEFAULT_TITLE}
@@ -283,6 +314,8 @@ export function TravelTimelineApp() {
               routeRef={playback.hudTextRef}
               subRef={playback.hudSubRef}
               progressBarRef={playback.frameFillRef}
+              hasData={state.hasData}
+              visibleCount={state.compiled.length}
             />
           ) : null}
         </div>
@@ -459,6 +492,8 @@ export function TravelTimelineApp() {
       />
 
       <div
+        role="status"
+        aria-live="polite"
         className={cn(
           'pointer-events-none fixed top-4 left-1/2 z-[950] -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-100 shadow-2xl transition-[opacity,transform] duration-200',
           toastMsg ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0',

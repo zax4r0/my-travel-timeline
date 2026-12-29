@@ -1,5 +1,5 @@
 import { clamp, latToWorldY, TILE_SIZE } from './camera'
-import { haversineKm, isValidLatLng, mergeBBoxes } from './geometry'
+import { haversineKm, isValidContinuousLatLng, mergeBBoxes, normalizeLng } from './geometry'
 import type { CameraTarget, CompiledLeg, LatLngTuple, OutroCluster } from './types'
 
 /**
@@ -16,13 +16,14 @@ export function fitInsetCardTarget(
   maxZoom = 13.8,
 ): CameraTarget {
   const [minLat, minLng, maxLat, maxLng] = bbox
-  if (!isValidLatLng(minLat, minLng) || !isValidLatLng(maxLat, maxLng)) {
+  if (!isValidContinuousLatLng(minLat, minLng) || !isValidContinuousLatLng(maxLat, maxLng)) {
     return { centerLat: 24, centerLon: 20, zoom: 2.5 }
   }
 
+  const rawSpan = maxLng >= minLng ? maxLng - minLng : maxLng + 360 - minLng
   const centerLat = clamp((minLat + maxLat) * 0.5, -82, 82)
-  const centerLon = clamp((minLng + maxLng) * 0.5, -180, 180)
-  const lngSpan = Math.max(0.015, Math.abs(maxLng - minLng))
+  const centerLon = normalizeLng(minLng + rawSpan * 0.5)
+  const lngSpan = Math.max(0.015, Math.min(360, rawSpan))
   const y1 = latToWorldY(maxLat, 1)
   const y2 = latToWorldY(minLat, 1)
   const ySpan = Math.max(1e-5, Math.abs(y2 - y1))
@@ -43,7 +44,7 @@ function pickClusterTitle(legs: CompiledLeg[]): string {
   for (const leg of legs) {
     for (const raw of [leg.cityStart, leg.cityEnd]) {
       if (!raw) continue
-      const clean = raw.replace(/\s+(Airport|[A-Z]{3})$/, '').trim()
+      const clean = raw.replace(/(?:\s+(?:[Aa]irport|[A-Z]{3}))+$/, '').trim()
       if (!clean || clean === 'Home' || clean === 'Work' || clean.includes('°')) continue
       counts.set(clean, (counts.get(clean) || 0) + 1)
     }
@@ -70,35 +71,55 @@ export function detectAllOutroClusters(
     ...hiddenLegs.map((leg) => ({ leg, hidden: true })),
     ...visibleLegs.map((leg) => ({ leg, hidden: false })),
   ]
+  const usedIds = new Set<string>()
+
+  const uniqueClusterId = (base: string): string => {
+    if (!usedIds.has(base)) {
+      usedIds.add(base)
+      return base
+    }
+    let suffix = 2
+    while (usedIds.has(`${base}-${suffix}`)) suffix++
+    const id = `${base}-${suffix}`
+    usedIds.add(id)
+    return id
+  }
 
   const buildAtScale = (maxLegKm: number, radiusKm: number, minTrips: number): OutroCluster[] => {
     const groups: Array<{
       items: Array<{ leg: CompiledLeg; hidden: boolean }>
       sumLat: number
-      sumLng: number
+      sumCosLng: number
+      sumSinLng: number
     }> = []
 
     for (const item of tagged) {
       if (item.leg.km > maxLegKm || item.leg.dense.length < 2) continue
-      const midLat = (item.leg.bbox[0] + item.leg.bbox[2]) * 0.5
-      const midLng = (item.leg.bbox[1] + item.leg.bbox[3]) * 0.5
+      const b = item.leg.bbox
+      const lngSpan = b[3] >= b[1] ? b[3] - b[1] : b[3] + 360 - b[1]
+      const midLat = (b[0] + b[2]) * 0.5
+      const midLng = normalizeLng(b[1] + lngSpan * 0.5)
+      const rad = (midLng * Math.PI) / 180
 
       let target: (typeof groups)[number] | null = null
       let bestDist = Infinity
       for (const g of groups) {
-        const d = haversineKm([midLat, midLng], [g.sumLat / g.items.length, g.sumLng / g.items.length])
+        const gLat = g.sumLat / g.items.length
+        const gLng = (Math.atan2(g.sumSinLng, g.sumCosLng) * 180) / Math.PI
+        const d = haversineKm([midLat, midLng], [gLat, gLng])
         if (d <= radiusKm && d < bestDist) {
           bestDist = d
           target = g
         }
       }
       if (!target) {
-        target = { items: [], sumLat: 0, sumLng: 0 }
+        target = { items: [], sumLat: 0, sumCosLng: 0, sumSinLng: 0 }
         groups.push(target)
       }
       target.items.push(item)
       target.sumLat += midLat
-      target.sumLng += midLng
+      target.sumCosLng += Math.cos(rad)
+      target.sumSinLng += Math.sin(rad)
     }
 
     return groups
@@ -106,8 +127,12 @@ export function detectAllOutroClusters(
       .map((g) => {
         const legs = g.items.map((x) => x.leg)
         const bbox = mergeBBoxes(legs.map((l) => l.bbox))
-        const center: LatLngTuple = [(bbox[0] + bbox[2]) * 0.5, (bbox[1] + bbox[3]) * 0.5]
-        const id = `cl-${radiusKm}-${center[0].toFixed(1)}-${center[1].toFixed(1)}`
+        const span = bbox[3] >= bbox[1] ? bbox[3] - bbox[1] : bbox[3] + 360 - bbox[1]
+        const center: LatLngTuple = [
+          (bbox[0] + bbox[2]) * 0.5,
+          normalizeLng(bbox[1] + span * 0.5),
+        ]
+        const id = uniqueClusterId(`cl-${radiusKm}-${center[0].toFixed(3)}-${center[1].toFixed(3)}`)
         const totalKm = legs.reduce((acc, l) => acc + l.km, 0)
         return {
           id,
@@ -128,7 +153,7 @@ export function detectAllOutroClusters(
   for (const hub of localHubs) {
     const dup = merged.some(
       (existing) =>
-        existing.title === hub.title ||
+        (hub.title !== 'Local Cluster' && existing.title === hub.title) ||
         (haversineKm(existing.center, hub.center) < 40 &&
           Math.abs(existing.legs.length - hub.legs.length) <= 3),
     )
@@ -243,7 +268,9 @@ export function pickDistributedSlots(
     return hits * 90
   })
 
-  const n = anchors.length
+  const limitedAnchors = anchors.slice(0, slots.length)
+  const n = limitedAnchors.length
+  if (n === 0) return []
   let bestPerm: number[] = []
   let bestCost = Infinity
 
@@ -256,7 +283,7 @@ export function pickDistributedSlots(
       for (let i = 0; i < n; i++) {
         const sIdx = picked[i]
         const s = slots[sIdx]
-        const a = anchors[i]
+        const a = limitedAnchors[i]
         const att = cardAttachPoint(s, a.ax, a.ay)
         cost += slotCollision[sIdx] + Math.hypot(att.x - a.ax, att.y - a.ay) * 0.42
         segs.push([a.ax, a.ay, att.x, att.y])
@@ -292,5 +319,5 @@ export function pickDistributedSlots(
   }
 
   search(0, [])
-  return anchors.map((a, i) => ({ ...a, slot: slots[bestPerm[i] ?? i] }))
+  return limitedAnchors.map((a, i) => ({ ...a, slot: slots[bestPerm[i] ?? i] }))
 }

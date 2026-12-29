@@ -41,6 +41,7 @@ export function useFreeMapCamera({
 
     const pointers = new Map<number, { x: number; y: number }>()
     let lastPinchDist = 0
+    let lastPinchMid: { x: number; y: number } | null = null
 
     const applyPan = (dx: number, dy: number) => {
       const pose = getPose()
@@ -80,10 +81,15 @@ export function useFreeMapCamera({
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      el.setPointerCapture?.(e.pointerId)
+      try {
+        el.setPointerCapture?.(e.pointerId)
+      } catch {
+        // Ignore capture failures (e.g., synthetic or detached pointers)
+      }
       if (pointers.size === 2) {
         const [a, b] = Array.from(pointers.values())
         lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y)
+        lastPinchMid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 }
       }
       onInteract?.()
     }
@@ -99,16 +105,25 @@ export function useFreeMapCamera({
       } else if (pointers.size === 2) {
         const [a, b] = Array.from(pointers.values())
         const dist = Math.hypot(b.x - a.x, b.y - a.y)
+        const midX = (a.x + b.x) * 0.5
+        const midY = (a.y + b.y) * 0.5
+        if (lastPinchMid) {
+          applyPan(midX - lastPinchMid.x, midY - lastPinchMid.y)
+        }
         if (lastPinchDist > 8 && dist > 8) {
-          applyZoomAt((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, Math.log2(dist / lastPinchDist))
+          applyZoomAt(midX, midY, Math.log2(dist / lastPinchDist))
         }
         lastPinchDist = dist
+        lastPinchMid = { x: midX, y: midY }
       }
     }
 
     const onPointerUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId)
-      if (pointers.size < 2) lastPinchDist = 0
+      if (pointers.size < 2) {
+        lastPinchDist = 0
+        lastPinchMid = null
+      }
     }
 
     el.addEventListener('wheel', onWheel, { passive: false })

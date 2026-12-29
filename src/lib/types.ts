@@ -43,7 +43,6 @@ export interface TouristSpot {
   category: SpotCategory
   lat: number
   lng: number
-  dwellMin?: number
 }
 
 export interface TripWeather {
@@ -88,7 +87,7 @@ export interface CompiledLeg extends TravelLeg {
   dense: LatLngTuple[]
   cum: Float64Array
   geoLen: number
-  bbox: [number, number, number, number]
+  bbox: [minLat: number, minLon: number, maxLat: number, maxLon: number]
   startTime: number
   duration: number
   hasCustomDuration?: boolean
@@ -110,7 +109,7 @@ export interface OutroCluster {
   title: string
   legs: CompiledLeg[]
   hiddenFlags: boolean[]
-  bbox: [number, number, number, number]
+  bbox: [minLat: number, minLon: number, maxLat: number, maxLon: number]
   center: LatLngTuple
   totalKm: number
 }

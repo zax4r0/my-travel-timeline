@@ -2,6 +2,8 @@ interface ReelBottomOverlayProps {
   routeRef: React.RefObject<HTMLSpanElement | null>
   subRef: React.RefObject<HTMLSpanElement | null>
   progressBarRef: React.RefObject<HTMLDivElement | null>
+  hasData?: boolean
+  visibleCount?: number
 }
 
 /**
@@ -13,7 +15,10 @@ export function ReelBottomOverlay({
   routeRef,
   subRef,
   progressBarRef,
+  hasData = false,
+  visibleCount = 0,
 }: ReelBottomOverlayProps) {
+  const noVisible = hasData && visibleCount === 0
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[420] bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pt-9 pb-3.5">
       <div className="min-w-0">
@@ -21,13 +26,13 @@ export function ReelBottomOverlay({
           ref={routeRef}
           className="block truncate text-[13.5px] leading-5 font-semibold tracking-[-0.01em] text-zinc-50"
         >
-          Ready to import
+          {noVisible ? 'No visible trips' : 'Ready to import'}
         </span>
         <span
           ref={subRef}
           className="block truncate font-mono text-[11px] leading-4 text-zinc-400"
         >
-          Upload Timeline.json to animate
+          {noVisible ? 'Adjust filters or enable trips in Studio' : 'Upload Timeline.json to animate'}
         </span>
       </div>
 

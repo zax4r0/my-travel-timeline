@@ -66,5 +66,5 @@ export const HUD_FONT_BY_ID: Record<HudFontId, HudFontSpec> = Object.fromEntries
 ) as Record<HudFontId, HudFontSpec>
 
 export function isValidHudFont(v: unknown): v is HudFontId {
-  return typeof v === 'string' && v in HUD_FONT_BY_ID
+  return typeof v === 'string' && Object.hasOwn(HUD_FONT_BY_ID, v)
 }

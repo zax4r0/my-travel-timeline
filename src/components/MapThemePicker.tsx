@@ -8,14 +8,15 @@ import { Button, SearchInput } from './ui/primitives'
 interface MapThemePickerProps {
   mapLayer: MapLayer
   disabled: boolean
+  side?: 'top' | 'bottom'
   onChange: (layer: MapLayer) => void
 }
 
 /**
- * Roomy searchable shadcn/ui Popover selector for all 12 verified zero-API-key map themes.
+ * Roomy searchable shadcn/ui Popover selector for all verified zero-API-key map themes.
  * Automatically scrolls the currently active theme into center view whenever opened.
  */
-export function MapThemePicker({ mapLayer, disabled, onChange }: MapThemePickerProps) {
+export function MapThemePicker({ mapLayer, disabled, side = 'top', onChange }: MapThemePickerProps) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const selectedItemRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -23,16 +24,24 @@ export function MapThemePicker({ mapLayer, disabled, onChange }: MapThemePickerP
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false)
     }
-    window.addEventListener('mousedown', onDown)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKeyDown)
     // Auto-scroll to the active theme immediately when opening the menu
     const rafId = requestAnimationFrame(() => {
       selectedItemRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' })
     })
     return () => {
-      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKeyDown)
       cancelAnimationFrame(rafId)
     }
   }, [open])
@@ -56,6 +65,8 @@ export function MapThemePicker({ mapLayer, disabled, onChange }: MapThemePickerP
         variant="outline"
         size="xs"
         disabled={disabled}
+        aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => setOpen((v) => !v)}
         title="Switch map theme"
         className="w-[122px] justify-between px-2.5"
@@ -64,18 +75,28 @@ export function MapThemePicker({ mapLayer, disabled, onChange }: MapThemePickerP
           <Layers className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
           <span className="truncate">{activeTheme.shortLabel}</span>
         </span>
-        <ChevronUp className={cn('h-3 w-3 shrink-0 text-zinc-500 transition-transform duration-200', open ? 'rotate-180' : '')} />
+        <ChevronUp
+          className={cn(
+            'h-3 w-3 shrink-0 text-zinc-500 transition-transform duration-200',
+            side === 'bottom' ? (open ? '' : 'rotate-180') : open ? 'rotate-180' : '',
+          )}
+        />
       </Button>
 
       {open && !disabled ? (
-        <div className="animate-popover-in absolute bottom-11 left-0 z-[700] w-[min(92vw,372px)] rounded-xl border border-zinc-800 bg-zinc-950/98 p-3 shadow-2xl backdrop-blur-xl">
+        <div
+          className={cn(
+            'animate-popover-in absolute z-[700] w-[min(92vw,372px)] rounded-xl border border-zinc-800 bg-zinc-950/98 p-3 shadow-2xl backdrop-blur-xl',
+            side === 'bottom' ? 'top-11 right-0' : 'bottom-11 left-0',
+          )}
+        >
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search 12 free map themes..."
+            placeholder={`Search ${MAP_THEMES.length} free map themes...`}
             className="mb-2.5"
           />
-          <div className="panel-scroll flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1">
+          <div role="listbox" aria-label="Map themes" className="panel-scroll flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1">
             {filtered.map((t) => {
               const selected = t.id === mapLayer
               return (
@@ -83,6 +104,8 @@ export function MapThemePicker({ mapLayer, disabled, onChange }: MapThemePickerP
                   key={t.id}
                   ref={selected ? selectedItemRef : undefined}
                   type="button"
+                  role="option"
+                  aria-selected={selected}
                   onClick={() => {
                     onChange(t.id)
                     setOpen(false)

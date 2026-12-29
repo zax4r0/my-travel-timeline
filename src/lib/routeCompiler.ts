@@ -1,9 +1,11 @@
-import { assignOverlapAwareColors, generateUniqueColor } from './data'
+import { assignOverlapAwareColors } from './data'
 import {
   buildCumDist,
   buildFlightArc,
   computeBBox,
   haversineKm,
+  isValidContinuousLatLng,
+  normalizeLng,
   sanitizeAndDedupe,
   smoothChaikin,
   unwrapDeltaLng,
@@ -13,12 +15,14 @@ import { matchNearestAirport } from './placeGazetteer'
 import { roadRouteKey, type RoadCacheEntry } from './roadRouter'
 import type { CompiledLeg, LatLngTuple, TravelLeg } from './types'
 
+export const MAX_ROAD_BRIDGE_KM = 1200
+
 /**
  * Build a smart continuity bridge from `prevAnchor` to `nextStart` so the animated
  * line NEVER cuts or jumps AND NEVER draws weird straight lines across land:
  *  1. If a real OSRM road exists in `roadCache`, traces the ACTUAL HIGHWAY!
- *  2. If no road exists (ocean/long distance) or > 200 km without road, draws a clean elevated flight arc!
- *  3. Only very short urban connectors (< 1.5 km) use direct linear interpolation.
+ *  2. If no road exists (ocean/long distance) >= 30 km or > 90 km without road, draws a clean elevated flight arc!
+ *  3. Only very short urban connectors (< 1.5 km) or short noroute gaps (< 30 km) use direct linear interpolation.
  */
 function buildContinuityBridge(
   prevAnchor: LatLngTuple,
@@ -29,7 +33,7 @@ function buildContinuityBridge(
   if (gapKm < 0.02) return []
 
   // Check cached real road geometry first (forward or reverse)
-  if (roadCache && gapKm <= 1200) {
+  if (roadCache && gapKm <= MAX_ROAD_BRIDGE_KM) {
     const fwd = roadCache.get(roadRouteKey(prevAnchor, nextStart))
     const rev = !fwd ? roadCache.get(roadRouteKey(nextStart, prevAnchor)) : undefined
     const hit = fwd || rev
@@ -37,7 +41,7 @@ function buildContinuityBridge(
       const roadPts = fwd ? hit.pts : [...hit.pts].reverse()
       return [prevAnchor, ...roadPts.slice(1, -1)]
     }
-    if (hit && hit.type === 'noroute') {
+    if (hit && hit.type === 'noroute' && gapKm >= 30) {
       const steps = Math.max(20, Math.min(54, Math.round(gapKm / 65)))
       const arc = buildFlightArc(prevAnchor, nextStart, steps)
       return arc.length > 1 ? arc.slice(0, -1) : [prevAnchor]
@@ -75,10 +79,11 @@ export function buildCurveCoords(
   const cleaned = sanitizeAndDedupe(leg.coords || [])
   if (cleaned.length < 2) return cleaned
 
-  // Guarantee EVERY flight arc takes off & lands strictly Airport -> Airport
+  // Edge-case invariant: every FLYING leg must strictly take off & land on real airport coords.
+  // Radius 120 km matches smartCurator/useDatasetLoader so short airplane-mode hops never lose snapping.
   if (leg.mode === 'FLYING') {
-    const nearS = matchNearestAirport(cleaned[0], 75)
-    const nearE = matchNearestAirport(cleaned[cleaned.length - 1], 75)
+    const nearS = matchNearestAirport(cleaned[0], 120)
+    const nearE = matchNearestAirport(cleaned[cleaned.length - 1], 120)
     if (nearS && (!nearE || nearS.label !== nearE.label)) cleaned[0] = [nearS.lat, nearS.lng]
     if (nearE && (!nearS || nearE.label !== nearS.label)) cleaned[cleaned.length - 1] = [nearE.lat, nearE.lng]
   }
@@ -146,7 +151,9 @@ export function compileHiddenLegsFast(legs: TravelLeg[]): {
 
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]
-    const raw = leg.coords || []
+    const raw = (leg.coords || []).filter(
+      (p): p is LatLngTuple => Array.isArray(p) && isValidContinuousLatLng(p[0], p[1]),
+    )
     let dense: LatLngTuple[]
     if (raw.length <= 18) {
       dense = raw
@@ -158,7 +165,7 @@ export function compileHiddenLegsFast(legs: TravelLeg[]): {
       dense[17] = raw[raw.length - 1]
     }
     const bbox = computeBBox(dense)
-    totalKm += leg.km
+    totalKm += Number.isFinite(leg.km) ? Math.max(0, leg.km) : 0
     compiled[i] = {
       ...leg,
       idx: i,
@@ -201,22 +208,24 @@ export function compileVisibleLegs(
 
   const compiled: CompiledLeg[] = legs.map((leg, i) => {
     const dense = buildCurveCoords(leg, chainContinuous ? prevAnchor : null, roadCache)
-    if (dense.length > 0) prevAnchor = dense[dense.length - 1]
+    if (dense.length > 0) {
+      const last = dense[dense.length - 1]
+      prevAnchor = [last[0], normalizeLng(last[1])]
+    }
     const cum = buildCumDist(dense)
     const geoLen = cum.length > 0 ? cum[cum.length - 1] : 0
     const bbox = computeBBox(dense)
 
-    const duration = durations[i] ?? 1.0
+    const rawDur = durations[i]
+    const duration = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 1.0
+    const safeKm = Number.isFinite(leg.km) ? Math.max(0, leg.km) : 0
     const startTime = accTime
     const prevKm = accKm
     accTime += duration
-    accKm += leg.km
-
-    const color = generateUniqueColor(i)
+    accKm += safeKm
 
     return {
       ...leg,
-      color,
       idx: i,
       dense,
       cum,

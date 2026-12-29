@@ -90,12 +90,13 @@ function PrivacyRoute() {
             <strong>Technical &amp; Network Metadata:</strong> Whenever your browser loads the
             site, self-hosted assets, or third-party APIs/tiles, the hosting server or third-party
             provider automatically receives standard HTTP request data such as your IP address,
-            browser/device type (`User-Agent`), timestamp, requested URL, and `Referer` header.
+            browser/device type (<code>User-Agent</code>), timestamp, requested URL, and{' '}
+            <code>Referer</code> header.
           </li>
           <li>
             <strong>User Preferences &amp; Studio Inputs:</strong> Editable timeline title,
             selected map theme, HUD font, aspect ratio, filter thresholds, manual trip overrides,
-            and feature toggles stored locally in `localStorage`.
+            and feature toggles stored locally in <code>localStorage</code>.
           </li>
           <li>
             <strong>No First-Party Selling, Profiling, or Ad Tracking:</strong> We do not sell,
@@ -197,8 +198,11 @@ function PrivacyRoute() {
         <h2>6. Browser Storage &amp; Cookies</h2>
         <p>
           We set <strong>zero first-party advertising, tracking, or analytics cookies</strong>. We
-          use browser `IndexedDB` and `localStorage` solely to keep your imported timeline, Studio
-          preferences, and API lookup caches on your device. See our full inventory in the{' '}
+          use browser <code>IndexedDB</code> and <code>localStorage</code> solely to keep your
+          imported timeline, Studio preferences, and API lookup caches on your device. Our Service
+          Worker caches static app assets, public map tiles (<code>travel-timeline-tiles-v1</code>),
+          and HTML pages (<code>travel-timeline-pages-v1</code>) — coordinate-lookup API responses
+          are <strong>not</strong> cached by the Service Worker. See our full inventory in the{' '}
           <Link to="/cookies" className="text-cyan-300 underline underline-offset-2">
             Cookie &amp; Storage Policy
           </Link>
@@ -218,8 +222,10 @@ function PrivacyRoute() {
             / Export panel (which removes the saved dataset from IndexedDB and clears preferences).
           </li>
           <li>
-            Clearing site data (`Cookies and site data` / `IndexedDB` / `Local storage`) in your
-            browser settings to also remove all cached geocoding, road, and building footprint keys.
+            Clearing site data (<code>Cookies and site data</code> / <code>IndexedDB</code> /{' '}
+            <code>Local storage</code> / <code>Cache storage</code>) in your browser settings to
+            also remove all cached geocoding, road, building footprint, and Service Worker tile/page
+            caches.
           </li>
         </ul>
         <p>
@@ -260,11 +266,12 @@ function PrivacyRoute() {
       <section id="security" className="scroll-mt-24">
         <h2>10. Security &amp; Sensitive Data Caution</h2>
         <p>
-          All API requests use HTTPS. However, browser-side `IndexedDB` and `localStorage` are{' '}
-          <strong>not encrypted by default</strong>. Anyone with access to your unlocked device,
-          browser profile, or malicious browser extensions may be able to read locally saved
-          location data. Do <strong>not</strong> use this tool with sensitive location files on
-          shared or public computers, or remember to clear site data before leaving.
+          All API requests use HTTPS. However, browser-side <code>IndexedDB</code> and{' '}
+          <code>localStorage</code> are <strong>not encrypted by default</strong>. Anyone with
+          access to your unlocked device, browser profile, or malicious browser extensions may be
+          able to read locally saved location data. Do <strong>not</strong> use this tool with
+          sensitive location files on shared or public computers, or remember to clear site data
+          before leaving.
         </p>
         <p>
           We do not offer “zero-knowledge” or legal-grade anonymization. Always review exported

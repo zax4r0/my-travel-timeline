@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Lock, SlidersHorizontal, X } from 'lucide-react'
 import { cn } from '../lib/cn'
@@ -66,8 +67,12 @@ interface SidePanelProps {
   onApplySmartSuggestion: () => void
   outroClusters: OutroCluster[]
   selectedOutroClusters: string[]
-  onToggleOutroCluster: (clusterId: string) => void
-  onPreviewOutro: () => void
+  onToggleOutroCluster: (clusterId: string) => string[]
+  onPreviewOutro: (overrides?: {
+    outroStyle?: OutroStyle
+    outroBackdrop?: OutroBackdrop
+    selectedOutroClusters?: string[]
+  }) => void
   preloadStatus: PreloadStatus
   isRecording: boolean
   onStartRecordReel: () => void
@@ -120,15 +125,45 @@ export function SidePanel(props: SidePanelProps) {
     onToggleLeg, onResetLegOverride, onSetLegCustomDuration, onJumpToLeg,
   } = props
 
-  if (cleanMode) return null
+  const [isMobile, setIsMobile] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const mq = window.matchMedia('(max-width: 1023px)')
+    const sync = () => setIsMobile(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (!mobileOpen || (!isMobile && !fullScreen)) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCloseMobile()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mobileOpen, isMobile, fullScreen, onCloseMobile])
+
+  const isOffScreenMobile = !fullScreen && isMobile && !mobileOpen
+  const isHidden = cleanMode || isOffScreenMobile
+  const useDialogRole = !fullScreen && isMobile && mobileOpen && !cleanMode
 
   return (
     <aside
+      role={useDialogRole ? 'dialog' : undefined}
+      aria-modal={useDialogRole || undefined}
+      aria-hidden={isHidden || undefined}
+      inert={isHidden || undefined}
       aria-label="Trip Breakdown, Reel Studio and Pattern Controls"
       className={cn(
         'fixed top-0 right-0 bottom-0 z-[650] flex h-full w-[min(94vw,436px)] shrink-0 flex-col overflow-hidden border-l border-zinc-800 bg-zinc-950 transition-transform duration-300 ease-out lg:w-[436px]',
         fullScreen ? 'translate-x-0 shadow-2xl' : 'shadow-2xl lg:static lg:shadow-none',
         !fullScreen && (mobileOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'),
+        cleanMode ? 'hidden' : '',
       )}
     >
       {/* Fixed-height header with inline lock status pill (0 vertical shift when playing/pausing!) */}
@@ -166,7 +201,7 @@ export function SidePanel(props: SidePanelProps) {
 
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-3.5 px-4 pt-3.5 pb-6">
-          <div className={isLocked ? 'pointer-events-none opacity-50' : ''}>
+          <div inert={isLocked || undefined} className={isLocked ? 'pointer-events-none opacity-50' : ''}>
             <UploadSection
               onImportFile={props.onImportFile}
               onExportTimeline={props.onExportTimeline}
@@ -209,7 +244,7 @@ export function SidePanel(props: SidePanelProps) {
             onCancelRecordReel={props.onCancelRecordReel}
           />
 
-          <div className={isLocked ? 'pointer-events-none opacity-50' : ''}>
+          <div inert={isLocked || undefined} className={isLocked ? 'pointer-events-none opacity-50' : ''}>
             <PatternsSection
               patterns={props.patterns}
               patternAutoHide={props.patternAutoHide}
@@ -225,7 +260,7 @@ export function SidePanel(props: SidePanelProps) {
 
           {/* Min Distance Slider */}
           <SectionCard className={cn('px-3.5 py-3 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
-            <div className="flex flex-col gap-2.5">
+            <div inert={isLocked || undefined} className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2 text-[13px] leading-5">
                 <label
                   htmlFor="min-distance-slider"
@@ -249,21 +284,22 @@ export function SidePanel(props: SidePanelProps) {
                 onChange={(e) => onMinDistanceChange(Number(e.target.value))}
                 className="h-1.5 w-full cursor-pointer accent-zinc-100"
               />
-              <div className="grid grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-6 gap-1">
                 {[0, 10, 25, 50, 150, 300].map((preset) => (
                   <button
                     key={preset}
                     type="button"
                     disabled={isLocked}
+                    aria-pressed={minDistanceKm === preset}
                     onClick={() => onMinDistanceChange(preset)}
                     className={cn(
-                      'cursor-pointer rounded-md border py-1 font-mono text-[11px] leading-4 font-medium transition-colors',
+                      'cursor-pointer rounded-md border py-1 font-mono text-[10.5px] leading-4 font-medium transition-colors whitespace-nowrap',
                       minDistanceKm === preset
                         ? 'border-zinc-400 bg-zinc-800 text-zinc-50'
                         : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200',
                     )}
                   >
-                    {preset === 0 ? 'Off' : `${preset}k`}
+                    {preset === 0 ? 'Off' : `${preset} km`}
                   </button>
                 ))}
               </div>
@@ -278,7 +314,10 @@ export function SidePanel(props: SidePanelProps) {
             </span>
           </div>
 
-          <div className={cn('flex items-center gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
+          <div
+            inert={isLocked || undefined}
+            className={cn('flex items-center gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}
+          >
             <select
               aria-label="Year Filter"
               disabled={isLocked}
@@ -303,6 +342,7 @@ export function SidePanel(props: SidePanelProps) {
           </div>
 
           <div
+            inert={isLocked || undefined}
             className={cn(
               'flex flex-wrap items-center justify-between gap-2',
               isLocked ? 'pointer-events-none opacity-50' : '',
@@ -318,6 +358,7 @@ export function SidePanel(props: SidePanelProps) {
                   key={lf.key}
                   type="button"
                   disabled={isLocked}
+                  aria-pressed={listFilter === lf.key}
                   onClick={() => onListFilterChange(lf.key)}
                   className={cn(
                     'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
@@ -333,7 +374,10 @@ export function SidePanel(props: SidePanelProps) {
             </span>
           </div>
 
-          <div className={cn('grid grid-cols-4 gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
+          <div
+            inert={isLocked || undefined}
+            className={cn('grid grid-cols-4 gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}
+          >
             <Button variant="outline" size="xs" disabled={isLocked} onClick={onSelectAll}>
               All On
             </Button>
@@ -350,6 +394,7 @@ export function SidePanel(props: SidePanelProps) {
 
           <VirtualizedTripsList
             filteredLegs={filteredLegs}
+            scrollResetKey={`${yearFilter}|${listFilter}|${searchQuery}`}
             compiledDurationMap={compiledDurationMap}
             legDurationOverrides={legDurationOverrides}
             getVisibility={getVisibility}

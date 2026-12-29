@@ -38,6 +38,10 @@ function lngToNormX(lng: number): number {
 function normXToLng(nx: number): number {
   return (((nx % 1) + 1) % 1) * 360 - 180
 }
+function wrapNormXNear(x: number, ref: number): number {
+  if (!Number.isFinite(x) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((x - ref + 0.5) % 1) + 1) % 1 - 0.5)
+}
 
 function findLegIndex(legs: CompiledLeg[], t: number): number {
   let idx = 0
@@ -128,21 +132,44 @@ export function precomputeCameraTrack(
   manualKeyframes: ZoomKeyframe[] = [],
   overviewMode = false,
 ): PrecomputedCameraTrack {
+  // Defensive viewport & input guards (protects against collapsed/hidden flex containers or NaN props)
+  const safeW = Number.isFinite(viewportW) && viewportW > 40 ? viewportW : 360
+  const safeH = Number.isFinite(viewportH) && viewportH > 40 ? viewportH : 640
+  const safeManual = Array.isArray(manualKeyframes) ? manualKeyframes : []
   const keyframes: PrecomputedCameraKeyframe[] = []
   let totalDuration = 0
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]
-    const plan = planSmartLegCamera(legs, i, viewportW, viewportH)
-    const capZ = overviewMode ? (leg.mode === 'FLYING' ? 5.6 : 8.6) : MAX_ZOOM
-    const safe = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(plan.cruiseZoom, capZ))
+    const plan = planSmartLegCamera(legs, i, safeW, safeH)
+    // In Map View (overviewMode), keep normal drives/flights calm while letting loops zoom in closer
+    const chordKm =
+      leg.dense.length >= 2
+        ? Math.max(0.15, Math.hypot((leg.dense[leg.dense.length - 1][0] - leg.dense[0][0]) * 111, (leg.dense[leg.dense.length - 1][1] - leg.dense[0][1]) * 100))
+        : Math.max(0.15, leg.km)
+    const isLoop =
+      leg.patternHint === 'closed-loops' ||
+      Boolean(leg.patternHint?.startsWith('dest-loops-')) ||
+      (leg.mode !== 'FLYING' && chordKm < 3.0 && leg.km >= 1.2) ||
+      leg.km / chordKm >= (leg.mode === 'FLYING' ? 1.55 : 1.65)
+    const capZ = overviewMode
+      ? leg.mode === 'FLYING'
+        ? isLoop
+          ? 7.8
+          : 5.6
+        : isLoop
+          ? 11.4
+          : 8.6
+      : MAX_ZOOM
+    const safe = fitBBoxTarget(leg.bbox, safeW, safeH, Math.min(plan.cruiseZoom, capZ))
+    const rawZ = Math.min(plan.cruiseZoom, safe.zoom, capZ)
     keyframes.push({
-      lat: clamp(plan.anchorLat, -82, 82),
-      lng: clamp(plan.anchorLng, -180, 180),
-      zoom: clamp(Math.min(plan.cruiseZoom, safe.zoom, capZ), MIN_ZOOM, MAX_ZOOM),
-      startTime: leg.startTime,
-      duration: leg.duration,
+      lat: clamp(Number.isFinite(plan.anchorLat) ? plan.anchorLat : 20, -82, 82),
+      lng: clamp(Number.isFinite(plan.anchorLng) ? plan.anchorLng : 0, -180, 180),
+      zoom: clamp(Number.isFinite(rawZ) ? rawZ : 5, MIN_ZOOM, MAX_ZOOM),
+      startTime: Number.isFinite(leg.startTime) ? leg.startTime : 0,
+      duration: Number.isFinite(leg.duration) && leg.duration > 0 ? leg.duration : 1,
     })
-    totalDuration = Math.max(totalDuration, leg.startTime + leg.duration)
+    totalDuration = Math.max(totalDuration, keyframes[i].startTime + keyframes[i].duration)
   }
 
   const sampleCount = Math.max(2, Math.ceil(totalDuration * BAKE_HZ) + 1)
@@ -164,23 +191,17 @@ export function precomputeCameraTrack(
 
     let xNow = lngToNormX(tipNow.lng)
     if (s > 0) {
-      const prev = tipNX[s - 1]
-      while (xNow - prev > 0.5) xNow -= 1
-      while (xNow - prev < -0.5) xNow += 1
+      xNow = wrapNormXNear(xNow, tipNX[s - 1])
     }
     tipNX[s] = xNow
     tipNY[s] = latToNormY(tipNow.lat)
 
     // Predictive drone center: mostly tracks slightly ahead of the tracer, softly leaning into leg center
-    let xAhead = lngToNormX(tipAhead.lng)
-    while (xAhead - xNow > 0.5) xAhead -= 1
-    while (xAhead - xNow < -0.5) xAhead += 1
+    const xAhead = wrapNormXNear(lngToNormX(tipAhead.lng), xNow)
     const yAhead = latToNormY(tipAhead.lat)
 
     const kf = keyframes[tipNow.legIdx]
-    let xCenter = lngToNormX(kf.lng)
-    while (xCenter - xNow > 0.5) xCenter -= 1
-    while (xCenter - xNow < -0.5) xCenter += 1
+    const xCenter = wrapNormXNear(lngToNormX(kf.lng), xNow)
     const yCenter = latToNormY(kf.lat)
 
     // Flights use flat takeoff & landing close-up holds so airport climb, approach & go-around
@@ -211,13 +232,14 @@ export function precomputeCameraTrack(
   }
 
   // 1b. Blend user manual zoom-only keyframes smoothly into the auto curve before stabilization
-  if (manualKeyframes.length > 0) {
+  if (safeManual.length > 0) {
     const legMap = new Map<string, CompiledLeg>()
     for (let i = 0; i < legs.length; i++) legMap.set(legs[i].id, legs[i])
-    const resolved = manualKeyframes
+    const resolved = safeManual
       .map((kf) => {
+        if (!kf || typeof kf.legId !== 'string' || !Number.isFinite(kf.zoom) || !Number.isFinite(kf.u)) return null
         const leg = legMap.get(kf.legId)
-        if (!leg) return null
+        if (!leg || leg.duration <= 0) return null
         const tKf = leg.startTime + clamp(kf.u, 0, 1) * leg.duration
         return { s: Math.round(tKf * BAKE_HZ), zoom: clamp(kf.zoom, MIN_ZOOM, MAX_ZOOM) }
       })

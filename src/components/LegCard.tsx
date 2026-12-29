@@ -33,7 +33,7 @@ interface LegCardProps {
   onJump: (legId: string) => void
 }
 
-const HIGHLIGHT_STEPS = [1.5, 2.0, 2.5, 3.0, 0.5] as const
+const HIGHLIGHT_STEPS = [0.5, 1.5, 2.0, 2.5, 3.0] as const
 
 /**
  * Memoized shadcn/ui Trip Breakdown card with Lucide mode icons, weather badge,
@@ -87,9 +87,18 @@ export const LegCard = memo(function LegCard({
       </div>
 
       <div
-        className="min-w-0 flex-1 cursor-pointer"
+        role="button"
+        tabIndex={0}
+        className="min-w-0 flex-1 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
         title="Click to jump to this trip"
         onClick={() => onJump(leg.id)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onJump(leg.id)
+          }
+        }}
       >
         <div
           className={cn(

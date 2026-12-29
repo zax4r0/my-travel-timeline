@@ -28,7 +28,7 @@ function buildFreeRasterTiles(mapLayer: MapLayer): { tiles: string[]; maxzoom: n
   }
   return {
     tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-    maxzoom: 16,
+    maxzoom: getSourceMaxZoom('esri-satellite'),
   }
 }
 
@@ -124,6 +124,8 @@ export class MapLibre3DEngine {
   private currentLayer: MapLayer = 'satellite'
   private destroyed = false
   private ready = false
+  private contextLost = false
+  private cleanupListeners: (() => void) | null = null
 
   public async mount(container: HTMLElement, mapLayer: MapLayer, onFrame?: () => void): Promise<boolean> {
     this.currentLayer = mapLayer
@@ -146,6 +148,22 @@ export class MapLibre3DEngine {
         },
       })
       this.map = map
+      const canvas = map.getCanvas()
+      const onContextLost = () => {
+        this.contextLost = true
+        this.ready = false
+      }
+      const onContextRestored = () => {
+        this.contextLost = false
+        this.ready = true
+        onFrame?.()
+      }
+      canvas?.addEventListener('webglcontextlost', onContextLost, false)
+      canvas?.addEventListener('webglcontextrestored', onContextRestored, false)
+      this.cleanupListeners = () => {
+        canvas?.removeEventListener('webglcontextlost', onContextLost, false)
+        canvas?.removeEventListener('webglcontextrestored', onContextRestored, false)
+      }
       map.on('render', () => {
         if (!this.destroyed) {
           this.ready = true
@@ -172,7 +190,7 @@ export class MapLibre3DEngine {
   }
 
   public isReady(): boolean {
-    if (!this.map || !this.ready || this.destroyed) return false
+    if (!this.map || !this.ready || this.destroyed || this.contextLost) return false
     const c = this.map.getCanvas()
     return Boolean(c && c.width > 0 && c.height > 0)
   }
@@ -203,7 +221,10 @@ export class MapLibre3DEngine {
       : zoom <= 6
         ? clamp((zoom - 2.5) * 3.5, 0, 14)
         : clamp(14 + (zoom - 6) * 5.2, 14, 56)
-    const bearing = isOutro ? 0 : Math.sin(pulsePhase * 0.25) * (zoom > 11 ? 14 : 5)
+    const tBear = clamp((zoom - 10) / 2, 0, 1)
+    const smoothBear = tBear * tBear * (3 - 2 * tBear)
+    const bearingAmp = 5 + smoothBear * 9
+    const bearing = isOutro ? 0 : Math.sin(pulsePhase * 0.25) * bearingAmp
 
     try {
       this.map.jumpTo({ center: [lng, lat], zoom: mlZoom, pitch, bearing })
@@ -229,6 +250,9 @@ export class MapLibre3DEngine {
   public dispose(): void {
     this.destroyed = true
     this.ready = false
+    this.contextLost = false
+    this.cleanupListeners?.()
+    this.cleanupListeners = null
     try {
       this.map?.remove()
     } catch {

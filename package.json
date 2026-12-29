@@ -6,6 +6,7 @@
     "dev": "vite dev",
     "build": "vite build && bun scripts/build-sw.mjs",
     "start": "vite preview",
+    "serve": "bun run build && vite preview --host 0.0.0.0 --port 4173",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

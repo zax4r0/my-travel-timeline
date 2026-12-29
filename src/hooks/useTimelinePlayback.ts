@@ -64,7 +64,6 @@ export function useTimelinePlayback({
 
   const hudDistRef = useRef<HTMLDivElement | null>(null)
   const hudMonthRef = useRef<HTMLDivElement | null>(null)
-  const hudDotRef = useRef<HTMLSpanElement | null>(null)
   const hudTextRef = useRef<HTMLSpanElement | null>(null)
   const hudSubRef = useRef<HTMLSpanElement | null>(null)
   const frameFillRef = useRef<HTMLDivElement | null>(null)
@@ -82,6 +81,8 @@ export function useTimelinePlayback({
   const activeIdxRef = useRef(-1)
   const fittedIdxRef = useRef(-1)
   const finaleRef = useRef(false)
+  const rafIdRef = useRef(0)
+  const tickRef = useRef<(ts: number) => void>(() => {})
 
   const compiledRef = useRef(compiled)
   const hiddenRef = useRef(hiddenCompiled)
@@ -112,109 +113,147 @@ export function useTimelinePlayback({
   isRecordingRef.current = isRecording
   speedRef.current = speed
 
+  const kickLoop = useCallback(() => {
+    if (rafIdRef.current) return
+    lastTsRef.current = 0
+    rafIdRef.current = requestAnimationFrame((ts) => tickRef.current(ts))
+  }, [])
+
   const finishRecording = useCallback(() => {
     if (recorderRef.current) {
       const session = recorderRef.current
       recorderRef.current = null
       isRecordingRef.current = false
       setIsRecording(false)
+      mapHandleRef.current?.cancelRecordingResize?.()
       session.stop()
     }
-  }, [])
+  }, [mapHandleRef])
 
-  const renderFrame = useCallback((t: number, dt: number, forceSnapCamera = false) => {
-    const legs = compiledRef.current
-    const hidden = hiddenRef.current
-    const dur = totalDurRef.current
-    const kmTotal = totalKmRef.current
-    const grandKm = grandKmRef.current
-    const count = legs.length
+  const renderFrame = useCallback(
+    (
+      t: number,
+      dt: number,
+      forceSnapCamera = false,
+      overrides?: {
+        outroStyle?: OutroStyle
+        outroBackdrop?: OutroBackdrop
+        selectedOutroClusters?: string[]
+      },
+    ) => {
+      const legs = compiledRef.current
+      const hidden = hiddenRef.current
+      const dur = totalDurRef.current
+      const kmTotal = totalKmRef.current
+      const grandKm = grandKmRef.current
+      const count = legs.length
+      const effOutroStyle = overrides?.outroStyle ?? outroStyleRef.current
+      const effOutroBackdrop = overrides?.outroBackdrop ?? outroBackdropRef.current
+      const effSelectedClusters = overrides?.selectedOutroClusters ?? selectedClustersRef.current
 
-    const syncHud = (dist: string, month: string, caption: string, dotColor: string, counter: string, subText?: string) => {
-      if (hudDistRef.current) hudDistRef.current.textContent = dist
-      if (hudMonthRef.current) hudMonthRef.current.textContent = month
-      if (hudDotRef.current) hudDotRef.current.style.background = dotColor
-      if (hudTextRef.current) hudTextRef.current.textContent = caption
-      if (hudSubRef.current && subText !== undefined) hudSubRef.current.textContent = subText
-      if (counterRef.current) counterRef.current.textContent = counter
-      return isRecordingRef.current
-        ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor, hudFont: hudFontRef.current } satisfies CanvasHudSnapshot)
-        : null
-    }
-    if (count === 0 || dur <= 0) {
-      syncHud('0 km', 'Upload Timeline.json', 'Ready to import', '#22d3ee', '0/0', 'Upload Timeline.json to animate')
-      if (fillRef.current) fillRef.current.style.width = '0%'
-      if (thumbRef.current) thumbRef.current.style.left = '0%'
-      if (frameFillRef.current) frameFillRef.current.style.width = '0%'
-      mapHandleRef.current?.drawFrame({
-        legs: [], hiddenLegs: [], outroClusters: [], selectedOutroClusters: [],
-        activeIdx: -1, easedProgress: 0, isFinished: false, finaleAlpha: 0, pulsePhase: 0, dt,
-        allowCameraStep: false, hudOverlay: null,
-      })
-      return
-    }
-
-    const pct = Math.min(100, Math.max(0, (t / dur) * 100))
-    if (fillRef.current) fillRef.current.style.width = `${pct}%`
-    if (thumbRef.current) thumbRef.current.style.left = `${pct}%`
-    if (frameFillRef.current) frameFillRef.current.style.width = `${pct}%`
-
-    if (t >= dur) {
-      const finaleAlpha = smootherstep(Math.min(1, Math.max(0, t - dur) / 0.45))
-      const displayKm = kmTotal + (grandKm - kmTotal) * finaleAlpha
-      const monthText = legs[0].month === legs[count - 1].month ? legs[0].month : `${legs[0].month} – ${legs[count - 1].month}`
-      const captionText =
-        hidden.length > 0
-          ? `Full Timeline · ${count + hidden.length} trips (incl. ${hidden.length} hidden) · ${formatKm(grandKm)}`
-          : `Full Timeline · ${count} trips complete · ${formatKm(kmTotal)}`
-
-      if (!finaleRef.current) {
-        finaleRef.current = true
-        activeIdxRef.current = -1
-        setActiveLegId(null)
-        mapHandleRef.current?.choreographFinale(mergeBBoxes([...legs, ...hidden].map((l) => l.bbox)))
+      const syncHud = (dist: string, month: string, caption: string, dotColor: string, counter: string, subText?: string) => {
+        if (hudDistRef.current) hudDistRef.current.textContent = dist
+        if (hudMonthRef.current) hudMonthRef.current.textContent = month
+        if (hudTextRef.current) hudTextRef.current.textContent = caption
+        if (hudSubRef.current && subText !== undefined) hudSubRef.current.textContent = subText
+        if (counterRef.current) counterRef.current.textContent = counter
+        return isRecordingRef.current
+          ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor, hudFont: hudFontRef.current } satisfies CanvasHudSnapshot)
+          : null
+      }
+      if (count === 0 || dur <= 0) {
+        syncHud('0 km', 'Upload Timeline.json', 'Ready to import', '#22d3ee', '0/0', 'Upload Timeline.json to animate')
+        if (fillRef.current) fillRef.current.style.width = '0%'
+        if (thumbRef.current) thumbRef.current.style.left = '0%'
+        if (frameFillRef.current) frameFillRef.current.style.width = '0%'
+        mapHandleRef.current?.drawFrame({
+          legs: [], hiddenLegs: [], outroClusters: [], selectedOutroClusters: [],
+          activeIdx: -1, easedProgress: 0, isFinished: false, finaleAlpha: 0, pulsePhase: 0, dt,
+          allowCameraStep: false, hudOverlay: null,
+        })
+        return
       }
 
-      const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`, `${count} legs · ${formatKm(displayKm)}`)
+      const pct = Math.min(100, Math.max(0, (t / dur) * 100))
+      if (fillRef.current) fillRef.current.style.width = `${pct}%`
+      if (thumbRef.current) thumbRef.current.style.left = `${pct}%`
+      if (frameFillRef.current) frameFillRef.current.style.width = `${pct}%`
+
+      if (t >= dur) {
+        const finaleAlpha = smootherstep(Math.min(1, Math.max(0, t - dur) / 0.45))
+        const displayKm = kmTotal + (grandKm - kmTotal) * finaleAlpha
+        const monthText = legs[0].month === legs[count - 1].month ? legs[0].month : `${legs[0].month} – ${legs[count - 1].month}`
+        const captionText =
+          hidden.length > 0
+            ? `Full Timeline · ${count + hidden.length} trips (incl. ${hidden.length} hidden) · ${formatKm(grandKm)}`
+            : `Full Timeline · ${count} trips complete · ${formatKm(kmTotal)}`
+
+        if (!finaleRef.current) {
+          finaleRef.current = true
+          activeIdxRef.current = -1
+          setActiveLegId(null)
+          mapHandleRef.current?.choreographFinale(mergeBBoxes([...legs, ...hidden].map((l) => l.bbox)))
+        }
+
+        const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`, `${count} legs · ${formatKm(displayKm)}`)
+        mapHandleRef.current?.drawFrame({
+          legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: effSelectedClusters,
+          outroStyle: effOutroStyle, outroBackdrop: effOutroBackdrop,
+          activeIdx: count, easedProgress: 1, isFinished: true, finaleAlpha,
+          pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
+        })
+        return
+      }
+
+      let idx = 0
+      for (let i = 0; i < count; i++) {
+        if (t >= legs[i].startTime) idx = i
+        else break
+      }
+      const leg = legs[idx]
+      const rawProg = Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration))
+      const eased = legEaseProgress(legs, idx, rawProg)
+
+      if (idx !== activeIdxRef.current) {
+        activeIdxRef.current = idx
+        setActiveLegId(leg.id)
+      }
+      if (idx !== fittedIdxRef.current || forceSnapCamera) {
+        fittedIdxRef.current = idx
+        finaleRef.current = false
+        mapHandleRef.current?.choreographLeg(legs, idx, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
+      }
+
+      const modeLabel =
+        leg.mode === 'FLYING'
+          ? 'Flight'
+          : leg.transport === 'train'
+            ? 'Rail'
+            : leg.transport === 'walk'
+              ? 'Walk'
+              : leg.transport === 'run'
+                ? 'Run'
+                : leg.transport === 'bike'
+                  ? 'Ride'
+                  : leg.transport === 'motorcycle'
+                    ? 'Moto'
+                    : leg.transport === 'ferry'
+                      ? 'Ferry'
+                      : leg.transport === 'bus'
+                        ? 'Bus'
+                        : 'Drive'
+      const routeTitle = leg.cityStart && leg.cityEnd ? `${modeLabel} · ${leg.cityStart} → ${leg.cityEnd}` : leg.label
+      const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, routeTitle, leg.color, `${idx + 1}/${count}`, `+${formatKm(leg.km)} · ${leg.month}`)
       mapHandleRef.current?.drawFrame({
-        legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
-        outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
-        activeIdx: count, easedProgress: 1, isFinished: true, finaleAlpha,
-        pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
+        legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: effSelectedClusters,
+        outroStyle: effOutroStyle, outroBackdrop: effOutroBackdrop,
+        activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
+        pulsePhase: pulsePhaseRef.current, dt, speed: isRecordingRef.current ? 1 : speedRef.current,
+        isPlaying: isPlayingRef.current, allowCameraStep: true, currentTimeSec: t, hudOverlay,
       })
-      return
-    }
-
-    let idx = 0
-    for (let i = 0; i < count; i++) {
-      if (t >= legs[i].startTime) idx = i
-      else break
-    }
-    const leg = legs[idx]
-    const rawProg = Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration))
-    const eased = legEaseProgress(legs, idx, rawProg)
-
-    if (idx !== activeIdxRef.current) {
-      activeIdxRef.current = idx
-      setActiveLegId(leg.id)
-    }
-    if (idx !== fittedIdxRef.current || forceSnapCamera) {
-      fittedIdxRef.current = idx
-      finaleRef.current = false
-      mapHandleRef.current?.choreographLeg(legs, idx, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
-    }
-
-    const modeLabel = leg.mode === 'FLYING' ? 'Flight' : leg.transport === 'train' ? 'Rail' : leg.transport === 'walk' ? 'Walk' : leg.transport === 'bike' ? 'Ride' : leg.transport === 'bus' ? 'Bus' : 'Drive'
-    const routeTitle = leg.cityStart && leg.cityEnd ? `${modeLabel} · ${leg.cityStart} → ${leg.cityEnd}` : leg.label
-    const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, routeTitle, leg.color, `${idx + 1}/${count}`, `+${formatKm(leg.km)} · ${leg.month}`)
-    mapHandleRef.current?.drawFrame({
-      legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
-      outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
-      activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
-      pulsePhase: pulsePhaseRef.current, dt, speed: isRecordingRef.current ? 1 : speedRef.current,
-      isPlaying: isPlayingRef.current, allowCameraStep: true, currentTimeSec: t, hudOverlay,
-    })
-  }, [mapHandleRef])
+    },
+    [mapHandleRef],
+  )
 
   useEffect(() => {
     activeIdxRef.current = -1
@@ -228,28 +267,53 @@ export function useTimelinePlayback({
       currentTimeRef.current = 0
     }
     renderFrame(currentTimeRef.current, 0, false)
-  }, [compiled, totalDuration, aspectRatio, selectedOutroClusters, outroStyle, outroBackdrop, showWeather, renderFrame])
+    if (compiled.length > 0 && mapHandleRef.current?.isCameraAnimating()) {
+      kickLoop()
+    }
+  }, [
+    compiled,
+    hiddenCompiled,
+    outroClusters,
+    totalDuration,
+    aspectRatio,
+    selectedOutroClusters,
+    outroStyle,
+    outroBackdrop,
+    hudFont,
+    title,
+    showWeather,
+    renderFrame,
+    mapHandleRef,
+    kickLoop,
+  ])
 
   useEffect(() => {
-    let rafId = 0
-    const tick = (ts: number) => {
+    tickRef.current = (ts: number) => {
+      rafIdRef.current = 0
       if (!lastTsRef.current) lastTsRef.current = ts
       const dt = Math.min(0.05, Math.max(0, (ts - lastTsRef.current) / 1000))
       lastTsRef.current = ts
       pulsePhaseRef.current += dt * 0.9
 
       const dur = totalDurRef.current
+      let keepRunning = false
       if (isPlayingRef.current && dur > 0) {
         const stepRate = isRecordingRef.current || currentTimeRef.current >= dur ? 1 : speedRef.current
         currentTimeRef.current += dt * stepRate
         const endT = dur + FINALE_OUTRO_SEC
         if (currentTimeRef.current >= endT) {
           currentTimeRef.current = endT
+          isPlayingRef.current = false
           setIsPlaying(false)
           renderFrame(currentTimeRef.current, dt)
-          if (isRecordingRef.current) finishRecording()
+          if (isRecordingRef.current) {
+            recorderRef.current?.captureFrame()
+            finishRecording()
+          }
         } else {
           renderFrame(currentTimeRef.current, dt)
+          if (isRecordingRef.current) recorderRef.current?.captureFrame()
+          keepRunning = true
         }
       } else if (
         compiledRef.current.length > 0 &&
@@ -257,17 +321,31 @@ export function useTimelinePlayback({
       ) {
         // Only paint while paused if camera is still smoothly settling (0 idle GPU/CPU spin!)
         renderFrame(currentTimeRef.current, dt)
+        keepRunning = Boolean(mapHandleRef.current?.isCameraAnimating())
       }
-      rafId = requestAnimationFrame(tick)
+
+      if (keepRunning) {
+        rafIdRef.current = requestAnimationFrame((nextTs) => tickRef.current(nextTs))
+      }
     }
 
-    rafId = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(rafId)
-  }, [renderFrame, mapHandleRef, finishRecording])
+    if (isPlaying || isRecording || (compiled.length > 0 && mapHandleRef.current?.isCameraAnimating())) {
+      kickLoop()
+    }
+    return () => {
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = 0
+      }
+    }
+  }, [isPlaying, isRecording, compiled.length, renderFrame, mapHandleRef, finishRecording, kickLoop])
 
   useEffect(() => {
-    return () => recorderRef.current?.cancel()
-  }, [])
+    return () => {
+      recorderRef.current?.cancel()
+      mapHandleRef.current?.cancelRecordingResize?.()
+    }
+  }, [mapHandleRef])
 
   const handleStartRecordReel = useCallback(() => {
     if (compiledRef.current.length === 0) { showToast('Upload a Timeline.json first to record a Reel'); return }
@@ -287,25 +365,33 @@ export function useTimelinePlayback({
       canvas,
       titleRef.current || 'travel-timeline-reel',
       (fileName) => showToast(`Saved 2K video: ${fileName}`),
-      (err) => { isRecordingRef.current = false; setIsRecording(false); showToast(err) },
+      (err) => {
+        isRecordingRef.current = false
+        setIsRecording(false)
+        mapHandleRef.current?.cancelRecordingResize?.()
+        showToast(err)
+      },
     )
     if (!session) {
       isRecordingRef.current = false
+      mapHandleRef.current?.cancelRecordingResize?.()
       return
     }
     recorderRef.current = session
     setIsRecording(true)
     setIsPlaying(true)
-    showToast(`Recording 2K (${canvas.width}×${canvas.height}) — auto-downloads after outro`)
-  }, [mapHandleRef, renderFrame, showToast])
+    kickLoop()
+    showToast(`Recording Ultra-HD (${canvas.width}×${canvas.height}) — auto-downloads after outro`)
+  }, [mapHandleRef, renderFrame, showToast, kickLoop])
 
   const handleCancelRecordReel = useCallback(() => {
     recorderRef.current?.cancel()
     recorderRef.current = null
     isRecordingRef.current = false
     setIsRecording(false)
+    mapHandleRef.current?.cancelRecordingResize?.()
     showToast('Recording cancelled')
-  }, [showToast])
+  }, [mapHandleRef, showToast])
 
   const handleTogglePlay = useCallback(() => {
     if (compiledRef.current.length === 0 || isRecordingRef.current) return
@@ -318,20 +404,25 @@ export function useTimelinePlayback({
       fittedIdxRef.current = -1
       finaleRef.current = false
       setIsPlaying(true)
+      kickLoop()
     } else {
-      setIsPlaying((p) => !p)
+      setIsPlaying((p) => {
+        if (!p) kickLoop()
+        return !p
+      })
     }
-  }, [])
+  }, [showToast, kickLoop])
 
   const handleReplay = useCallback(() => {
-    if (compiledRef.current.length === 0) return
+    if (compiledRef.current.length === 0 || isRecordingRef.current) return
     currentTimeRef.current = 0
     activeIdxRef.current = -1
     fittedIdxRef.current = -1
     finaleRef.current = false
     setIsPlaying(true)
     renderFrame(0, 0, true)
-  }, [renderFrame])
+    kickLoop()
+  }, [renderFrame, kickLoop])
 
   const handleSeek = useCallback(
     (t: number) => {
@@ -340,8 +431,9 @@ export function useTimelinePlayback({
       fittedIdxRef.current = -1
       finaleRef.current = false
       renderFrame(currentTimeRef.current, 0, false)
+      if (mapHandleRef.current?.isCameraAnimating()) kickLoop()
     },
-    [renderFrame],
+    [renderFrame, mapHandleRef, kickLoop],
   )
 
   const handleJumpToLeg = useCallback(
@@ -357,19 +449,28 @@ export function useTimelinePlayback({
       fittedIdxRef.current = -1
       finaleRef.current = false
       renderFrame(currentTimeRef.current, 0, false)
+      if (mapHandleRef.current?.isCameraAnimating()) kickLoop()
       onAfterJump?.()
     },
-    [onAutoShowLeg, renderFrame, showToast],
+    [onAutoShowLeg, renderFrame, showToast, mapHandleRef, kickLoop],
   )
 
-  const handlePreviewOutro = useCallback(() => {
-    if (compiledRef.current.length === 0 || isRecordingRef.current) return
-    setIsPlaying(false)
-    currentTimeRef.current = totalDurRef.current + 0.6
-    fittedIdxRef.current = -1
-    finaleRef.current = false
-    renderFrame(currentTimeRef.current, 0, false)
-  }, [renderFrame])
+  const handlePreviewOutro = useCallback(
+    (overrides?: {
+      outroStyle?: OutroStyle
+      outroBackdrop?: OutroBackdrop
+      selectedOutroClusters?: string[]
+    }) => {
+      if (compiledRef.current.length === 0 || isRecordingRef.current) return
+      setIsPlaying(false)
+      currentTimeRef.current = totalDurRef.current + 0.6
+      fittedIdxRef.current = -1
+      finaleRef.current = false
+      renderFrame(currentTimeRef.current, 0, false, overrides)
+      kickLoop()
+    },
+    [renderFrame, kickLoop],
+  )
 
   const resetPlaybackStart = useCallback(() => {
     currentTimeRef.current = 0
@@ -418,7 +519,7 @@ export function useTimelinePlayback({
 
   return {
     isPlaying, isRecording, preloadStatus, speed, setSpeed, activeLegId,
-    hudDistRef, hudMonthRef, hudDotRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
+    hudDistRef, hudMonthRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
     handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
     handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,
     getCurrentPosition, stepLeg,

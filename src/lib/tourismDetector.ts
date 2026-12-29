@@ -1,20 +1,37 @@
 import { latToWorldY, lngToWorldX } from './camera'
+import { normalizeLng, unwrapDeltaLng } from './geometry'
 import { isAirportRelatedLeg } from './placeGazetteer'
 import type { SpotCategory, TouristSpot, TravelLeg } from './types'
 
+const MAX_SPOT_CACHE = 400
 const spotCache = new Map<string, TouristSpot | null>()
+
+function setSpotCache(key: string, value: TouristSpot | null): void {
+  if (spotCache.has(key)) spotCache.delete(key)
+  spotCache.set(key, value)
+  if (spotCache.size > MAX_SPOT_CACHE) {
+    const oldest = spotCache.keys().next().value
+    if (oldest !== undefined) spotCache.delete(oldest)
+  }
+}
 
 const NOISE_RE =
   /\b(municipality|constituency|district|canton|arrondissement|commune|suburb|census|election|postal|zip code|high school|university|hospital|clinic|company|limited|inc\.|metro station|subway station|railway station|bus station|airport|highway|expressway|list of|history of|demographics|ward \d|inscription|hero stone|plaque|bust of|statue of)\b/i
 
 const CATEGORY_RULES: Array<{ cat: SpotCategory; re: RegExp; weight: number }> = [
-  { cat: 'beach', re: /\b(beach|bay|cove|shore|coast|lagoon|island|cliff|promenade)\b/i, weight: 5 },
-  { cat: 'castle', re: /\b(castle|fort|fortress|palace|citadel|château|chateau|belfry|citadelle)\b/i, weight: 5 },
-  { cat: 'museum', re: /\b(museum|gallery|louvre|rijksmuseum|centre pompidou|exhibition|aquarium|planetarium)\b/i, weight: 4 },
-  { cat: 'landmark', re: /\b(tower|cathedral|basilica|temple|church|abbey|mosque|monument|memorial|arch|square|grand place|plaza|windmill|schans|bridge|lighthouse|opera|theatre|theater|market|bazaar|old town|quarter|canal|harbour|harbor)\b/i, weight: 5 },
-  { cat: 'viewpoint', re: /\b(viewpoint|point|peak|summit|hill|mountain|falls|waterfall|canyon|valley|lake|dam|ghat)\b/i, weight: 4 },
-  { cat: 'park', re: /\b(park|garden|botanical|forest|reserve|sanctuary|zoo)\b/i, weight: 3 },
+  { cat: 'beach', re: /\b(beach|bay|cove|shore|coast|lagoon|island|cliff|promenade|boardwalk|marina|pier)\b/i, weight: 5 },
+  { cat: 'castle', re: /\b(castle|fort|fortress|palace|citadel|château|chateau|belfry|citadelle|keep|manor)\b/i, weight: 5 },
+  { cat: 'museum', re: /\b(museum|gallery|exhibition|aquarium|planetarium|observatory|science cent(?:er|re))\b/i, weight: 4 },
+  { cat: 'landmark', re: /\b(tower|cathedral|basilica|temple|church|abbey|mosque|synagogue|shrine|pagoda|monument|memorial|arch|square|plaza|piazza|windmill|bridge|lighthouse|opera|theatre|theater|market|bazaar|old town|quarter|canal|harbour|harbor|fountain|stadium|arena|amphitheat(?:er|re))\b/i, weight: 5 },
+  { cat: 'viewpoint', re: /\b(viewpoint|overlook|lookout|scenic|peak|summit|hill|mountain|falls|waterfall|canyon|gorge|valley|lake|glacier|volcano|crater|dam)\b/i, weight: 4 },
+  { cat: 'park', re: /\b(park|garden|botanical|arboretum|forest|reserve|sanctuary|national park|zoo)\b/i, weight: 3 },
 ]
+
+function bucketCoords(lat: number, lng: number): { bLat: number; bLng: number; key: string } {
+  const bLat = Math.round(lat * 80) / 80
+  const bLng = Math.round(normalizeLng(lng) * 80) / 80
+  return { bLat, bLng, key: `${bLat.toFixed(3)},${bLng.toFixed(3)}` }
+}
 
 function classifyWikiTitle(title: string): { category: SpotCategory; score: number } | null {
   if (!title || title.length > 48 || NOISE_RE.test(title)) return null
@@ -34,14 +51,18 @@ async function lookupTouristSpot(
   lng: number,
   signal?: AbortSignal,
 ): Promise<TouristSpot | null> {
-  const key = `${(Math.round(lat * 80) / 80).toFixed(3)},${(Math.round(lng * 80) / 80).toFixed(3)}`
+  const { bLat, bLng, key } = bucketCoords(lat, lng)
   if (spotCache.has(key)) return spotCache.get(key) ?? null
 
-  const url = `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat.toFixed(5)}|${lng.toFixed(5)}&gsradius=900&gslimit=6&format=json&origin=*`
+  // Send coarse bucketed coordinates (~1.4 km grid) rather than exact GPS
+  const url = `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${bLat.toFixed(3)}|${bLng.toFixed(3)}&gsradius=1200&gslimit=6&format=json&origin=*`
   try {
     const res = await fetch(url, { signal })
     if (!res.ok) {
-      spotCache.set(key, null)
+      // Do not negative-cache transient rate limits or server errors
+      if (res.status !== 429 && res.status < 500) {
+        setSpotCache(key, null)
+      }
       return null
     }
     const data = (await res.json()) as {
@@ -61,7 +82,7 @@ async function lookupTouristSpot(
     }
 
     if (!best) {
-      spotCache.set(key, null)
+      setSpotCache(key, null)
       return null
     }
     const cleanName = best.item.title.replace(/\s*\([^)]*\)$/, '').trim()
@@ -71,7 +92,7 @@ async function lookupTouristSpot(
       lat: best.item.lat,
       lng: best.item.lon,
     }
-    spotCache.set(key, spot)
+    setSpotCache(key, spot)
     return spot
   } catch {
     return null
@@ -102,8 +123,8 @@ export async function enrichLegsWithTouristSpots(
   const uniquePoints = new Map<string, { lat: number; lng: number }>()
   for (const leg of candidates) {
     const end = leg.coords[leg.coords.length - 1]
-    const k = `${(Math.round(end[0] * 80) / 80).toFixed(3)},${(Math.round(end[1] * 80) / 80).toFixed(3)}`
-    if (!uniquePoints.has(k)) uniquePoints.set(k, { lat: end[0], lng: end[1] })
+    const { bLat, bLng, key: k } = bucketCoords(end[0], end[1])
+    if (!uniquePoints.has(k)) uniquePoints.set(k, { lat: bLat, lng: bLng })
   }
 
   const tasks = Array.from(uniquePoints.entries()).slice(0, 48)
@@ -127,7 +148,7 @@ export async function enrichLegsWithTouristSpots(
   const nextLegs = legs.map((leg) => {
     if (leg.spot || leg.coords.length < 2) return leg
     const end = leg.coords[leg.coords.length - 1]
-    const k = `${(Math.round(end[0] * 80) / 80).toFixed(3)},${(Math.round(end[1] * 80) / 80).toFixed(3)}`
+    const { key: k } = bucketCoords(end[0], end[1])
     const spot = resolved.get(k)
     if (!spot) return leg
     updatedCount++
@@ -197,15 +218,13 @@ export function drawTouristSpotMarkers(
       px = p[0]
       py = p[1]
     } else {
-      let lng = s.lng
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
+      const lng = camLng + unwrapDeltaLng(s.lng - camLng)
       px = cx + (lngToWorldX(lng, scale) - centerWX)
       py = cy + (latToWorldY(s.lat, scale) - centerWY)
     }
     if (px < 16 || px > width - 16 || py < 88 || py > height - 48) continue
 
-    const accent = SPOT_ACCENTS[s.category]
+    const accent = SPOT_ACCENTS[s.category] ?? SPOT_ACCENTS.spot
     // Subtle glowing diamond landmark pin
     ctx.globalAlpha = 0.92
     ctx.fillStyle = accent
@@ -250,14 +269,15 @@ export function drawTouristSpotMarkers(
     boxes.push({ x1: picked.box.x1 - 3, y1: picked.box.y1 - 2, x2: picked.box.x2 + 3, y2: picked.box.y2 + 2 })
 
     // Crisp dark halo stroke + clean off-white editorial text (matches city labels cleanly!)
+    const drawX = Math.max(4, Math.min(width - 4, picked.x))
     ctx.textAlign = picked.align
     ctx.lineJoin = 'round'
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(7, 9, 14, 0.9)'
     ctx.globalAlpha = 0.95
-    ctx.strokeText(label, picked.x, picked.y)
+    ctx.strokeText(label, drawX, picked.y)
     ctx.fillStyle = '#f1f5f9'
-    ctx.fillText(label, picked.x, picked.y)
+    ctx.fillText(label, drawX, picked.y)
   }
   ctx.restore()
 }

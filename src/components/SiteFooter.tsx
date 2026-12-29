@@ -10,7 +10,8 @@ const TRUST_BADGES = [
 ] as const
 
 export function SiteFooter() {
-  const year = new Date().getFullYear()
+  const yearMatch = /\b(20\d{2})\b/.exec(LEGAL_OPERATOR.lastUpdated)
+  const year = yearMatch ? yearMatch[1] : '2026'
 
   return (
     <footer className="relative overflow-hidden border-t border-zinc-800/80 bg-[#050507] text-zinc-400">
@@ -160,12 +161,34 @@ export function SiteFooter() {
               </li>
               <li>
                 <a
+                  href="https://aws.amazon.com/privacy/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-zinc-50"
+                >
+                  AWS Open Data Terrain
+                  <ArrowUpRight className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://openfreemap.org/privacy/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-zinc-50"
+                >
+                  OpenFreeMap
+                  <ArrowUpRight className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
                   href="https://osmfoundation.org/wiki/Privacy_Policy"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 transition-colors hover:text-zinc-50"
                 >
-                  OpenStreetMap / Nominatim
+                  OSM / Nominatim / OSRM / Overpass
                   <ArrowUpRight className="h-3 w-3 opacity-60" />
                 </a>
               </li>

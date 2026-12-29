@@ -7,6 +7,7 @@ import {
   drawDistanceBadge,
   drawTransportTracker,
   drawVisitedCityLabels,
+  getHudTopMargin,
   inferTransportType,
 } from './mapMarkersRenderer'
 import { MAP_THEME_BY_ID } from './mapThemes'
@@ -66,6 +67,11 @@ function ensureScratch(pointCount: number): Float32Array {
   return scratchCoords
 }
 
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
+
 function strokeBuffer(
   ctx: CanvasRenderingContext2D,
   buf: Float32Array,
@@ -76,9 +82,20 @@ function strokeBuffer(
 ): void {
   if (count < 2) return
   ctx.beginPath()
-  ctx.moveTo(buf[0], buf[1])
-  for (let i = 1; i < count; i++) {
-    ctx.lineTo(buf[i * 2], buf[i * 2 + 1])
+  let penDown = false
+  for (let i = 0; i < count; i++) {
+    const x = buf[i * 2]
+    const y = buf[i * 2 + 1]
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      penDown = false
+      continue
+    }
+    if (!penDown) {
+      ctx.moveTo(x, y)
+      penDown = true
+    } else {
+      ctx.lineTo(x, y)
+    }
   }
   ctx.strokeStyle = color
   ctx.lineWidth = lineWidth
@@ -142,7 +159,11 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
 
   let using3D = false
   const skipBase = outroBackdrop === 'black' && finaleAlpha >= 0.999
-  if (!skipBase) {
+  if (skipBase) {
+    if (finaleAlpha < 1) {
+      ctx.clearRect(0, 0, width, height)
+    }
+  } else {
     if (bgCanvas3D && bgCanvas3D.width > 0 && bgCanvas3D.height > 0 && project3D) {
       // Composite live 3D Globe + 3D Buildings + 3D Mountains directly onto the 2K export canvas!
       try {
@@ -237,18 +258,32 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     const maxPts = Math.min(endIdx + 1, dense.length) + (extraTip ? 1 : 0)
     const buf = ensureScratch(maxPts)
     let count = 0
+    let prevLng: number | null = null
     const pushProj = (pt: LatLngTuple) => {
       if (activeProject3D) {
         const p = activeProject3D(pt[0], pt[1])
-        if (p) { buf[count * 2] = p[0]; buf[count * 2 + 1] = p[1]; count++ }
+        if (p && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
+          buf[count * 2] = p[0]
+          buf[count * 2 + 1] = p[1]
+        } else {
+          buf[count * 2] = NaN
+          buf[count * 2 + 1] = NaN
+        }
+        count++
         return
       }
-      let lng = pt[1]
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
+      const lng = prevLng === null ? wrapLngNear(pt[1], camLng) : wrapLngNear(pt[1], prevLng)
+      prevLng = lng
       const px = cx + (lngToWorldX(lng, scale) - centerWX)
       const py = cy + (latToWorldY(pt[0], scale) - centerWY)
-      if (Number.isFinite(px) && Number.isFinite(py)) { buf[count * 2] = px; buf[count * 2 + 1] = py; count++ }
+      if (Number.isFinite(px) && Number.isFinite(py)) {
+        buf[count * 2] = px
+        buf[count * 2 + 1] = py
+      } else {
+        buf[count * 2] = NaN
+        buf[count * 2 + 1] = NaN
+      }
+      count++
     }
     for (let i = 0; i <= endIdx && i < dense.length; i++) pushProj(dense[i])
     if (extraTip) pushProj(extraTip)
@@ -275,7 +310,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       strokeBuffer(ctx, buf, count, col, 10, 0.18 * a)
       strokeBuffer(ctx, buf, count, col, 4.4, 0.42 * a)
       strokeBuffer(ctx, buf, count, col, 1.8, 0.85 * a)
-      if (count >= 2) {
+      if (count >= 2 && Number.isFinite(buf[0]) && Number.isFinite(buf[(count - 1) * 2])) {
         const spanPx = Math.hypot(buf[(count - 1) * 2] - buf[0], buf[(count - 1) * 2 + 1] - buf[1])
         if (spanPx < 6) {
           ctx.globalAlpha = 0.72 * a
@@ -312,14 +347,24 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       strokeBuffer(ctx, buf, count, leg.color, 7, 0.42)
       strokeBuffer(ctx, buf, count, '#ffffff', 3.2, 0.98)
 
-      if (count > 0) {
-        const tx = buf[(count - 1) * 2]
-        const ty = buf[(count - 1) * 2 + 1]
+      let tipIdx = -1
+      for (let i = count - 1; i >= 0; i--) {
+        if (Number.isFinite(buf[i * 2]) && Number.isFinite(buf[i * 2 + 1])) {
+          tipIdx = i
+          break
+        }
+      }
+      if (tipIdx >= 0) {
+        const tx = buf[tipIdx * 2]
+        const ty = buf[tipIdx * 2 + 1]
         const pulse = (Math.sin(pulsePhase * 6.2) + 1) * 0.5
         let heading = 0
-        for (let back = count - 2; back >= 0; back--) {
-          const dx = tx - buf[back * 2]
-          const dy = ty - buf[back * 2 + 1]
+        for (let back = tipIdx - 1; back >= 0; back--) {
+          const bx = buf[back * 2]
+          const by = buf[back * 2 + 1]
+          if (!Number.isFinite(bx) || !Number.isFinite(by)) continue
+          const dx = tx - bx
+          const dy = ty - by
           if (dx * dx + dy * dy > 4) {
             heading = Math.atan2(dy, dx)
             break
@@ -338,7 +383,20 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     }
   }
 
-  drawVisitedCityLabels(ctx, visited, camLng, scale, cx, cy, centerWX, centerWY, width, height, activeProject3D)
+  drawVisitedCityLabels(
+    ctx,
+    visited,
+    camLng,
+    scale,
+    cx,
+    cy,
+    centerWX,
+    centerWY,
+    width,
+    height,
+    activeProject3D,
+    getHudTopMargin(height, hudOverlay),
+  )
   if (showTourism && spotsMap.size > 0 && finaleAlpha < 0.4) {
     drawTouristSpotMarkers(ctx, Array.from(spotsMap.values()), camLng, scale, cx, cy, centerWX, centerWY, width, height, activeProject3D)
   }

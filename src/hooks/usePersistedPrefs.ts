@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
 import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, ZoomKeyframe } from '../lib/types'
 
@@ -20,7 +20,7 @@ export function usePersistedPrefs() {
   const [targetDurationSec, setTargetDurationSec] = useState(0)
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [zoomKeyframes, setZoomKeyframes] = useState<ZoomKeyframe[]>([])
-  const [overviewMode, setOverviewMode] = useState(false)
+  const [overviewMode, setOverviewMode] = useState(true)
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
   const [showWeather, setShowWeather] = useState(false)
   const [showTourism, setShowTourism] = useState(true)
@@ -28,8 +28,7 @@ export function usePersistedPrefs() {
   const [title, setTitle] = useState(DEFAULT_TITLE)
   const [hydrated, setHydrated] = useState(false)
 
-  useEffect(() => {
-    const saved = loadPrefs()
+  const applyPrefsSnapshot = useCallback((saved: Partial<PersistedPrefs>) => {
     if (saved.manualOverrides) setManualOverrides(saved.manualOverrides)
     if (saved.patternAutoHide) setPatternAutoHide(saved.patternAutoHide)
     if (saved.patternKeepOne) setPatternKeepOne(saved.patternKeepOne)
@@ -50,12 +49,15 @@ export function usePersistedPrefs() {
     if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
     if (typeof saved.view3D === 'boolean') setView3D(saved.view3D)
     if (saved.title) setTitle(saved.title)
-    setHydrated(true)
   }, [])
 
   useEffect(() => {
-    if (!hydrated) return
-    savePrefs({
+    applyPrefsSnapshot(loadPrefs())
+    setHydrated(true)
+  }, [applyPrefsSnapshot])
+
+  const prefsSnapshot = useMemo<PersistedPrefs>(
+    () => ({
       manualOverrides,
       patternAutoHide,
       patternKeepOne,
@@ -76,32 +78,40 @@ export function usePersistedPrefs() {
       showTourism,
       view3D,
       title,
-    })
-  }, [
-    hydrated,
-    manualOverrides,
-    patternAutoHide,
-    patternKeepOne,
-    threshold,
-    protectFlights,
-    minDistanceKm,
-    mapLayer,
-    aspectRatio,
-    outroStyle,
-    outroBackdrop,
-    hudFont,
-    targetDurationSec,
-    legDurationOverrides,
-    zoomKeyframes,
-    overviewMode,
-    selectedOutroClusters,
-    showWeather,
-    showTourism,
-    view3D,
-    title,
-  ])
+    }),
+    [
+      manualOverrides,
+      patternAutoHide,
+      patternKeepOne,
+      threshold,
+      protectFlights,
+      minDistanceKm,
+      mapLayer,
+      aspectRatio,
+      outroStyle,
+      outroBackdrop,
+      hudFont,
+      targetDurationSec,
+      legDurationOverrides,
+      zoomKeyframes,
+      overviewMode,
+      selectedOutroClusters,
+      showWeather,
+      showTourism,
+      view3D,
+      title,
+    ],
+  )
 
-  const resetAllPrefsState = () => {
+  useEffect(() => {
+    if (!hydrated) return
+    const timer = setTimeout(() => {
+      savePrefs(prefsSnapshot)
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [hydrated, prefsSnapshot])
+
+  const resetAllPrefsState = useCallback(() => {
     setManualOverrides({})
     setPatternAutoHide({})
     setPatternKeepOne({})
@@ -116,86 +126,41 @@ export function usePersistedPrefs() {
     setTargetDurationSec(0)
     setLegDurationOverrides({})
     setZoomKeyframes([])
-    setOverviewMode(false)
+    setOverviewMode(true)
     setSelectedOutroClusters([])
     setShowWeather(false)
     setShowTourism(true)
     setView3D(false)
     setTitle(DEFAULT_TITLE)
-  }
+  }, [])
 
-  const applyPrefsSnapshot = (saved: Partial<PersistedPrefs>) => {
-    if (saved.manualOverrides) setManualOverrides(saved.manualOverrides)
-    if (saved.patternAutoHide) setPatternAutoHide(saved.patternAutoHide)
-    if (saved.patternKeepOne) setPatternKeepOne(saved.patternKeepOne)
-    if (typeof saved.threshold === 'number') setThreshold(saved.threshold)
-    if (typeof saved.protectFlights === 'boolean') setProtectFlights(saved.protectFlights)
-    if (typeof saved.minDistanceKm === 'number') setMinDistanceKm(saved.minDistanceKm)
-    if (saved.mapLayer) setMapLayer(saved.mapLayer)
-    if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
-    if (saved.outroStyle) setOutroStyle(saved.outroStyle)
-    if (saved.outroBackdrop) setOutroBackdrop(saved.outroBackdrop)
-    if (saved.hudFont) setHudFont(saved.hudFont)
-    if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
-    if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
-    if (Array.isArray(saved.zoomKeyframes)) setZoomKeyframes(saved.zoomKeyframes)
-    if (typeof saved.overviewMode === 'boolean') setOverviewMode(saved.overviewMode)
-    if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
-    if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
-    if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
-    if (typeof saved.view3D === 'boolean') setView3D(saved.view3D)
-    if (saved.title) setTitle(saved.title)
-  }
-
-  const prefsSnapshot: PersistedPrefs = {
-    manualOverrides,
-    patternAutoHide,
-    patternKeepOne,
-    threshold,
-    protectFlights,
-    minDistanceKm,
-    mapLayer,
-    aspectRatio,
-    outroStyle,
-    outroBackdrop,
-    hudFont,
-    targetDurationSec,
-    legDurationOverrides,
-    zoomKeyframes,
-    overviewMode,
-    selectedOutroClusters,
-    showWeather,
-    showTourism,
-    view3D,
-    title,
-  }
-
-  return {
-    ...prefsSnapshot,
-    zoomKeyframes,
-    overviewMode,
-    prefsSnapshot,
-    setManualOverrides,
-    setPatternAutoHide,
-    setPatternKeepOne,
-    setThreshold,
-    setProtectFlights,
-    setMinDistanceKm,
-    setMapLayer,
-    setAspectRatio,
-    setOutroStyle,
-    setOutroBackdrop,
-    setHudFont,
-    setTargetDurationSec,
-    setLegDurationOverrides,
-    setZoomKeyframes,
-    setOverviewMode,
-    setSelectedOutroClusters,
-    setShowWeather,
-    setShowTourism,
-    setView3D,
-    setTitle,
-    applyPrefsSnapshot,
-    resetAllPrefsState,
-  }
+  return useMemo(
+    () => ({
+      ...prefsSnapshot,
+      prefsSnapshot,
+      setManualOverrides,
+      setPatternAutoHide,
+      setPatternKeepOne,
+      setThreshold,
+      setProtectFlights,
+      setMinDistanceKm,
+      setMapLayer,
+      setAspectRatio,
+      setOutroStyle,
+      setOutroBackdrop,
+      setHudFont,
+      setTargetDurationSec,
+      setLegDurationOverrides,
+      setZoomKeyframes,
+      setOverviewMode,
+      setSelectedOutroClusters,
+      setShowWeather,
+      setShowTourism,
+      setView3D,
+      setTitle,
+      applyPrefsSnapshot,
+      resetAllPrefsState,
+    }),
+    [prefsSnapshot, applyPrefsSnapshot, resetAllPrefsState],
+  )
 }

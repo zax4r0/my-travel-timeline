@@ -25,7 +25,7 @@ import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter, ZoomKeyframe } fr
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
-const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 9] as const
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 9] as const
 
 const QUICK_FILTERS: Array<{ key: QuickFilter; label: string }> = [
   { key: 'all', label: 'All' },
@@ -120,6 +120,7 @@ export function ControlsBar({
   const trackRef = useRef<HTMLDivElement | null>(null)
   const hitRef = useRef<HTMLDivElement | null>(null)
   const scrubbingRef = useRef(false)
+  const [sliderValue, setSliderValue] = useState(0)
   const [tooltip, setTooltip] = useState<{ leftPct: number; text: string } | null>(null)
   const activeTheme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
 
@@ -127,6 +128,12 @@ export function ControlsBar({
     const rect = trackRef.current?.getBoundingClientRect()
     if (!rect || rect.width <= 0) return 0
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+  }
+
+  const getCurrentSliderTime = () => {
+    const pct = parseFloat(scrubberFillRef.current?.style.width || '0')
+    if (!Number.isFinite(pct) || totalDuration <= 0) return 0
+    return (Math.min(100, Math.max(0, pct)) / 100) * totalDuration
   }
 
   const updateTooltip = (clientX: number) => {
@@ -149,6 +156,7 @@ export function ControlsBar({
   return (
     <section
       aria-label="Playback, Map Theme and Filter Controls"
+      inert={cleanMode || undefined}
       className={cn(
         'z-[450] flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]',
         fullScreen ? 'fixed bottom-4 left-1/2 w-[min(94vw,840px)] -translate-x-1/2' : 'w-[min(100%,840px)]',
@@ -166,18 +174,52 @@ export function ControlsBar({
 
         <div
           ref={hitRef}
-          className="relative flex-1 cursor-pointer touch-none py-1.5"
+          role="slider"
+          tabIndex={totalDuration > 0 && !isRecording ? 0 : -1}
+          aria-label="Timeline scrubber"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(0, Math.round(totalDuration))}
+          aria-valuenow={Math.min(Math.max(0, Math.round(totalDuration)), Math.max(0, Math.round(sliderValue)))}
+          aria-disabled={totalDuration <= 0 || isRecording || undefined}
+          className="relative flex-1 cursor-pointer touch-none rounded-sm py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
+          onKeyDown={(e) => {
+            if (totalDuration <= 0 || isRecording) return
+            const step = e.shiftKey ? Math.max(5, totalDuration * 0.1) : Math.max(1, totalDuration * 0.02)
+            let next: number | null = null
+            if (e.key === 'ArrowRight') {
+              next = Math.min(totalDuration, getCurrentSliderTime() + step)
+            } else if (e.key === 'ArrowLeft') {
+              next = Math.max(0, getCurrentSliderTime() - step)
+            } else if (e.key === 'Home') {
+              next = 0
+            } else if (e.key === 'End') {
+              next = totalDuration
+            }
+            if (next !== null) {
+              e.preventDefault()
+              setSliderValue(next)
+              onSeek(next)
+            }
+          }}
           onPointerDown={(e) => {
-            if (totalDuration <= 0) return
+            if (totalDuration <= 0 || isRecording) return
             scrubbingRef.current = true
-            hitRef.current?.setPointerCapture(e.pointerId)
-            onSeek(getFracFromClientX(e.clientX) * totalDuration)
+            try {
+              hitRef.current?.setPointerCapture(e.pointerId)
+            } catch {
+              // Ignore synthetic/detached pointer capture errors
+            }
+            const next = getFracFromClientX(e.clientX) * totalDuration
+            setSliderValue(next)
+            onSeek(next)
             updateTooltip(e.clientX)
           }}
           onPointerMove={(e) => {
             updateTooltip(e.clientX)
             if (scrubbingRef.current && totalDuration > 0) {
-              onSeek(getFracFromClientX(e.clientX) * totalDuration)
+              const next = getFracFromClientX(e.clientX) * totalDuration
+              setSliderValue(next)
+              onSeek(next)
             }
           }}
           onPointerUp={() => {
@@ -269,6 +311,7 @@ export function ControlsBar({
             size="xs"
             disabled={preloadingAssets || isRecording}
             title="Replay (R)"
+            aria-label="Replay"
             onClick={onReplay}
             className="w-8 px-0"
           >
@@ -284,6 +327,7 @@ export function ControlsBar({
               <button
                 key={s}
                 type="button"
+                aria-pressed={speed === s}
                 onClick={() => onSpeedChange(s)}
                 className={cn(
                   'min-w-[30px] cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-[11px] leading-4 font-medium tabular-nums transition-colors duration-150',
@@ -313,6 +357,7 @@ export function ControlsBar({
                 key={qf.key}
                 type="button"
                 disabled={isLocked}
+                aria-pressed={quickFilter === qf.key}
                 onClick={() => onQuickFilterChange(qf.key)}
                 className={cn(
                   'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors duration-150',
@@ -359,6 +404,7 @@ export function ControlsBar({
             variant={labelsOn && activeTheme.supportsLabelsOverlay ? 'secondary' : 'outline'}
             size="xs"
             disabled={!activeTheme.supportsLabelsOverlay}
+            aria-pressed={labelsOn && activeTheme.supportsLabelsOverlay}
             title={
               activeTheme.supportsLabelsOverlay
                 ? 'Toggle map labels overlay'
@@ -375,6 +421,7 @@ export function ControlsBar({
             variant={freePan ? 'secondary' : 'outline'}
             size="xs"
             disabled={isRecording}
+            aria-pressed={freePan}
             title={freePan ? 'Lock camera back to timeline' : 'Unlock camera to pan & zoom freely with mouse'}
             onClick={onToggleFreePan}
             className="w-[82px]"
@@ -387,6 +434,7 @@ export function ControlsBar({
             variant={overviewMode ? 'secondary' : 'outline'}
             size="xs"
             disabled={isRecording}
+            aria-pressed={overviewMode}
             title={overviewMode ? 'Zoomed-Out Map View active — click for full dynamic zoom' : 'Zoomed-Out Map View — stays calm & never zooms in too deep'}
             onClick={onToggleOverviewMode}
           >
@@ -398,6 +446,7 @@ export function ControlsBar({
             variant={keyframeMode ? 'secondary' : 'outline'}
             size="xs"
             disabled={isRecording || visibleLegs.length === 0}
+            aria-pressed={keyframeMode}
             title="Manual Zoom Keyframes — zoom with mouse, save key points, auto-stabilized"
             onClick={onToggleKeyframeMode}
           >
@@ -407,8 +456,16 @@ export function ControlsBar({
 
           <Link
             to="/explore"
-            title="Open Full-Screen Free Explorer"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 text-[11.5px] font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+            title={isRecording ? 'Finish recording before opening Explore' : 'Open Full-Screen Free Explorer'}
+            aria-disabled={isRecording || undefined}
+            tabIndex={isRecording ? -1 : undefined}
+            onClick={(e) => {
+              if (isRecording) e.preventDefault()
+            }}
+            className={cn(
+              'inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 text-[11.5px] font-medium text-zinc-200 transition-colors hover:bg-zinc-800',
+              isRecording ? 'pointer-events-none opacity-40' : '',
+            )}
           >
             <Maximize2 className="h-3 w-3 text-cyan-300" />
             <span>Explore</span>

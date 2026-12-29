@@ -15,6 +15,42 @@ export interface SmartLegPlan {
   midpointRail: LatLngTuple[]
 }
 
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
+
+function normalizeBBoxLng(box: [number, number, number, number]): [number, number] {
+  let lo = Math.min(box[1], box[3])
+  let hi = Math.max(box[1], box[3])
+  if (hi - lo > 180 && lo >= -180 && hi <= 180) {
+    const tmp = lo + 360
+    lo = hi
+    hi = tmp
+  }
+  return [lo, hi]
+}
+
+function blendBBox(
+  a: [number, number, number, number],
+  b: [number, number, number, number],
+  w: number,
+): [number, number, number, number] {
+  const [aLo, aHi] = normalizeBBoxLng(a)
+  const [bLoRaw, bHiRaw] = normalizeBBoxLng(b)
+  const aMid = (aLo + aHi) * 0.5
+  const bMid = wrapLngNear((bLoRaw + bHiRaw) * 0.5, aMid)
+  const bHalf = (bHiRaw - bLoRaw) * 0.5
+  const bLo = bMid - bHalf
+  const bHi = bMid + bHalf
+  return [
+    a[0] * (1 - w) + b[0] * w,
+    aLo * (1 - w) + bLo * w,
+    a[2] * (1 - w) + b[2] * w,
+    aHi * (1 - w) + bHi * w,
+  ]
+}
+
 /**
  * Aspect-ratio & viewport-scale zoom offset:
  *  - Narrow portrait (`9:16`) pulls back slightly on East-West routes so both endpoints & labels stay framed
@@ -36,7 +72,8 @@ function aspectZoomAdjustment(
   if (bbox) {
     const latSpan = Math.max(0.02, Math.abs(bbox[2] - bbox[0]))
     const cosLat = Math.max(0.25, Math.cos((((bbox[0] + bbox[2]) * 0.5) * Math.PI) / 180))
-    const lngSpan = Math.max(0.02, Math.abs(bbox[3] - bbox[1]) * cosLat)
+    const [bLo, bHi] = normalizeBBoxLng(bbox)
+    const lngSpan = Math.max(0.02, Math.abs(bHi - bLo) * cosLat)
     const routeAspect = lngSpan / latSpan
     // East-West route inside tall 9:16 portrait needs breathing room; North-South route fits deeper
     if (aspect < 0.78 && routeAspect > 1.25) adj -= 0.28
@@ -63,7 +100,7 @@ export function distanceIdealZoom(
   bbox?: [number, number, number, number],
   transport?: TransportType,
 ): number {
-  const safeKm = Math.max(0.8, km)
+  const safeKm = Math.max(0.8, Number.isFinite(km) ? km : 0.8)
   const isTrain = !isFlight && transport === 'train'
   const aspectAdj = aspectZoomAdjustment(viewportW, viewportH, bbox)
   const modeOffset = isFlight ? -0.25 : isTrain ? -0.25 : 0.35
@@ -75,18 +112,26 @@ export function distanceIdealZoom(
 }
 
 function legCenter(leg: CompiledLeg): [number, number] {
-  return [(leg.bbox[0] + leg.bbox[2]) * 0.5, (leg.bbox[1] + leg.bbox[3]) * 0.5]
+  const [lo, hi] = normalizeBBoxLng(leg.bbox)
+  return [(leg.bbox[0] + leg.bbox[2]) * 0.5, ((((lo + hi) * 0.5 + 180) % 360) + 360) % 360 - 180]
 }
 
 function mergeTwoBBoxes(
   a: [number, number, number, number],
   b: [number, number, number, number],
 ): [number, number, number, number] {
+  const [aLo, aHi] = normalizeBBoxLng(a)
+  const [bLoRaw, bHiRaw] = normalizeBBoxLng(b)
+  const aMid = (aLo + aHi) * 0.5
+  const bMid = wrapLngNear((bLoRaw + bHiRaw) * 0.5, aMid)
+  const bHalf = (bHiRaw - bLoRaw) * 0.5
+  const bLo = bMid - bHalf
+  const bHi = bMid + bHalf
   return [
     Math.min(a[0], b[0]),
-    Math.min(a[1], b[1]),
+    Math.min(aLo, bLo),
     Math.max(a[2], b[2]),
-    Math.max(a[3], b[3]),
+    Math.max(aHi, bHi),
   ]
 }
 
@@ -210,7 +255,8 @@ function analyzeLocalCluster(
     }
   }
 
-  return { count, spanKm: haversineKm([bbox[0], bbox[1]], [bbox[2], bbox[3]]), bbox }
+  const [mLo, mHi] = normalizeBBoxLng(bbox)
+  return { count, spanKm: haversineKm([bbox[0], mLo], [bbox[2], mHi]), bbox: [bbox[0], mLo, bbox[2], mHi] }
 }
 
 /**
@@ -235,20 +281,10 @@ export function planSmartLegCamera(
 
   if (!isFlight && cluster.count >= 2) {
     if (cluster.spanKm < 32) {
-      framingBox = [
-        leg.bbox[0] * 0.55 + cluster.bbox[0] * 0.45,
-        leg.bbox[1] * 0.55 + cluster.bbox[1] * 0.45,
-        leg.bbox[2] * 0.55 + cluster.bbox[2] * 0.45,
-        leg.bbox[3] * 0.55 + cluster.bbox[3] * 0.45,
-      ]
+      framingBox = blendBBox(leg.bbox, cluster.bbox, 0.45)
       idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(Math.max(5, cluster.spanKm * 0.7), false, false, viewportW, viewportH, framingBox) + 0.45)
     } else if (cluster.spanKm < 280 && leg.duration < 2.6) {
-      framingBox = [
-        leg.bbox[0] * 0.72 + cluster.bbox[0] * 0.28,
-        leg.bbox[1] * 0.72 + cluster.bbox[1] * 0.28,
-        leg.bbox[2] * 0.72 + cluster.bbox[2] * 0.28,
-        leg.bbox[3] * 0.72 + cluster.bbox[3] * 0.28,
-      ]
+      framingBox = blendBBox(leg.bbox, cluster.bbox, 0.28)
       idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(cluster.spanKm * 0.62, false, false, viewportW, viewportH, framingBox))
     }
   }
@@ -268,12 +304,7 @@ export function planSmartLegCamera(
     const maxChainKm = isFlight ? 9500 : isTrain ? 1400 : 850
     if (gapKm < (isFlight ? 120 : 60) && chainSpanKm <= maxChainKm) {
       const w = isFlight ? 0.45 : 0.35
-      framingBox = [
-        framingBox[0] * (1 - w) + chainBox[0] * w,
-        framingBox[1] * (1 - w) + chainBox[1] * w,
-        framingBox[2] * (1 - w) + chainBox[2] * w,
-        framingBox[3] * (1 - w) + chainBox[3] * w,
-      ]
+      framingBox = blendBBox(framingBox, chainBox, w)
     }
   }
 
@@ -281,22 +312,37 @@ export function planSmartLegCamera(
   const exactLegSafeZoom = fitBBoxTarget(leg.bbox, viewportW, viewportH, idealMaxZ).zoom
   let fit = fitBBoxTarget(framingBox, viewportW, viewportH, idealMaxZ)
 
-  // Cinema Motion Analyzer: detect flight go-arounds/loops, walks/runs/bikes, and winding scenic paths
+  // Cinema Motion Analyzer: combine DISTANCE + explicit IS_LOOP detection so loops zoom in
+  // by their actual bounding-box span (not inflated path km) with gentle surrounding-street padding.
   const chordKm =
     leg.dense.length >= 2
-      ? Math.max(0.2, haversineKm(leg.dense[0], leg.dense[leg.dense.length - 1]))
-      : Math.max(0.2, leg.km)
+      ? Math.max(0.15, haversineKm(leg.dense[0], leg.dense[leg.dense.length - 1]))
+      : Math.max(0.15, leg.km)
   const sinuosity = leg.km / chordKm
-  const isLoopOrGoAround = sinuosity >= (isFlight ? 1.55 : 1.75)
+  const isTaggedLoop =
+    leg.patternHint === 'closed-loops' ||
+    Boolean(leg.patternHint?.startsWith('dest-loops-')) ||
+    (!isFlight && chordKm < 3.0 && leg.km >= 1.2)
+  const isLoopOrGoAround = isTaggedLoop || sinuosity >= (isFlight ? 1.55 : 1.65)
   const isWalkOrBike =
     !isFlight && (leg.transport === 'walk' || leg.transport === 'run' || leg.transport === 'bike')
   const isSmallPlaceExplore = !isFlight && leg.km < 18 && leg.dense.length >= 16
 
   if (isLoopOrGoAround) {
-    // Tightly frame the entire go-around / loop arc like a cinema close-up
-    const loopBoost = clamp(0.45 + (sinuosity - 1.5) * 0.35, 0.45, 1.15)
-    const loopCeiling = isFlight ? 8.8 : 16.5
-    fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(loopCeiling, Math.max(exactLegSafeZoom, idealMaxZ) + loopBoost))
+    // Expand loop bbox slightly (~22% + min ~0.9 km) to show surrounding streets/context cleanly
+    const latSpan = Math.max(0.006, leg.bbox[2] - leg.bbox[0])
+    const lngSpan = Math.max(0.006, leg.bbox[3] - leg.bbox[1])
+    const padLat = Math.max(0.008, latSpan * 0.22)
+    const padLng = Math.max(0.008, lngSpan * 0.22)
+    const paddedLoopBox: [number, number, number, number] = [
+      leg.bbox[0] - padLat,
+      leg.bbox[1] - padLng,
+      leg.bbox[2] + padLat,
+      leg.bbox[3] + padLng,
+    ]
+    const loopCeiling = isFlight ? 9.4 : leg.spot ? 16.5 : 15.8
+    // Frame strictly by padded spatial extent so long loops still zoom in close!
+    fit = fitBBoxTarget(paddedLoopBox, viewportW, viewportH, loopCeiling)
   } else if (isWalkOrBike || isSmallPlaceExplore) {
     // Intimate street-level cinema zoom for walks, runs, bikes & detailed neighborhood exploring
     const walkCeiling = leg.spot ? 16.8 : 16.2
@@ -322,7 +368,9 @@ export function planSmartLegCamera(
   let landingZoom = fit.zoom
   if (leg.spot && !isFlight) {
     const spotTarget = aspect > 1.15 ? 16.9 : aspect < 0.75 ? 16.2 : 16.5
-    landingZoom = clamp(Math.max(fit.zoom + 1.0, spotTarget - 0.5), fit.zoom, spotTarget)
+    const lo = Math.min(fit.zoom, spotTarget)
+    const hi = Math.max(fit.zoom, spotTarget)
+    landingZoom = clamp(Math.max(fit.zoom + 1.0, spotTarget - 0.5), lo, hi)
   }
 
   return {

@@ -17,6 +17,11 @@ export { detectAllOutroClusters, resolveActiveOutroClusters } from './outroClust
 let cachedSlotKey = ''
 let cachedSlotMap = new Map<string, SlotRect>()
 
+function wrapLngNear(lng: number, ref: number): number {
+  if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
+  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+}
+
 function traceRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rad = Math.min(r, w / 2, h / 2)
   ctx.beginPath()
@@ -88,8 +93,8 @@ function drawInsetGrayStreets(
   const tileZ = clamp(Math.floor(zoom + 0.55), 3, getSourceMaxZoom(source))
   const maxIdx = Math.pow(2, tileZ)
   const tilePx = scale / maxIdx
-  const tx0 = clamp(Math.floor((iCenterWX + (cardX - icx)) / tilePx), 0, maxIdx - 1)
-  const tx1 = clamp(Math.floor((iCenterWX + (cardX + cardW - icx)) / tilePx), 0, maxIdx - 1)
+  const tx0 = Math.floor((iCenterWX + (cardX - icx)) / tilePx)
+  const tx1 = Math.floor((iCenterWX + (cardX + cardW - icx)) / tilePx)
   const ty0 = clamp(Math.floor((iCenterWY + (plotY - icy)) / tilePx), 0, maxIdx - 1)
   const ty1 = clamp(Math.floor((iCenterWY + (plotY + plotH - icy)) / tilePx), 0, maxIdx - 1)
   if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 20) return
@@ -98,28 +103,31 @@ function drawInsetGrayStreets(
   ctx.beginPath()
   ctx.rect(cardX, plotY, cardW, plotH)
   ctx.clip()
-  ctx.globalAlpha = 0.9 * alpha
+  ctx.globalAlpha = 0.9 * clamp(alpha, 0, 1)
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      const entry = tileCache.request(source, tileZ, tx, ty, 12)
+      const wrappedTx = ((tx % maxIdx) + maxIdx) % maxIdx
+      const entry = tileCache.request(source, tileZ, wrappedTx, ty, 12)
       const dx = icx + (tx * tilePx - iCenterWX)
       const dy = icy + (ty * tilePx - iCenterWY)
       const dw = tilePx + 0.75
       const dh = tilePx + 0.75
-      if (entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
+      if (entry && entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
         try { ctx.drawImage(entry.bitmap ?? entry.img, dx, dy, dw, dh) } catch {}
         continue
       }
       for (let dz = 1; tileZ - dz >= 2; dz++) {
         const az = tileZ - dz
         const f = Math.pow(2, dz)
-        const aEntry = tileCache.get(`${source}/${az}/${Math.floor(tx / f)}/${Math.floor(ty / f)}`)
+        const aEntry = tileCache.get(`${source}/${az}/${Math.floor(wrappedTx / f)}/${Math.floor(ty / f)}`)
         if (aEntry && aEntry.status === 'loaded' && aEntry.img.complete && aEntry.img.naturalWidth > 0) {
           const nw = aEntry.img.naturalWidth
           const nh = aEntry.img.naturalHeight
-          const sx = clamp(((tx % f) / f) * nw, 0, nw)
+          const sx = clamp(((wrappedTx % f) / f) * nw, 0, nw)
           const sy = clamp(((ty % f) / f) * nh, 0, nh)
-          try { ctx.drawImage(aEntry.img, sx, sy, clamp(nw / f, 1, nw - sx), clamp(nh / f, 1, nh - sy), dx, dy, dw, dh) } catch {}
+          try {
+            ctx.drawImage(aEntry.bitmap ?? aEntry.img, sx, sy, clamp(nw / f, 1, nw - sx), clamp(nh / f, 1, nh - sy), dx, dy, dw, dh)
+          } catch {}
           break
         }
       }
@@ -143,13 +151,14 @@ function drawInsetCard(
   tileCache?: RasterTileCache,
 ): void {
   const theme = OUTRO_THEMES[style]
+  const safeAlpha = clamp(alpha, 0, 1)
   const { x: cardX, y: cardY, w: cardW, h: cardH } = slot
   const att = cardAttachPoint(slot, anchorX, anchorY)
 
   ctx.save()
 
   // Smooth directional Bézier leader connecting nearest card edge to the glowing hub ring
-  ctx.globalAlpha = 0.5 * alpha
+  ctx.globalAlpha = 0.5 * safeAlpha
   ctx.strokeStyle = theme.leader
   ctx.lineWidth = 1.15
   ctx.setLineDash(style === 'minimal' ? [2, 4] : [3, 3])
@@ -244,8 +253,11 @@ function drawInsetCard(
         : leg.color
 
     ctx.beginPath()
+    let prevLng: number | null = null
     for (let j = 0; j < dense.length; j++) {
-      const px = icx + (lngToWorldX(dense[j][1], iScale) - iCenterWX)
+      const lng: number = prevLng === null ? wrapLngNear(dense[j][1], fit.centerLon) : wrapLngNear(dense[j][1], prevLng)
+      prevLng = lng
+      const px = icx + (lngToWorldX(lng, iScale) - iCenterWX)
       const py = icy + (latToWorldY(dense[j][0], iScale) - iCenterWY)
       if (j === 0) ctx.moveTo(px, py)
       else ctx.lineTo(px, py)
@@ -273,9 +285,10 @@ function drawInsetCard(
       const k = `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`
       if (seen.has(k)) continue
       seen.add(k)
-      const px = icx + (lngToWorldX(pt[1], iScale) - iCenterWX)
+      const lng = wrapLngNear(pt[1], fit.centerLon)
+      const px = icx + (lngToWorldX(lng, iScale) - iCenterWX)
       const py = icy + (latToWorldY(pt[0], iScale) - iCenterWY)
-      ctx.globalAlpha = 0.88 * alpha
+      ctx.globalAlpha = 0.88 * safeAlpha
       ctx.fillStyle = '#ffffff'
       ctx.beginPath()
       ctx.arc(px, py, 1.7, 0, Math.PI * 2)
@@ -284,7 +297,8 @@ function drawInsetCard(
   }
 
   // Clean header bar
-  ctx.globalAlpha = 0.94 * alpha
+  ctx.save()
+  ctx.globalAlpha = 0.94 * safeAlpha
   ctx.fillStyle = theme.headerBg
   ctx.fillRect(cardX, cardY, cardW, headerH)
   if (style !== 'minimal') {
@@ -292,21 +306,25 @@ function drawInsetCard(
     ctx.fillRect(cardX, cardY, cardW, 1.5)
   }
 
-  ctx.globalAlpha = 0.98 * alpha
+  const maxTextW = Math.max(10, cardW - 20)
+  ctx.globalAlpha = 0.98 * safeAlpha
   ctx.font = '700 13px "Geist Variable", -apple-system, sans-serif'
   ctx.fillStyle = '#fafafa'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  ctx.fillText(cluster.title.toUpperCase(), cardX + 10, cardY + 7.5, cardW - 20)
+  ctx.fillText(cluster.title.toUpperCase(), cardX + 10, cardY + 7.5, maxTextW)
 
+  const tripCount = cluster.legs.length
+  const tripWord = tripCount === 1 ? 'trip' : 'trips'
   ctx.font = '600 11.5px "Geist Mono Variable", ui-monospace, monospace'
   ctx.fillStyle = theme.statColor
   ctx.fillText(
-    `${cluster.legs.length} trips · ${formatKm(cluster.totalKm)}`,
+    `${tripCount} ${tripWord} · ${formatKm(cluster.totalKm)}`,
     cardX + 10,
     cardY + 24.5,
-    cardW - 20,
+    maxTextW,
   )
+  ctx.restore()
 
   ctx.restore()
 }
@@ -334,16 +352,22 @@ export function drawOutroClusterInsets(
 
   // Compute locked slot layout ONCE using the settled finale camera target so cards NEVER
   // jump or swap corners mid-outro while the camera finishes zooming out!
-  const slotKey = `${active.map((c) => c.id).join(',')}|${Math.round(width)}x${Math.round(height)}|${visibleLegs.length}`
+  const allBoxes = [
+    ...visibleLegs.map((l) => l.bbox),
+    ...active.map((c) => c.bbox),
+  ]
+  const mergedBBox = allBoxes.length > 0 ? mergeBBoxes(allBoxes) : null
+  const bboxHash = mergedBBox
+    ? `${mergedBBox[0].toFixed(2)},${mergedBBox[1].toFixed(2)},${mergedBBox[2].toFixed(2)},${mergedBBox[3].toFixed(2)}`
+    : 'none'
+  const clusterSig = active
+    .map((c) => `${c.id}:${c.legs.length}:${Math.round(c.totalKm)}`)
+    .join(',')
+  const slotKey = `${clusterSig}|${Math.round(width)}x${Math.round(height)}|${visibleLegs.length}|${bboxHash}`
   if (slotKey !== cachedSlotKey) {
-    const allBoxes = [
-      ...visibleLegs.map((l) => l.bbox),
-      ...active.map((c) => c.bbox),
-    ]
-    const settledFit =
-      allBoxes.length > 0
-        ? fitBBoxTarget(mergeBBoxes(allBoxes), width, height, 10.2)
-        : { centerLat: 24, centerLon: camLng, zoom: 2.5 }
+    const settledFit = mergedBBox
+      ? fitBBoxTarget(mergedBBox, width, height, 10.2)
+      : { centerLat: 24, centerLon: camLng, zoom: 2.5 }
     const sScale = TILE_SIZE * Math.pow(2, settledFit.zoom)
     const sCx = width * 0.5
     const sCy = height * 0.5
@@ -355,9 +379,7 @@ export function drawOutroClusterInsets(
       const dense = visibleLegs[i].dense
       const step = Math.max(1, Math.floor(dense.length / 8))
       for (let j = 0; j < dense.length; j += step) {
-        let lng = dense[j][1]
-        while (lng - settledFit.centerLon > 180) lng -= 360
-        while (lng - settledFit.centerLon < -180) lng += 360
+        const lng = wrapLngNear(dense[j][1], settledFit.centerLon)
         settledRoutePts.push([
           sCx + (lngToWorldX(lng, sScale) - sCenterWX),
           sCy + (latToWorldY(dense[j][0], sScale) - sCenterWY),
@@ -366,9 +388,7 @@ export function drawOutroClusterInsets(
     }
 
     const settledAnchors = active.map((cluster) => {
-      let lng = cluster.center[1]
-      while (lng - settledFit.centerLon > 180) lng -= 360
-      while (lng - settledFit.centerLon < -180) lng += 360
+      const lng = wrapLngNear(cluster.center[1], settledFit.centerLon)
       return {
         cluster,
         ax: sCx + (lngToWorldX(lng, sScale) - sCenterWX),
@@ -385,9 +405,7 @@ export function drawOutroClusterInsets(
   for (const cluster of active) {
     const slot = cachedSlotMap.get(cluster.id)
     if (!slot) continue
-    let lng = cluster.center[1]
-    while (lng - camLng > 180) lng -= 360
-    while (lng - camLng < -180) lng += 360
+    const lng = wrapLngNear(cluster.center[1], camLng)
     const ax = cx + (lngToWorldX(lng, mainScale) - centerWX)
     const ay = cy + (latToWorldY(cluster.center[0], mainScale) - centerWY)
     drawInsetCard(ctx, cluster, outroStyle, slot, ax, ay, finaleAlpha, tileCache)

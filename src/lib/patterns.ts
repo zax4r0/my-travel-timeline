@@ -1,3 +1,4 @@
+import { normalizeLng } from './geometry'
 import { isValidHudFont } from './hudFonts'
 import { isValidMapLayer } from './mapThemes'
 import type {
@@ -9,6 +10,7 @@ import type {
   OverrideValue,
   PersistedPrefs,
   TravelLeg,
+  ZoomKeyframe,
 } from './types'
 
 export const STORAGE_KEY = 'travelTimeline_prefs_v3'
@@ -17,26 +19,85 @@ export const DEFAULT_TITLE = 'My Travel Timeline'
 const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
 const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
 const VALID_OUTRO_BACKDROPS = new Set<OutroBackdrop>(['map', 'vector', 'black'])
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function sanitizeRecord<T>(
+  input: unknown,
+  guard: (val: unknown) => val is T,
+): Record<string, T> | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined
+  const out: Record<string, T> = {}
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    if (UNSAFE_KEYS.has(k)) continue
+    if (guard(v)) out[k] = v
+  }
+  return out
+}
+
+function isOverrideValue(val: unknown): val is OverrideValue {
+  return val === 'show' || val === 'hide'
+}
+
+function isBoolean(val: unknown): val is boolean {
+  return typeof val === 'boolean'
+}
+
+function isPositiveFiniteNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && val > 0
+}
+
+function sanitizeZoomKeyframes(input: unknown): ZoomKeyframe[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const out: ZoomKeyframe[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    if (
+      typeof rec.legId === 'string' &&
+      rec.legId.length > 0 &&
+      typeof rec.u === 'number' &&
+      Number.isFinite(rec.u) &&
+      rec.u >= 0 &&
+      rec.u <= 1 &&
+      typeof rec.zoom === 'number' &&
+      Number.isFinite(rec.zoom) &&
+      rec.zoom >= 0 &&
+      rec.zoom <= 24
+    ) {
+      out.push({ legId: rec.legId, u: rec.u, zoom: rec.zoom })
+    }
+  }
+  return out
+}
 
 export function loadPrefs(): Partial<PersistedPrefs> {
   if (typeof window === 'undefined') return {}
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return {}
-    const parsed = JSON.parse(raw) as Partial<PersistedPrefs>
+    const parsedRaw = JSON.parse(raw) as unknown
+    if (!parsedRaw || typeof parsedRaw !== 'object' || Array.isArray(parsedRaw)) return {}
+    const parsed = parsedRaw as Partial<PersistedPrefs>
     const out: Partial<PersistedPrefs> = {}
-    if (parsed.manualOverrides && typeof parsed.manualOverrides === 'object') {
-      out.manualOverrides = parsed.manualOverrides
+
+    const manualOverrides = sanitizeRecord(parsed.manualOverrides, isOverrideValue)
+    if (manualOverrides) out.manualOverrides = manualOverrides
+
+    const patternAutoHide = sanitizeRecord(parsed.patternAutoHide, isBoolean)
+    if (patternAutoHide) out.patternAutoHide = patternAutoHide
+
+    const patternKeepOne = sanitizeRecord(parsed.patternKeepOne, isBoolean)
+    if (patternKeepOne) out.patternKeepOne = patternKeepOne
+
+    if (typeof parsed.threshold === 'number' && Number.isFinite(parsed.threshold)) {
+      out.threshold = Math.max(0, parsed.threshold)
     }
-    if (parsed.patternAutoHide && typeof parsed.patternAutoHide === 'object') {
-      out.patternAutoHide = parsed.patternAutoHide
-    }
-    if (parsed.patternKeepOne && typeof parsed.patternKeepOne === 'object') {
-      out.patternKeepOne = parsed.patternKeepOne
-    }
-    if (typeof parsed.threshold === 'number') out.threshold = parsed.threshold
     if (typeof parsed.protectFlights === 'boolean') out.protectFlights = parsed.protectFlights
-    if (typeof parsed.minDistanceKm === 'number' && parsed.minDistanceKm >= 0) {
+    if (
+      typeof parsed.minDistanceKm === 'number' &&
+      Number.isFinite(parsed.minDistanceKm) &&
+      parsed.minDistanceKm >= 0
+    ) {
       out.minDistanceKm = parsed.minDistanceKm
     }
     if (isValidMapLayer(parsed.mapLayer)) out.mapLayer = parsed.mapLayer
@@ -56,12 +117,25 @@ export function loadPrefs(): Partial<PersistedPrefs> {
       out.outroBackdrop = parsed.outroBackdrop
     }
     if (isValidHudFont(parsed.hudFont)) out.hudFont = parsed.hudFont
-    if (typeof parsed.targetDurationSec === 'number' && parsed.targetDurationSec >= 0) {
+    if (
+      typeof parsed.targetDurationSec === 'number' &&
+      Number.isFinite(parsed.targetDurationSec) &&
+      parsed.targetDurationSec >= 0
+    ) {
       out.targetDurationSec = parsed.targetDurationSec
     }
-    if (parsed.legDurationOverrides && typeof parsed.legDurationOverrides === 'object') {
-      out.legDurationOverrides = parsed.legDurationOverrides
-    }
+
+    const legDurationOverrides = sanitizeRecord(
+      parsed.legDurationOverrides,
+      isPositiveFiniteNumber,
+    )
+    if (legDurationOverrides) out.legDurationOverrides = legDurationOverrides
+
+    const zoomKeyframes = sanitizeZoomKeyframes(parsed.zoomKeyframes)
+    if (zoomKeyframes) out.zoomKeyframes = zoomKeyframes
+
+    if (typeof parsed.overviewMode === 'boolean') out.overviewMode = parsed.overviewMode
+
     if (Array.isArray(parsed.selectedOutroClusters)) {
       out.selectedOutroClusters = parsed.selectedOutroClusters.filter(
         (x): x is string => typeof x === 'string',
@@ -111,12 +185,22 @@ function getPatternBucket(leg: TravelLeg): {
     }
   }
 
+  if (!Array.isArray(leg.coords) || leg.coords.length === 0) {
+    return {
+      key: `fallback-${leg.id}`,
+      label: leg.label || `Route ${leg.id}`,
+      sourceNote: 'Missing route coordinates',
+      isCuratedHint: false,
+    }
+  }
+
   const s = leg.coords[0]
   const e = leg.coords[leg.coords.length - 1]
-  const grid = leg.km < 25 ? 50 : 20
+  // Single consistent grid (~4.4 km) so corridors never jump buckets across a 25 km cliff
+  const grid = 25
   const r = (v: number) => (Math.round(v * grid) / grid).toFixed(2)
-  const a = `${r(s[0])},${r(s[1])}`
-  const b = `${r(e[0])},${r(e[1])}`
+  const a = `${r(s[0])},${r(normalizeLng(s[1]))}`
+  const b = `${r(e[0])},${r(normalizeLng(e[1]))}`
   const sorted = a < b ? `${a}|${b}` : `${b}|${a}`
 
   const isLocalLoop = leg.km < 15 && a === b
@@ -201,37 +285,48 @@ export function getLegVisibility(
   minDistanceKm = 0,
 ): LegVisibility {
   const ov = manualOverrides[leg.id]
+  const pat = leg.patternKey ? patternsMap.get(leg.patternKey) : undefined
+  const flightProtected = protectFlights && leg.mode === 'FLYING'
+
   if (ov === 'hide') {
     return { shown: false, status: 'manual-hidden', badgeText: 'HIDDEN' }
   }
   if (ov === 'show') {
-    const isAutoHiddenPattern =
-      (leg.patternKey ? !!patternAutoHide[leg.patternKey] : false) ||
-      (minDistanceKm > 0 && leg.km < minDistanceKm)
+    const hiddenByDistance = minDistanceKm > 0 && leg.km < minDistanceKm && !flightProtected
+    const hiddenByKeepOne =
+      Boolean(pat && patternKeepOne[pat.key] && leg.id !== pat.firstLegId) && !flightProtected
+    const hiddenByAutoHide =
+      Boolean(pat && patternAutoHide[pat.key]) && !flightProtected
+    const hiddenByThreshold =
+      Boolean(
+        pat &&
+          threshold > 0 &&
+          pat.legs.length >= threshold &&
+          patternAutoHide[pat.key] === undefined,
+      ) && !flightProtected
+    const isAutoHidden =
+      hiddenByDistance || hiddenByKeepOne || hiddenByAutoHide || hiddenByThreshold
     return {
       shown: true,
-      status: isAutoHiddenPattern ? 'pinned' : 'normal',
-      badgeText: isAutoHiddenPattern ? 'PINNED' : '',
+      status: isAutoHidden ? 'pinned' : 'normal',
+      badgeText: isAutoHidden ? 'PINNED' : '',
     }
   }
 
   // Min distance slider filter (protects flights if protectFlights is enabled)
-  if (minDistanceKm > 0 && leg.km < minDistanceKm) {
-    if (!(protectFlights && leg.mode === 'FLYING')) {
-      return { shown: false, status: 'auto-hidden', badgeText: `< ${minDistanceKm} km` }
-    }
+  if (minDistanceKm > 0 && leg.km < minDistanceKm && !flightProtected) {
+    return { shown: false, status: 'auto-hidden', badgeText: `< ${minDistanceKm} km` }
   }
 
-  const pat = leg.patternKey ? patternsMap.get(leg.patternKey) : undefined
   if (pat && patternKeepOne[pat.key]) {
-    if (leg.id !== pat.firstLegId) {
+    if (leg.id !== pat.firstLegId && !flightProtected) {
       return { shown: false, status: 'keep1-hidden', badgeText: 'KEEP 1' }
     }
     return { shown: true, status: 'normal', badgeText: '' }
   }
 
   if (pat && patternAutoHide[pat.key]) {
-    if (protectFlights && leg.mode === 'FLYING') {
+    if (flightProtected) {
       return { shown: true, status: 'normal', badgeText: '' }
     }
     return { shown: false, status: 'auto-hidden', badgeText: 'AUTO-HIDDEN' }
@@ -243,7 +338,7 @@ export function getLegVisibility(
     pat.legs.length >= threshold &&
     patternAutoHide[pat.key] === undefined
   ) {
-    if (protectFlights && leg.mode === 'FLYING') {
+    if (flightProtected) {
       return { shown: true, status: 'normal', badgeText: '' }
     }
     return { shown: false, status: 'auto-hidden', badgeText: 'AUTO-HIDDEN' }

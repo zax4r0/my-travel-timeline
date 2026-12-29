@@ -1,3 +1,5 @@
+import { unwrapDeltaLng } from './geometry'
+
 /**
  * Shared neon color palette & Golden-Angle generator ensuring every trip leg
  * receives a unique, maximally separated, high-contrast color (zero repeats).
@@ -35,13 +37,8 @@ function hslToHex(h: number, s: number, l: number): string {
  * Uses golden-angle hue dispersion + oscillating saturation/lightness so
  * consecutive trips never look alike and thousands of trips never collide.
  */
-/**
- * Generate a unique, perceptually distinct neon color for leg index `i`.
- * Uses golden-angle hue dispersion + oscillating saturation/lightness so
- * consecutive trips never look alike and thousands of trips never collide.
- */
 export function generateUniqueColor(index: number): string {
-  const i = Math.max(0, Math.floor(index))
+  const i = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0
   const hue = (192 + i * GOLDEN_ANGLE) % 360
   const sat = 0.8 + ((i * 7) % 5) * 0.04
   const light = 0.58 + ((i * 3) % 4) * 0.035
@@ -93,22 +90,28 @@ function boxesOverlap(
   a: [number, number, number, number],
   b: [number, number, number, number],
 ): boolean {
-  const padA = Math.max(0.03, Math.min(0.6, Math.max(a[2] - a[0], a[3] - a[1]) * 0.22))
-  const padB = Math.max(0.03, Math.min(0.6, Math.max(b[2] - b[0], b[3] - b[1]) * 0.22))
+  // Guard against corrupt/NaN bboxes so graph coloring never produces dead edges
+  if (!a || !b || a.some((v) => !Number.isFinite(v)) || b.some((v) => !Number.isFinite(v))) {
+    return false
+  }
+  const spanA = Math.max(0, a[3] - a[1])
+  const spanB = Math.max(0, b[3] - b[1])
+  const padA = Math.max(0.03, Math.min(0.6, Math.max(a[2] - a[0], spanA) * 0.22))
+  const padB = Math.max(0.03, Math.min(0.6, Math.max(b[2] - b[0], spanB) * 0.22))
   const pad = Math.max(padA, padB)
-  return !(
-    a[2] + pad < b[0] ||
-    b[2] + pad < a[0] ||
-    a[3] + pad < b[1] ||
-    b[3] + pad < a[1]
-  )
+  if (a[2] + pad < b[0] || b[2] + pad < a[0]) return false
+  if (spanA + spanB + 2 * pad >= 360) return true
+  const midA = (a[1] + a[3]) * 0.5
+  const midB = (b[1] + b[3]) * 0.5
+  const dLon = Math.abs(unwrapDeltaLng(midA - midB))
+  return dLon <= (spanA + spanB) * 0.5 + pad
 }
 
 export function assignOverlapAwareColors(
   bboxes: Array<[number, number, number, number]>,
 ): string[] {
+  if (!Array.isArray(bboxes) || bboxes.length === 0) return []
   const n = bboxes.length
-  if (n === 0) return []
   if (n === 1) return [CANDIDATE_POOL[0].hex]
 
   // 1. Build overlap adjacency (capped per leg so huge 1,000+ datasets stay instant < 15ms)
@@ -146,7 +149,7 @@ export function assignOverlapAwareColors(
 
     for (let c = 0; c < poolLen; c++) {
       const cand = CANDIDATE_POOL[c]
-      let minD = 180
+      let minD = Infinity
       let sumD = 0
       let cnt = 0
       for (let m = 0; m < nbs.length; m++) {
@@ -157,9 +160,10 @@ export function assignOverlapAwareColors(
         sumD += d
         cnt++
       }
+      const effMinD = cnt > 0 ? minD : 180
       const avgD = cnt > 0 ? sumD / cnt : 90
       // Prefer maximally separated hue from every overlapping neighbor, then least globally reused
-      const score = minD * 2.2 + avgD * 0.35 - usedCount[c] * 18
+      const score = effMinD * 2.2 + avgD * 0.35 - usedCount[c] * 18
       if (score > bestScore) {
         bestScore = score
         bestCand = cand

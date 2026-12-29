@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { LegVisibility, OverrideValue, TravelLeg } from '../lib/types'
 import { LegCard } from './LegCard'
@@ -9,6 +9,7 @@ type VirtualRow =
 
 interface VirtualizedTripsListProps {
   filteredLegs: TravelLeg[]
+  scrollResetKey?: string
   compiledDurationMap: Map<string, number>
   legDurationOverrides: Record<string, number>
   getVisibility: (leg: TravelLeg) => LegVisibility
@@ -28,6 +29,7 @@ interface VirtualizedTripsListProps {
  */
 export function VirtualizedTripsList({
   filteredLegs,
+  scrollResetKey,
   compiledDurationMap,
   legDurationOverrides,
   getVisibility,
@@ -58,9 +60,16 @@ export function VirtualizedTripsList({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollParentRef.current,
+    getItemKey: (index) => rows[index]?.key ?? index,
     estimateSize: (index) => (rows[index]?.kind === 'month' ? 30 : 80),
     overscan: 8,
   })
+
+  useEffect(() => {
+    if (scrollParentRef.current) {
+      scrollParentRef.current.scrollTop = 0
+    }
+  }, [scrollResetKey])
 
   if (rows.length === 0) {
     return (
@@ -73,6 +82,7 @@ export function VirtualizedTripsList({
   return (
     <div
       ref={scrollParentRef}
+      inert={disabled || undefined}
       className={`panel-scroll h-[420px] min-h-[260px] shrink-0 overflow-y-auto pr-1 ${
         disabled ? 'pointer-events-none opacity-60' : ''
       }`}

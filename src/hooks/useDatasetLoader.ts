@@ -25,6 +25,17 @@ interface DatasetLoaderCallbacks {
   ) => void
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v))
+}
+
+function mergeLegsById(existing: TravelLeg[], incoming: TravelLeg[]): TravelLeg[] {
+  const byId = new Map<string, TravelLeg>()
+  for (const leg of existing) byId.set(leg.id, leg)
+  for (const leg of incoming) byId.set(leg.id, leg)
+  return Array.from(byId.values()).sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /**
  * Repair flights & legacy cached datasets dynamically (zero hardcoding):
  *  1. Demote misclassified <1200 km non-airport legs back to GROUND so they trace real roads.
@@ -73,7 +84,7 @@ function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
       const sg = matchGazetteer(s)
       const eg = matchGazetteer(e)
       const isAirportToAirport = Boolean(sg?.isAirport && eg?.isAirport)
-      if (!isAirportToAirport && !leg.label.includes('QR ') && !leg.label.includes('Airport')) {
+      if (!isAirportToAirport && !/\bairport\b/i.test(leg.label)) {
         repaired.push({
           ...leg,
           mode: 'GROUND' as const,
@@ -86,8 +97,8 @@ function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
     }
 
     // 3. Snap confirmed flights strictly Airport -> Airport
-    const nearS = matchNearestAirport(s, 120)
-    const nearE = matchNearestAirport(e, 120)
+    const nearS = matchNearestAirport(s, 30)
+    const nearE = matchNearestAirport(e, 30)
     if (nearS && nearE && nearS.label !== nearE.label) {
       const startCoord: [number, number] = [nearS.lat, nearS.lng]
       const endCoord: [number, number] = [nearE.lat, nearE.lng]
@@ -120,6 +131,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
   const [isProcessing, setIsProcessing] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
+  const readerRef = useRef<FileReader | null>(null)
   const allLegsRef = useRef(allLegs)
   allLegsRef.current = allLegs
   const defaultAutoHideRef = useRef<Record<string, boolean>>({})
@@ -148,6 +160,8 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
     })
     return () => {
       cancelled = true
+      readerRef.current?.abort()
+      readerRef.current = null
       abortRef.current?.abort()
     }
   }, [])
@@ -180,15 +194,39 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
         restoredPrefs?: Partial<PersistedPrefs>,
       ) => void,
     ) => {
-      const reader = new FileReader()
-      reader.onload = async (ev) => {
-        const rawJsonText = String(ev.target?.result || '')
-        if (!rawJsonText.trim()) return
+      readerRef.current?.abort()
+      abortRef.current?.abort()
 
-        abortRef.current?.abort()
-        const controller = new AbortController()
-        abortRef.current = controller
-        setIsProcessing(true)
+      const controller = new AbortController()
+      abortRef.current = controller
+      const reader = new FileReader()
+      readerRef.current = reader
+
+      setIsProcessing(true)
+      setUploadStatus('Reading file locally on your device...')
+
+      reader.onerror = () => {
+        if (readerRef.current === reader) readerRef.current = null
+        if (controller.signal.aborted) return
+        setIsProcessing(false)
+        setUploadStatus(null)
+        showToast('Could not read file')
+      }
+
+      reader.onabort = () => {
+        if (readerRef.current === reader) readerRef.current = null
+      }
+
+      reader.onload = async (ev) => {
+        if (readerRef.current === reader) readerRef.current = null
+        if (controller.signal.aborted) return
+        const rawJsonText = String(ev.target?.result || '')
+        if (!rawJsonText.trim()) {
+          setIsProcessing(false)
+          showToast('Selected file is empty')
+          return
+        }
+
         setUploadStatus('Processing Timeline.json locally on your device (despiking & clustering)...')
 
         try {
@@ -196,24 +234,28 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           await new Promise<void>((r) => setTimeout(r, 16))
           if (controller.signal.aborted) return
 
-          const json = JSON.parse(rawJsonText) as Record<string, unknown>
+          const parsedJson: unknown = JSON.parse(rawJsonText)
+          if (!isPlainObject(parsedJson)) {
+            throw new Error('Expected a JSON object')
+          }
 
           // Fast path: re-importing an exported processed timeline JSON bundle
-          if (isExportedTimelineBundle(json)) {
-            const repaired = repairLegacyFlightModes(json.legs)
+          if (isExportedTimelineBundle(parsedJson)) {
+            const repaired = repairLegacyFlightModes(parsedJson.legs)
             if (repaired.length === 0) {
               setIsProcessing(false)
               showToast('No processed legs found in that export file')
               return
             }
             const nextLegs =
-              mode === 'merge'
-                ? [...allLegsRef.current, ...repaired].sort((a, b) => a.date.localeCompare(b.date))
-                : repaired
+              mode === 'merge' ? mergeLegsById(allLegsRef.current, repaired) : repaired
+            const bundleAutoHide = isPlainObject(parsedJson.defaultAutoHidePatterns)
+              ? (parsedJson.defaultAutoHidePatterns as Record<string, boolean>)
+              : {}
             defaultAutoHideRef.current =
               mode === 'merge'
-                ? { ...defaultAutoHideRef.current, ...(json.defaultAutoHidePatterns || {}) }
-                : { ...(json.defaultAutoHidePatterns || {}) }
+                ? { ...defaultAutoHideRef.current, ...bundleAutoHide }
+                : { ...bundleAutoHide }
 
             const status = `Restored ${nextLegs.length} processed legs (${mode} mode)`
             setAllLegs(nextLegs)
@@ -222,13 +264,13 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
             onApplyImport(
               nextLegs,
               { ...defaultAutoHideRef.current },
-              mode === 'replace' ? json.prefs : undefined,
+              mode === 'replace' ? parsedJson.prefs : undefined,
             )
             showToast(`Restored ${nextLegs.length} processed legs instantly`)
             return
           }
 
-          const local = parseTimelineJSON(json)
+          const local = parseTimelineJSON(parsedJson)
           const parsed = local.legs
           const defaultAutoHidePatterns = local.defaultAutoHidePatterns
           const skippedSpikes = local.skippedSpikes
@@ -241,9 +283,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           }
 
           const nextLegs =
-            mode === 'merge'
-              ? [...allLegsRef.current, ...parsed].sort((a, b) => a.date.localeCompare(b.date))
-              : parsed
+            mode === 'merge' ? mergeLegsById(allLegsRef.current, parsed) : parsed
 
           defaultAutoHideRef.current =
             mode === 'merge'
@@ -255,42 +295,38 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           const baseStatus = `${headlineCount} headline · ${hiddenCount} auto-hidden · ${skippedSpikes} spikes removed`
 
           setAllLegs(nextLegs)
-          setUploadStatus(`${baseStatus} · Resolving places & real roads locally...`)
+          setUploadStatus(`${baseStatus} · Resolving places & real roads in background...`)
+          // Release the blocking processing lock immediately once local parse completes
+          setIsProcessing(false)
           onApplyImport(nextLegs, { ...defaultAutoHideRef.current })
           showToast(`Processed ${headlineCount} headline trips locally on your device`)
 
-          // Top up any remaining uncached places & roads in the background
+          // Non-blocking background enrichment using functional ID-safe updaters
           void Promise.all([
             enrichLegsWithPlaceNames(
               nextLegs,
-              (updated) =>
-                setAllLegs((curr) =>
-                  curr.map((leg, idx) =>
-                    updated[idx] && updated[idx].id === leg.id
-                      ? {
-                          ...leg,
-                          cityStart: updated[idx].cityStart,
-                          cityEnd: updated[idx].cityEnd,
-                          label: updated[idx].label,
-                        }
-                      : leg,
-                  ),
-                ),
+              (updater) => {
+                if (!controller.signal.aborted) setAllLegs(updater)
+              },
               controller.signal,
             ),
             enrichGroundLegsWithRoads(
               nextLegs,
-              (updater) => setAllLegs(updater),
-              (nextCache) => setRoadCache(nextCache),
+              (updater) => {
+                if (!controller.signal.aborted) setAllLegs(updater)
+              },
+              (nextCache) => {
+                if (!controller.signal.aborted) setRoadCache(nextCache)
+              },
               controller.signal,
             ),
           ]).finally(() => {
             if (!controller.signal.aborted) {
-              setIsProcessing(false)
               setUploadStatus(`${baseStatus} · Saved locally on this device`)
             }
           })
         } catch (err) {
+          if (controller.signal.aborted) return
           setIsProcessing(false)
           showToast(`Import error: ${err instanceof Error ? err.message : 'Invalid JSON'}`)
         }
@@ -301,6 +337,8 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
   )
 
   const clearDataset = useCallback(() => {
+    readerRef.current?.abort()
+    readerRef.current = null
     abortRef.current?.abort()
     setAllLegs([])
     setUploadStatus(null)

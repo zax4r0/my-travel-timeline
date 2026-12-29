@@ -6,6 +6,7 @@ import {
   drawDistanceBadge,
   drawTransportTracker,
   drawVisitedCityLabels,
+  getHudTopMargin,
   inferTransportType,
 } from './mapMarkersRenderer'
 import { MAP_THEME_BY_ID } from './mapThemes'
@@ -50,10 +51,11 @@ export class WebGLMapRenderer {
   private uBgAlpha: WebGLUniformLocation | null
   private uRibRes: WebGLUniformLocation | null
 
+  private static readonly MAX_TILE_TEXTURES = 420
   private quadVao: WebGLVertexArrayObject
   private quadVbo: WebGLBuffer
-  private tileTextures = new WeakMap<TileEntry, WebGLTexture>()
-  private ownedTextures = new Set<WebGLTexture>()
+  private tileTextures = new Map<string, { tex: WebGLTexture; entry: TileEntry }>()
+  private texDims = new Map<WebGLTexture, [number, number]>()
   private uploadsThisFrame = 0
 
   private overlayCanvas: HTMLCanvasElement
@@ -68,6 +70,12 @@ export class WebGLMapRenderer {
     tileProg: WebGLProgram,
     bgProg: WebGLProgram,
     ribbonProg: WebGLProgram,
+    quadVao: WebGLVertexArrayObject,
+    quadVbo: WebGLBuffer,
+    overlayCanvas: HTMLCanvasElement,
+    overlayCtx: CanvasRenderingContext2D,
+    overlayTex: WebGLTexture,
+    vectorTex: WebGLTexture,
   ) {
     this.gl = gl
     this.tileProg = tileProg
@@ -93,8 +101,8 @@ export class WebGLMapRenderer {
     this.uBgAlpha = gl.getUniformLocation(bgProg, 'u_alpha')
     this.uRibRes = gl.getUniformLocation(ribbonProg, 'u_res')
 
-    this.quadVao = gl.createVertexArray()!
-    this.quadVbo = gl.createBuffer()!
+    this.quadVao = quadVao
+    this.quadVbo = quadVbo
     gl.bindVertexArray(this.quadVao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
@@ -102,15 +110,15 @@ export class WebGLMapRenderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
     gl.bindVertexArray(null)
 
-    this.overlayCanvas = document.createElement('canvas')
-    this.overlayCtx = this.overlayCanvas.getContext('2d', { alpha: true })!
-    this.overlayTex = this.createLinearTex()
-    this.vectorTex = this.createLinearTex()
+    this.overlayCanvas = overlayCanvas
+    this.overlayCtx = overlayCtx
+    this.overlayTex = overlayTex
+    this.vectorTex = vectorTex
   }
 
-  private createLinearTex(): WebGLTexture {
-    const gl = this.gl
-    const tex = gl.createTexture()!
+  private static createLinearTex(gl: WebGL2RenderingContext): WebGLTexture | null {
+    const tex = gl.createTexture()
+    if (!tex) return null
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
@@ -127,17 +135,48 @@ export class WebGLMapRenderer {
     const tileProg = compileProgram(gl, QUAD_VS, TILE_FS)
     const bgProg = compileProgram(gl, QUAD_VS, BG_FS)
     const ribbonProg = compileProgram(gl, RIBBON_VS, RIBBON_FS)
-    if (!tileProg || !bgProg || !ribbonProg) return null
-    return new WebGLMapRenderer(gl, tileProg, bgProg, ribbonProg)
+    if (!tileProg || !bgProg || !ribbonProg) {
+      if (tileProg) gl.deleteProgram(tileProg)
+      if (bgProg) gl.deleteProgram(bgProg)
+      if (ribbonProg) gl.deleteProgram(ribbonProg)
+      return null
+    }
+    const quadVao = gl.createVertexArray()
+    const quadVbo = gl.createBuffer()
+    const overlayCanvas = document.createElement('canvas')
+    const overlayCtx = overlayCanvas.getContext('2d', { alpha: true })
+    const overlayTex = WebGLMapRenderer.createLinearTex(gl)
+    const vectorTex = WebGLMapRenderer.createLinearTex(gl)
+    if (!quadVao || !quadVbo || !overlayCtx || !overlayTex || !vectorTex) {
+      if (overlayTex) gl.deleteTexture(overlayTex)
+      if (vectorTex) gl.deleteTexture(vectorTex)
+      if (quadVbo) gl.deleteBuffer(quadVbo)
+      if (quadVao) gl.deleteVertexArray(quadVao)
+      gl.deleteProgram(tileProg)
+      gl.deleteProgram(bgProg)
+      gl.deleteProgram(ribbonProg)
+      return null
+    }
+    return new WebGLMapRenderer(gl, tileProg, bgProg, ribbonProg, quadVao, quadVbo, overlayCanvas, overlayCtx, overlayTex, vectorTex)
   }
 
-  private getTileTexture(entry: TileEntry): WebGLTexture | null {
-    const cached = this.tileTextures.get(entry)
-    if (cached) return cached
+  private getTileTexture(key: string, entry: TileEntry): WebGLTexture | null {
+    const cached = this.tileTextures.get(key)
+    if (cached && cached.entry === entry) {
+      // Touch LRU order
+      this.tileTextures.delete(key)
+      this.tileTextures.set(key, cached)
+      return cached.tex
+    }
+    if (cached) {
+      this.gl.deleteTexture(cached.tex)
+      this.tileTextures.delete(key)
+    }
     // Throttle synchronous GPU texture uploads to <= 4 per frame so fast pans NEVER stutter
     if (this.uploadsThisFrame >= 4) return null
     const gl = this.gl
-    const tex = this.createLinearTex()
+    const tex = WebGLMapRenderer.createLinearTex(gl)
+    if (!tex) return null
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
     try {
@@ -147,12 +186,21 @@ export class WebGLMapRenderer {
       gl.deleteTexture(tex)
       return null
     }
-    this.tileTextures.set(entry, tex)
-    this.ownedTextures.add(tex)
+    this.tileTextures.set(key, { tex, entry })
+    while (this.tileTextures.size > WebGLMapRenderer.MAX_TILE_TEXTURES) {
+      const oldestKey = this.tileTextures.keys().next().value
+      if (oldestKey === undefined) break
+      const oldest = this.tileTextures.get(oldestKey)
+      this.tileTextures.delete(oldestKey)
+      if (oldest) gl.deleteTexture(oldest.tex)
+    }
     return tex
   }
 
   private drawFullCanvasTexture(tex: WebGLTexture, w: number, h: number, premultiplied: boolean, atmo?: MapAtmosphereController): void {
+    const cw = this.overlayCanvas.width
+    const ch = this.overlayCanvas.height
+    if (cw <= 0 || ch <= 0) return
     const gl = this.gl
     gl.blendFunc(premultiplied ? gl.ONE : gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.useProgram(this.tileProg)
@@ -160,7 +208,17 @@ export class WebGLMapRenderer {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied ? 1 : 0)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.overlayCanvas)
+    const prevDim = this.texDims.get(tex)
+    try {
+      if (prevDim && prevDim[0] === cw && prevDim[1] === ch) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.overlayCanvas)
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.overlayCanvas)
+        this.texDims.set(tex, [cw, ch])
+      }
+    } catch {
+      return
+    }
     gl.uniform4f(this.uTileRect, 0, 0, w, h); gl.uniform4f(this.uTileUv, 0, 0, 1, 1)
     gl.uniform2f(this.uTileRes, w, h); gl.uniform1i(this.uTileTex, 0)
     gl.uniform1f(this.uTileAlpha, 1); gl.uniform1f(this.uTileGrade, 0)
@@ -198,16 +256,25 @@ export class WebGLMapRenderer {
     alpha: number,
     gradeMode: number,
     dpr: number,
+    isFastZooming = false,
     atmosphere?: MapAtmosphereController,
   ): number {
-    const tileZ = pickTileZoom(zoom, dpr, source)
-    const maxIdx = Math.pow(2, tileZ)
-    const tileWorldPx = scale / maxIdx
-    const tx0 = clamp(Math.floor((centerWX - cx) / tileWorldPx) - 1, 0, maxIdx - 1)
-    const tx1 = clamp(Math.floor((centerWX + cx) / tileWorldPx) + 1, 0, maxIdx - 1)
-    const ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
-    const ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
-    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return 0
+    let tileZ = pickTileZoom(zoom, dpr, source)
+    let maxIdx = Math.pow(2, tileZ)
+    let tileWorldPx = scale / maxIdx
+    let tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
+    let tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
+    let ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
+    let ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
+    while (tileZ > 2 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 256) {
+      tileZ--
+      maxIdx = Math.pow(2, tileZ)
+      tileWorldPx = scale / maxIdx
+      tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
+      tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
+      ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
+      ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
+    }
 
     const gl = this.gl
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -228,16 +295,20 @@ export class WebGLMapRenderer {
     let drawn = 0
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
+        const wrappedTx = ((tx % maxIdx) + maxIdx) % maxIdx
+        const tileKey = `${source}/${tileZ}/${wrappedTx}/${ty}`
         // Prioritize center viewport tiles highest so fast pans sharpen from the center out
         const prio = tileZ <= 5 ? 12 : Math.abs(tx - midTx) + Math.abs(ty - midTy) < 1.5 ? 10 : 6
-        const entry = tileCache.request(source, tileZ, tx, ty, prio)
+        const entry = isFastZooming
+          ? tileCache.get(tileKey)
+          : tileCache.request(source, tileZ, wrappedTx, ty, prio)
         const dx = cx + (tx * tileWorldPx - centerWX)
         const dy = cy + (ty * tileWorldPx - centerWY)
         const dw = tileWorldPx + 0.65
         const dh = tileWorldPx + 0.65
 
         if (entry && entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
-          const tex = this.getTileTexture(entry)
+          const tex = this.getTileTexture(tileKey, entry)
           if (tex) {
             gl.bindTexture(gl.TEXTURE_2D, tex)
             gl.uniform4f(this.uTileRect, dx, dy, dw, dh)
@@ -250,13 +321,16 @@ export class WebGLMapRenderer {
         for (let dz = 1; tileZ - dz >= 2; dz++) {
           const az = tileZ - dz
           const f = Math.pow(2, dz)
-          const aEntry = tileCache.get(`${source}/${az}/${Math.floor(tx / f)}/${Math.floor(ty / f)}`)
+          const ax = Math.floor(wrappedTx / f)
+          const ay = Math.floor(ty / f)
+          const aKey = `${source}/${az}/${ax}/${ay}`
+          const aEntry = tileCache.get(aKey)
           if (aEntry && aEntry.status === 'loaded' && aEntry.img.complete && aEntry.img.naturalWidth > 0) {
-            const tex = this.getTileTexture(aEntry)
+            const tex = this.getTileTexture(aKey, aEntry)
             if (tex) {
               gl.bindTexture(gl.TEXTURE_2D, tex)
               gl.uniform4f(this.uTileRect, dx, dy, dw, dh)
-              gl.uniform4f(this.uTileUv, (tx % f) / f, (ty % f) / f, 1 / f, 1 / f)
+              gl.uniform4f(this.uTileUv, (wrappedTx % f) / f, (ty % f) / f, 1 / f, 1 / f)
               gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
               drawn++
             }
@@ -322,7 +396,7 @@ export class WebGLMapRenderer {
         this.drawGpuBg(width, height, [0.055, 0.106, 0.16], [0.027, 0.051, 0.082], 1)
         const drawn = this.drawGpuRasterLayer(
           theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
-          1, theme.shaderGrade, dpr, atmosphere,
+          1, theme.shaderGrade, dpr, isFastZooming, atmosphere,
         )
         if (drawn === 0) {
           octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
@@ -332,7 +406,7 @@ export class WebGLMapRenderer {
         if (labelsOn && theme.supportsLabelsOverlay && drawn > 0 && finaleAlpha < 0.5) {
           this.drawGpuRasterLayer(
             'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
-            0.65 * (1 - finaleAlpha), 0, dpr,
+            0.65 * (1 - finaleAlpha), 0, dpr, isFastZooming,
           )
         }
       }
@@ -373,7 +447,20 @@ export class WebGLMapRenderer {
       drawTransportTracker(octx, transport, activeTip.tx, activeTip.ty, activeTip.heading, activeTip.leg.color, pulse)
       drawDistanceBadge(octx, activeTip.tx, activeTip.ty, activeTip.leg.km, transport === 'flight', width, height)
     }
-    drawVisitedCityLabels(octx, visited, camLng, scale, cx, cy, centerWX, centerWY, width, height)
+    drawVisitedCityLabels(
+      octx,
+      visited,
+      camLng,
+      scale,
+      cx,
+      cy,
+      centerWX,
+      centerWY,
+      width,
+      height,
+      null,
+      getHudTopMargin(height, hudOverlay),
+    )
     if (showTourism && spots.length > 0 && finaleAlpha < 0.4) {
       drawTouristSpotMarkers(octx, spots, camLng, scale, cx, cy, centerWX, centerWY, width, height)
     }
@@ -387,8 +474,9 @@ export class WebGLMapRenderer {
 
   public dispose(): void {
     const gl = this.gl
-    for (const tex of this.ownedTextures) gl.deleteTexture(tex)
-    this.ownedTextures.clear()
+    for (const item of this.tileTextures.values()) gl.deleteTexture(item.tex)
+    this.tileTextures.clear()
+    this.texDims.clear()
     gl.deleteTexture(this.overlayTex); gl.deleteTexture(this.vectorTex)
     gl.deleteBuffer(this.quadVbo); gl.deleteVertexArray(this.quadVao)
     this.ribbons.dispose()

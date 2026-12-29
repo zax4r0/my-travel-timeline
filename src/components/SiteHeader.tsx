@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, MapPin, Menu, X } from 'lucide-react'
 import { LEGAL_OPERATOR } from '../lib/legalConfig'
@@ -14,6 +14,15 @@ const MOBILE_LINKS = [
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menuOpen])
 
   return (
     <header className="sticky top-0 z-50 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-xl">
@@ -64,6 +73,7 @@ export function SiteHeader() {
             type="button"
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={menuOpen}
+            aria-controls="mobile-navigation-drawer"
             onClick={() => setMenuOpen((v) => !v)}
             className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-200 transition-colors hover:bg-zinc-800 md:hidden"
           >
@@ -75,6 +85,7 @@ export function SiteHeader() {
       {/* Crisp mobile navigation drawer */}
       {menuOpen ? (
         <nav
+          id="mobile-navigation-drawer"
           aria-label="Mobile navigation"
           className="animate-panel-swap border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-2 pb-4 backdrop-blur-xl md:hidden"
         >

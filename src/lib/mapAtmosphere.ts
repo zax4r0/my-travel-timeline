@@ -37,6 +37,13 @@ interface CloudPuff {
   alpha: number
 }
 
+interface StarPoint {
+  x: number
+  y: number
+  size: number
+  phase: number
+}
+
 function parseMonthIndex(dateStr?: string): number | null {
   if (!dateStr) return null
   const m = /^(\d{4})-(\d{2})/.exec(dateStr)
@@ -75,31 +82,28 @@ export function computeTargetAtmosphere(
   const absLat = Math.abs(lat)
   const rawMonth = parseMonthIndex(dateStr) ?? 6
   // Flip seasons in Southern Hemisphere
-  const hemiMonth = lat < -10 ? ((rawMonth + 5) % 12) + 1 : rawMonth
+  const hemiMonth = lat < 0 ? ((rawMonth + 5) % 12) + 1 : rawMonth
 
-  // Continuous circular season weights based on month (0..1)
-  let spring = 0
-  let summer = 0
-  let autumn = 0
-  let winter = 0
+  // Tropical wet season: Jun-Sep in Northern Hemisphere, Dec-Mar in Southern Hemisphere
+  const isTropWet = lat < 0 ? rawMonth >= 12 || rawMonth <= 3 : rawMonth >= 6 && rawMonth <= 9
+  const tropSpring = isTropWet ? 0.72 : 0.25
+  const tropSummer = isTropWet ? 0.28 : 0.75
 
-  if (absLat <= 22) {
-    // Tropical belt (e.g. South India, Goa, SE Asia): lush monsoon (Jun-Sep) vs warm dry summer
-    const isMonsoon = rawMonth >= 6 && rawMonth <= 9
-    spring = isMonsoon ? 0.72 : 0.25
-    summer = isMonsoon ? 0.28 : 0.75
-  } else {
-    // Temperate & high latitudes: smooth seasonal cycle
-    const rad = ((hemiMonth - 1) / 12) * Math.PI * 2
-    // Peak centers: Winter=Jan(0), Spring=Apr(pi/2), Summer=Jul(pi), Autumn=Oct(3pi/2)
-    winter = Math.max(0, Math.cos(rad))
-    spring = Math.max(0, Math.sin(rad))
-    summer = Math.max(0, -Math.cos(rad))
-    autumn = Math.max(0, -Math.sin(rad))
-    const latScale = clamp((absLat - 22) / 22, 0.35, 1)
-    winter *= latScale
-    autumn *= latScale
-  }
+  // Temperate & high latitudes: smooth circular seasonal cycle
+  const rad = ((hemiMonth - 1) / 12) * Math.PI * 2
+  const latScale = clamp((absLat - 18) / 22, 0.35, 1)
+  const tempWinter = Math.max(0, Math.cos(rad)) * latScale
+  const tempSpring = Math.max(0, Math.sin(rad))
+  const tempSummer = Math.max(0, -Math.cos(rad))
+  const tempAutumn = Math.max(0, -Math.sin(rad)) * latScale
+
+  // Smooth blend across 18°–28° so crossing the tropic never pops abruptly
+  const tBlend = clamp((absLat - 18) / 10, 0, 1)
+  const smoothBlend = tBlend * tBlend * (3 - 2 * tBlend)
+  let spring = tropSpring * (1 - smoothBlend) + tempSpring * smoothBlend
+  let summer = tropSummer * (1 - smoothBlend) + tempSummer * smoothBlend
+  let autumn = tempAutumn * smoothBlend
+  let winter = tempWinter * smoothBlend
 
   let wetness = 0
   let rain = 0
@@ -110,7 +114,7 @@ export function computeTargetAtmosphere(
   let sun = 0
   const windKmh = weather?.windKmh ?? 14
   const hr = weather?.localHour ?? startHour ?? 13
-  const isNight = weather?.isDay === false || hr < 6 || hr >= 20
+  const isNight = weather?.isDay !== undefined ? !weather.isDay : hr < 6 || hr >= 20
   const isGolden = !isNight && ((hr >= 6 && hr <= 8) || (hr >= 17 && hr <= 19))
   const daylight = isNight ? 0.22 : isGolden ? 0.72 : 1
   const goldenHour = isGolden ? 0.85 : 0
@@ -118,9 +122,10 @@ export function computeTargetAtmosphere(
   if (weather) {
     const icon: WeatherIconKind = weather.icon
     const cloudFrac = weather.cloudCover !== undefined ? clamp(weather.cloudCover / 100, 0, 1) : 0.4
-    const precipBoost = weather.precipMm !== undefined ? clamp(weather.precipMm / 4, 0.35, 1) : 0.78
+    const precipBoost = weather.precipMm !== undefined ? clamp(weather.precipMm / 4, 0, 1) : 0.78
+    const hasMeasurablePrecip = weather.precipMm !== undefined && precipBoost > 0.35
 
-    if (icon === 'snow' || weather.tempC <= 2) {
+    if (icon === 'snow' || (weather.tempC <= 0 && hasMeasurablePrecip)) {
       winter = Math.max(winter, icon === 'snow' ? 0.95 : 0.65)
       snow = icon === 'snow' ? Math.max(0.75, precipBoost) : 0.28
       clouds = Math.max(0.5, cloudFrac)
@@ -130,9 +135,9 @@ export function computeTargetAtmosphere(
       clouds = Math.max(0.85, cloudFrac)
       wetness = 0.82
     } else if (icon === 'rain') {
-      rain = precipBoost
+      rain = Math.max(0.35, precipBoost)
       clouds = Math.max(0.65, cloudFrac)
-      wetness = 0.55 + precipBoost * 0.22
+      wetness = 0.55 + rain * 0.22
     } else if (icon === 'fog') {
       fog = 0.85
       clouds = Math.max(0.45, cloudFrac)
@@ -152,7 +157,7 @@ export function computeTargetAtmosphere(
       winter *= 0.2
     }
   } else {
-    if (absLat <= 22 && rawMonth >= 6 && rawMonth <= 9) {
+    if (absLat <= 22 && isTropWet) {
       clouds = 0.32
       wetness = 0.22
     } else if (winter > 0.6) {
@@ -188,6 +193,7 @@ export class MapAtmosphereController {
   }
   private drops: DropParticle[] = []
   private puffs: CloudPuff[] = []
+  private stars: StarPoint[] = []
   private time = 0
 
   constructor() {
@@ -197,6 +203,14 @@ export class MapAtmosphereController {
         y: Math.random(),
         speed: 0.55 + Math.random() * 0.75,
         size: 0.65 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+      })
+    }
+    for (let i = 0; i < 24; i++) {
+      this.stars.push({
+        x: Math.random(),
+        y: Math.random() * 0.32,
+        size: 0.9 + (0.65 + Math.random() * 0.9) * 0.5,
         phase: Math.random() * Math.PI * 2,
       })
     }
@@ -213,7 +227,7 @@ export class MapAtmosphereController {
   }
 
   public step(target: AtmosphereState, dt: number): void {
-    const safeDt = clamp(dt, 0, 0.05)
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 0
     this.time += safeDt
     const k = safeDt > 0 ? 1 - Math.exp(-safeDt * 2.8) : 1
     const c = this.current
@@ -271,12 +285,12 @@ export class MapAtmosphereController {
     if (c.daylight < 0.55) {
       const nightA = clamp((0.55 - c.daylight) / 0.35, 0, 1) * fade
       ctx.fillStyle = `rgba(226, 232, 240, ${0.42 * nightA})`
-      for (let i = 0; i < 24; i++) {
-        const d = this.drops[i]
-        const twinkle = 0.5 + 0.5 * Math.sin(this.time * 2.5 + d.phase)
+      for (let i = 0; i < this.stars.length; i++) {
+        const s = this.stars[i]
+        const twinkle = 0.5 + 0.5 * Math.sin(this.time * 2.5 + s.phase)
         ctx.globalAlpha = twinkle * 0.45 * nightA
         ctx.beginPath()
-        ctx.arc(d.x * w, (d.y * 0.32) * h, 0.9 + d.size * 0.5, 0, Math.PI * 2)
+        ctx.arc(s.x * w, s.y * h, s.size, 0, Math.PI * 2)
         ctx.fill()
       }
       ctx.globalAlpha = 1

@@ -2,13 +2,11 @@
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import { clientsClaim } from 'workbox-core'
 import { ExpirationPlugin } from 'workbox-expiration'
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching'
+import { cleanupOutdatedCaches } from 'workbox-precaching'
 import { registerRoute } from 'workbox-routing'
-import { CacheFirst, NetworkFirst } from 'workbox-strategies'
+import { CacheFirst } from 'workbox-strategies'
 
-declare const self: ServiceWorkerGlobalScope & {
-  __WB_MANIFEST: Array<{ url: string; revision: string | null }>
-}
+declare const self: ServiceWorkerGlobalScope
 
 const TILE_HOSTS = new Set([
   'server.arcgisonline.com',
@@ -33,8 +31,18 @@ self.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
 
-// Precache all Vite-built hashed assets, fonts & static bundles
-precacheAndRoute(self.__WB_MANIFEST)
+// Purge any legacy precache/page caches from earlier builds so hashed JS/CSS bundles NEVER 404
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) => k !== 'travel-timeline-tiles-v1' && k !== 'travel-timeline-data-v1')
+          .map((k) => caches.delete(k)),
+      ),
+    ),
+  )
+})
 
 // 1. Free map tiles, 3D Terrarium DEM & OpenFreeMap vector tiles -> Cache-First (LRU cap 2,200)
 registerRoute(
@@ -60,15 +68,5 @@ registerRoute(
   }),
 )
 
-// 3. Same-origin HTML navigations -> Network-First with offline fallback
-registerRoute(
-  ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin,
-  new NetworkFirst({
-    cacheName: 'travel-timeline-pages-v1',
-    networkTimeoutSeconds: 4,
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [200] }),
-      new ExpirationPlugin({ maxEntries: 32, maxAgeSeconds: 60 * 60 * 24 * 7 }),
-    ],
-  }),
-)
+// NOTE: Same-origin JS/CSS/HTML app bundles are intentionally NOT cached by the Service Worker
+// so new builds never hit stale hashed-chunk 404s.

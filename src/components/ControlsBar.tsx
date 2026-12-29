@@ -283,6 +283,14 @@ export function ControlsBar({
         <span className="w-[78px] shrink-0 text-right font-mono text-[12px] leading-4 font-medium text-zinc-200 tabular-nums">
           {formatKm(totalKm)}
         </span>
+        {totalDuration > 0 ? (
+          <span
+            title={`Estimated playback time at ${speed}× speed`}
+            className="hidden shrink-0 rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-zinc-400 tabular-nums sm:inline-block"
+          >
+            {Math.round(totalDuration / Math.max(0.25, speed))}s
+          </span>
+        ) : null}
       </div>
 
       {/* Controls Row — Fixed button widths guarantee 0 layout shift when toggling states */}

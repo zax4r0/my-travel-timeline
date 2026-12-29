@@ -164,6 +164,7 @@ export interface PersistedPrefs {
   legDurationOverrides: Record<string, number>
   zoomKeyframes?: ZoomKeyframe[]
   overviewMode?: boolean
+  playbackSpeed?: number
   selectedOutroClusters: string[]
   showWeather: boolean
   showTourism: boolean

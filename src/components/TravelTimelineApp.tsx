@@ -74,6 +74,8 @@ export function TravelTimelineApp() {
     aspectRatio: state.aspectRatio,
     view3D: state.view3D,
     showWeather: state.showWeather,
+    speed: state.playbackSpeed ?? 1,
+    onSpeedChange: state.setPlaybackSpeed,
     totalDuration: state.totalDuration,
     totalKm: state.totalKm,
     grandTotalKm: state.grandTotalKm,

@@ -135,6 +135,14 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (zoomKeyframes) out.zoomKeyframes = zoomKeyframes
 
     if (typeof parsed.overviewMode === 'boolean') out.overviewMode = parsed.overviewMode
+    if (
+      typeof parsed.playbackSpeed === 'number' &&
+      Number.isFinite(parsed.playbackSpeed) &&
+      parsed.playbackSpeed >= 0.25 &&
+      parsed.playbackSpeed <= 9
+    ) {
+      out.playbackSpeed = parsed.playbackSpeed
+    }
 
     if (Array.isArray(parsed.selectedOutroClusters)) {
       out.selectedOutroClusters = parsed.selectedOutroClusters.filter(

@@ -29,6 +29,8 @@ interface PlaybackOptions {
   aspectRatio: AspectRatio
   view3D: boolean
   showWeather: boolean
+  speed: number
+  onSpeedChange: (speed: number) => void
   totalDuration: number
   totalKm: number
   grandTotalKm: number
@@ -51,12 +53,13 @@ export function useTimelinePlayback({
   outroStyle,
   outroBackdrop,
   hudFont, mapLayer, aspectRatio, view3D, showWeather,
+  speed, onSpeedChange,
   totalDuration, totalKm, grandTotalKm, title,
   mapHandleRef, onToggleClean, showToast, onAutoShowLeg,
 }: PlaybackOptions) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
-  const [speed, setSpeed] = useState(1)
+  const setSpeed = onSpeedChange
   const [activeLegId, setActiveLegId] = useState<string | null>(null)
   const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef)
   const preloadReadyRef = useRef(preloadStatus.ready)

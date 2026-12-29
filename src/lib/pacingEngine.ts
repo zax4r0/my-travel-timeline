@@ -26,10 +26,10 @@ function computeLegWeight(leg: TravelLeg, repeatIndex: number): number {
   const longStretch = Math.pow(Math.max(0, km) / 1100, 0.52) * 1.35
   let base = 1.65 + logFactor * 2.9 + longStretch
 
-  // Smooth continuous flight multiplier (no step jumps at 800 / 2000 km)
+  // Flights glide calmly without dragging on long-haul intercontinental arcs
   if (leg.mode === 'FLYING') {
     const flightT = Math.max(0, Math.min(1, Math.log1p(km) / Math.log1p(5000)))
-    base *= 1.45 + flightT * 0.5
+    base *= 1.55 + flightT * 0.45
   }
 
   // Smooth continuous cinema stretch for go-arounds, loops, walks & local exploring
@@ -52,8 +52,10 @@ function computeLegWeight(leg: TravelLeg, repeatIndex: number): number {
     base *= Math.max(0.84, 1 - repeatIndex * 0.06)
   }
 
-  // Calibrated 1× documentary pacing (~0.74× of previous speed — right between old 0.5× and 1×)
-  return Math.max(2.4, Math.min(leg.mode === 'FLYING' ? 21.0 : 17.0, base * 1.35))
+  // Calibrated 1× documentary pacing (~0.74× ground speed; flights balanced to ~12–21s)
+  const minDur = leg.mode === 'FLYING' ? 7.5 : 2.4
+  const maxDur = leg.mode === 'FLYING' ? 22.0 : 17.0
+  return Math.max(minDur, Math.min(maxDur, base * 1.35))
 }
 
 function getFallbackRepeatKey(leg: TravelLeg): string {
@@ -113,77 +115,34 @@ export function computeSmartDurations(
     }
   }
 
+  const naturalDurations = legs.map((_, i) => (isCustom[i] ? customVals[i] : rawWeights[i]))
   if (targetDurationSec <= 0 || !Number.isFinite(targetDurationSec)) {
-    return {
-      durations: legs.map((_, i) => (isCustom[i] ? customVals[i] : rawWeights[i])),
-      isCustom,
-    }
+    return { durations: naturalDurations, isCustom }
   }
 
-  const availableForLegs = Math.max(3, targetDurationSec - FINALE_OUTRO_SEC)
-  const MIN_AUTO_SEC = 0.55
-  const durations = new Array<number>(legs.length)
-  const maxSecs = new Array<number>(legs.length)
-  let pinnedTotal = 0
-  let free: number[] = []
+  // Gentle, smart target-duration pacing: NEVER crushes long flights or tight loops/clusters.
+  // Normal straight drives nudge subtly toward `targetDurationSec` (clamped 0.72×..1.30×),
+  // while flights & loops damp the nudge heavily (0.82×..1.15×) so cinema stays calm.
+  // User `playbackSpeed` (0.25×..9×) multiplies cleanly on top of these durations.
+  const availableForLegs = Math.max(4, targetDurationSec - FINALE_OUTRO_SEC)
+  const naturalTotal = naturalDurations.reduce((sum, d) => sum + d, 0)
+  const rawRatio = naturalTotal > 0 ? availableForLegs / naturalTotal : 1
+  const driveFactor = Math.max(0.72, Math.min(1.3, rawRatio))
+  const protectedFactor = Math.max(0.82, Math.min(1.15, 1 + (rawRatio - 1) * 0.35))
 
-  for (let i = 0; i < legs.length; i++) {
-    if (isCustom[i]) {
-      durations[i] = customVals[i]
-      pinnedTotal += customVals[i]
-    } else {
-      const leg = legs[i]
-      const km = safeKm(leg.km)
-      maxSecs[i] = leg.mode === 'FLYING' ? (km > 1200 ? 15.0 : 9.5) : km > 400 ? 7.5 : 5.2
-      free.push(i)
-    }
-  }
-
-  let remainingBudget = Math.max(0, availableForLegs - pinnedTotal)
-  let minSum = 0
-  let maxSum = 0
-  for (const idx of free) {
-    minSum += MIN_AUTO_SEC
-    maxSum += maxSecs[idx]
-  }
-
-  if (free.length > 0 && remainingBudget <= minSum) {
-    for (const idx of free) durations[idx] = MIN_AUTO_SEC
-  } else if (free.length > 0 && remainingBudget >= maxSum) {
-    for (const idx of free) durations[idx] = maxSecs[idx]
-  } else {
-    while (free.length > 0) {
-      let wSum = 0
-      for (const idx of free) wSum += rawWeights[idx]
-      const scale = wSum > 0 ? remainingBudget / wSum : 1
-      const nextFree: number[] = []
-      let clampedAny = false
-
-      for (const idx of free) {
-        const proposed = wSum > 0 ? rawWeights[idx] * scale : remainingBudget / free.length
-        if (proposed < MIN_AUTO_SEC) {
-          durations[idx] = MIN_AUTO_SEC
-          remainingBudget -= MIN_AUTO_SEC
-          clampedAny = true
-        } else if (proposed > maxSecs[idx]) {
-          durations[idx] = maxSecs[idx]
-          remainingBudget -= maxSecs[idx]
-          clampedAny = true
-        } else {
-          nextFree.push(idx)
-        }
-      }
-
-      if (!clampedAny) {
-        for (const idx of nextFree) {
-          durations[idx] = wSum > 0 ? rawWeights[idx] * scale : remainingBudget / nextFree.length
-        }
-        break
-      }
-      free = nextFree
-      if (remainingBudget < 0) remainingBudget = 0
-    }
-  }
+  const durations = legs.map((leg, i) => {
+    if (isCustom[i]) return customVals[i]
+    const chordKm =
+      Array.isArray(leg.coords) && leg.coords.length >= 2
+        ? Math.max(0.2, haversineKm(leg.coords[0], leg.coords[leg.coords.length - 1]))
+        : Math.max(0.2, safeKm(leg.km))
+    const isLoop =
+      leg.patternHint === 'closed-loops' ||
+      Boolean(leg.patternHint?.startsWith('dest-loops-')) ||
+      safeKm(leg.km) / chordKm >= (leg.mode === 'FLYING' ? 1.55 : 1.65)
+    const factor = leg.mode === 'FLYING' || isLoop ? protectedFactor : driveFactor
+    return Math.max(leg.mode === 'FLYING' ? 6.5 : 1.8, rawWeights[i] * factor)
+  })
 
   return { durations, isCustom }
 }

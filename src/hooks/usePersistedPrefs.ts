@@ -21,6 +21,7 @@ export function usePersistedPrefs() {
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [zoomKeyframes, setZoomKeyframes] = useState<ZoomKeyframe[]>([])
   const [overviewMode, setOverviewMode] = useState(true)
+  const [playbackSpeed, setPlaybackSpeed] = useState(0.75)
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
   const [showWeather, setShowWeather] = useState(false)
   const [showTourism, setShowTourism] = useState(true)
@@ -44,6 +45,9 @@ export function usePersistedPrefs() {
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
     if (Array.isArray(saved.zoomKeyframes)) setZoomKeyframes(saved.zoomKeyframes)
     if (typeof saved.overviewMode === 'boolean') setOverviewMode(saved.overviewMode)
+    if (typeof saved.playbackSpeed === 'number' && Number.isFinite(saved.playbackSpeed)) {
+      setPlaybackSpeed(Math.max(0.25, Math.min(9, saved.playbackSpeed)))
+    }
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
     if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
     if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
@@ -73,6 +77,7 @@ export function usePersistedPrefs() {
       legDurationOverrides,
       zoomKeyframes,
       overviewMode,
+      playbackSpeed,
       selectedOutroClusters,
       showWeather,
       showTourism,
@@ -95,6 +100,7 @@ export function usePersistedPrefs() {
       legDurationOverrides,
       zoomKeyframes,
       overviewMode,
+      playbackSpeed,
       selectedOutroClusters,
       showWeather,
       showTourism,
@@ -105,10 +111,7 @@ export function usePersistedPrefs() {
 
   useEffect(() => {
     if (!hydrated) return
-    const timer = setTimeout(() => {
-      savePrefs(prefsSnapshot)
-    }, 200)
-    return () => clearTimeout(timer)
+    savePrefs(prefsSnapshot)
   }, [hydrated, prefsSnapshot])
 
   const resetAllPrefsState = useCallback(() => {
@@ -127,6 +130,7 @@ export function usePersistedPrefs() {
     setLegDurationOverrides({})
     setZoomKeyframes([])
     setOverviewMode(true)
+    setPlaybackSpeed(0.75)
     setSelectedOutroClusters([])
     setShowWeather(false)
     setShowTourism(true)
@@ -153,6 +157,7 @@ export function usePersistedPrefs() {
       setLegDurationOverrides,
       setZoomKeyframes,
       setOverviewMode,
+      setPlaybackSpeed,
       setSelectedOutroClusters,
       setShowWeather,
       setShowTourism,

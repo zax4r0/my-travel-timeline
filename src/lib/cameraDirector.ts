@@ -71,7 +71,7 @@ export function legEaseProgress(legs: CompiledLeg[], legIdx: number, rawProg: nu
   return rawProg <= hold ? 0 : cinemaEase((rawProg - hold) / (1 - hold))
 }
 
-/** Fast structural signature so `cameraTrackRef` always invalidates when legs, coords, durations, manual keyframes, or overview mode change. */
+/** Fast structural signature so `cameraTrackRef` ALWAYS invalidates on ANY parameter change. */
 export function computeTrackSignature(
   legs: CompiledLeg[],
   vw: number,
@@ -84,7 +84,31 @@ export function computeTrackSignature(
     const l = legs[i]
     const s = l.dense[0]
     const e = l.dense[l.dense.length - 1]
-    h = Math.imul(h ^ (l.id.length + Math.round(l.duration * 100) + Math.round(l.km * 10)), 16777619)
+    const modeBit = l.mode === 'FLYING' ? 1 : l.transport === 'train' ? 2 : 3
+    const loopBit = l.patternHint ? 17 : 0
+    const spotBit = l.spot ? 31 : 0
+    h = Math.imul(
+      h ^
+        (l.id.length * 13 +
+          modeBit * 7 +
+          loopBit +
+          spotBit +
+          l.dense.length +
+          Math.round(l.startTime * 100) +
+          Math.round(l.duration * 100) +
+          Math.round(l.km * 10)),
+      16777619,
+    )
+    if (l.bbox) {
+      h = Math.imul(
+        h ^
+          Math.round(l.bbox[0] * 1000) ^
+          Math.round(l.bbox[1] * 1000) ^
+          Math.round(l.bbox[2] * 1000) ^
+          Math.round(l.bbox[3] * 1000),
+        16777619,
+      )
+    }
     if (s) h = Math.imul(h ^ Math.round(s[0] * 1000) ^ Math.round(s[1] * 1000), 16777619)
     if (e) h = Math.imul(h ^ Math.round(e[0] * 1000) ^ Math.round(e[1] * 1000), 16777619)
   }
@@ -92,7 +116,7 @@ export function computeTrackSignature(
     const kf = manualKeyframes[i]
     h = Math.imul(h ^ Math.round(kf.u * 1000) ^ Math.round(kf.zoom * 1000) ^ kf.legId.length, 16777619)
   }
-  return `${legs.length}|${manualKeyframes.length}|${overviewMode ? 1 : 0}|${vw}x${vh}|${h >>> 0}`
+  return `${legs.length}|${manualKeyframes.length}|${overviewMode ? 1 : 0}|${Math.round(vw)}x${Math.round(vh)}|${h >>> 0}`
 }
 
 function sampleTipAtTime(legs: CompiledLeg[], t: number): { legIdx: number; lat: number; lng: number } {
@@ -154,11 +178,11 @@ export function precomputeCameraTrack(
     const capZ = overviewMode
       ? leg.mode === 'FLYING'
         ? isLoop
-          ? 7.8
-          : 5.6
+          ? 6.4
+          : 4.4
         : isLoop
-          ? 11.4
-          : 8.6
+          ? 9.6
+          : 7.2
       : MAX_ZOOM
     const safe = fitBBoxTarget(leg.bbox, safeW, safeH, Math.min(plan.cruiseZoom, capZ))
     const rawZ = Math.min(plan.cruiseZoom, safe.zoom, capZ)

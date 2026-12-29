@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { legEaseProgress } from '../lib/cameraDirector'
 import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
+import { buildExportFileName, promptMp4SaveHandle } from '../lib/offlineEncoder'
 import {
   renderOfflineVideo,
   sampleSpeedAt,
   type OfflineRenderProgress,
 } from '../lib/offlineVideoRenderer'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
-import { EXPORT_PRESET_BY_ID, type ReelRecorderSession } from '../lib/reelRecorder'
+import {
+  EXPORT_PRESET_BY_ID,
+  getExportTargetPixels,
+  type ReelRecorderSession,
+} from '../lib/reelRecorder'
 import type {
   AspectRatio,
   CanvasHudSnapshot,
@@ -518,64 +523,87 @@ export function useTimelinePlayback({
     const presetMeta = EXPORT_PRESET_BY_ID[preset]
     const targetFps = exportFpsRef.current ?? presetMeta?.fps ?? 60
     const presetLabel = presetMeta?.label ?? 'IG 1080p'
-    isRecordingRef.current = true
-    setIsRecording(true)
-    setRenderProgress({
-      frame: 0,
-      totalFrames: 1,
-      pct: 0,
-      etaSec: 0,
-      width: 0,
-      height: 0,
-      fps: targetFps,
-    })
-    showToast(`Offline rendering ${presetLabel} @ ${targetFps}fps (FastStart · Rec.709)...`)
+    const estDurationSec = totalDurRef.current / Math.max(0.25, speedRef.current) + FINALE_OUTRO_SEC
+    const estBytes = ((presetMeta?.bitrate ?? 16_000_000) / 8) * estDurationSec
+    const { pw, ph } = getExportTargetPixels(aspectRatio, preset, ctx.logicalW, ctx.logicalH, 4096)
+    const suggestedName = buildExportFileName(titleRef.current, preset, targetFps, pw, ph)
 
-    void renderOfflineVideo({
-      legs,
-      hiddenLegs: hiddenRef.current,
-      outroClusters: clustersRef.current,
-      selectedOutroClusters: selectedClustersRef.current,
-      outroStyle: outroStyleRef.current,
-      outroBackdrop: outroBackdropRef.current,
-      hudFont: hudFontRef.current,
-      mapLayer,
-      aspectRatio,
-      exportPreset: preset,
-      exportFps: targetFps,
-      colorGrade: ctx.colorGrade,
-      labelsOn: ctx.labelsOn,
-      showWeather: ctx.showWeather,
-      showTourism: ctx.showTourism,
-      overviewMode: ctx.overviewMode,
-      zoomKeyframes: ctx.zoomKeyframes,
-      speedKeyframes: speedKeyframesRef.current,
-      speed: speedRef.current,
-      totalDuration: totalDurRef.current,
-      totalKm: totalKmRef.current,
-      grandTotalKm: grandKmRef.current,
-      title: titleRef.current,
-      logicalW: ctx.logicalW,
-      logicalH: ctx.logicalH,
-      tileCache: ctx.tileCache,
-      signal: ac.signal,
-      onProgress: (p) => {
-        if (!ac.signal.aborted) setRenderProgress(p)
-      },
-    })
-      .then((fileName) => {
+    void (async () => {
+      // Prompt direct-to-disk Save As synchronously inside the click gesture for large/4K exports
+      // so desktop browsers stream straight to disk (~16 MB RAM) instead of OOMing on > 1 GB Blobs.
+      const useDiskStream = preset === 'master-4k' || estBytes >= 160_000_000
+      const pick = useDiskStream
+        ? await promptMp4SaveHandle(suggestedName)
+        : { handle: null, aborted: false }
+      if (pick.aborted) {
+        showToast('Export cancelled')
+        return
+      }
+
+      isRecordingRef.current = true
+      setIsRecording(true)
+      setRenderProgress({
+        frame: 0,
+        totalFrames: 1,
+        pct: 0,
+        etaSec: 0,
+        width: pw,
+        height: ph,
+        fps: targetFps,
+      })
+      showToast(`Offline rendering ${presetLabel} @ ${targetFps}fps (FastStart · Rec.709)...`)
+
+      try {
+        const fileName = await renderOfflineVideo({
+          legs,
+          hiddenLegs: hiddenRef.current,
+          outroClusters: clustersRef.current,
+          selectedOutroClusters: selectedClustersRef.current,
+          outroStyle: outroStyleRef.current,
+          outroBackdrop: outroBackdropRef.current,
+          hudFont: hudFontRef.current,
+          mapLayer,
+          aspectRatio,
+          exportPreset: preset,
+          exportFps: targetFps,
+          colorGrade: ctx.colorGrade,
+          labelsOn: ctx.labelsOn,
+          showWeather: ctx.showWeather,
+          showTourism: ctx.showTourism,
+          overviewMode: ctx.overviewMode,
+          zoomKeyframes: ctx.zoomKeyframes,
+          speedKeyframes: speedKeyframesRef.current,
+          speed: speedRef.current,
+          totalDuration: totalDurRef.current,
+          totalKm: totalKmRef.current,
+          grandTotalKm: grandKmRef.current,
+          title: titleRef.current,
+          logicalW: ctx.logicalW,
+          logicalH: ctx.logicalH,
+          tileCache: ctx.tileCache,
+          saveFileHandle: pick.handle,
+          signal: ac.signal,
+          onProgress: (p) => {
+            if (!ac.signal.aborted) setRenderProgress(p)
+          },
+        })
         if (!ac.signal.aborted) showToast(`Saved ${presetLabel}: ${fileName}`)
-      })
-      .catch((err) => {
-        if (ac.signal.aborted) showToast('Render cancelled')
-        else showToast(err instanceof Error ? err.message : 'Offline render failed')
-      })
-      .finally(() => {
+      } catch (err) {
+        if (ac.signal.aborted) {
+          showToast('Render cancelled')
+        } else {
+          console.error('[offlineVideoRenderer] Export failed:', err)
+          showToast(
+            err instanceof Error ? `Export failed: ${err.message}` : 'Offline render failed',
+          )
+        }
+      } finally {
         offlineAbortRef.current = null
         isRecordingRef.current = false
         setIsRecording(false)
         setRenderProgress(null)
-      })
+      }
+    })()
   }, [mapHandleRef, mapLayer, aspectRatio, showToast])
 
   const handleCancelRecordReel = useCallback(() => {

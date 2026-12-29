@@ -44,7 +44,8 @@ export function TravelTimelineApp() {
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg)
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = setTimeout(() => setToastMsg(null), 2200)
+    const isErr = /fail|error|cannot|stalled|timed out|unable/i.test(msg)
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), isErr ? 7000 : 2600)
   }, [])
 
   useEffect(() => {
@@ -658,7 +659,7 @@ export function TravelTimelineApp() {
         role="status"
         aria-live="polite"
         className={cn(
-          'pointer-events-none fixed top-4 left-1/2 z-[950] -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-100 shadow-2xl transition-[opacity,transform] duration-200',
+          'pointer-events-none fixed top-4 left-1/2 z-[950] max-w-[min(92vw,540px)] -translate-x-1/2 rounded-md border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-center text-xs font-medium text-zinc-100 shadow-2xl transition-[opacity,transform] duration-200',
           toastMsg ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0',
         )}
       >

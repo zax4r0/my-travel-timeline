@@ -40,7 +40,8 @@ export function startCanvasReelRecording(
   try {
     const stream = canvas.captureStream(60)
     const { mimeType, ext } = pickSupportedMime()
-    const options: MediaRecorderOptions = { videoBitsPerSecond: 8_500_000 }
+    // 18 Mbps bitrate for crisp 2K (1440x2560 / 2560x1440) neon trails without compression banding
+    const options: MediaRecorderOptions = { videoBitsPerSecond: 18_000_000 }
     if (mimeType) options.mimeType = mimeType
 
     const recorder = new MediaRecorder(stream, options)

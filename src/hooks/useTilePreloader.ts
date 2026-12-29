@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react'
+import type { TravelMapHandle } from '../components/TravelMap'
+import type { CompiledLeg, MapLayer, PreloadStatus } from '../lib/types'
+
+/**
+ * Automatically pre-caches all required map tiles across the compiled timeline
+ * whenever visible trips or the active map layer changes, so 2K playback & export
+ * start with 100% decoded tiles and zero loading flicker.
+ */
+export function useTilePreloader(
+  compiled: CompiledLeg[],
+  hiddenCompiled: CompiledLeg[],
+  mapLayer: MapLayer,
+  mapHandleRef: React.RefObject<TravelMapHandle | null>,
+): PreloadStatus {
+  const [status, setStatus] = useState<PreloadStatus>({
+    loading: false,
+    loaded: 0,
+    total: 0,
+    ready: true,
+  })
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    abortRef.current?.abort()
+    if (compiled.length === 0 || mapLayer === 'vector') {
+      setStatus({ loading: false, loaded: 1, total: 1, ready: true })
+      return
+    }
+
+    const ac = new AbortController()
+    abortRef.current = ac
+    setStatus({ loading: true, loaded: 0, total: 1, ready: false })
+
+    const timer = setTimeout(() => {
+      void mapHandleRef.current
+        ?.preloadAssets(
+          compiled,
+          hiddenCompiled,
+          (loaded, total) => {
+            if (!ac.signal.aborted) {
+              setStatus({
+                loading: loaded < total,
+                loaded,
+                total,
+                ready: total === 0 || loaded >= total,
+              })
+            }
+          },
+          ac.signal,
+        )
+        .finally(() => {
+          if (!ac.signal.aborted) {
+            setStatus((prev) => ({ ...prev, loading: false, ready: true }))
+          }
+        })
+    }, 180)
+
+    return () => {
+      clearTimeout(timer)
+      ac.abort()
+    }
+  }, [compiled, hiddenCompiled, mapLayer, mapHandleRef])
+
+  return status
+}

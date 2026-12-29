@@ -2,8 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import { startCanvasReelRecording, type ReelRecorderSession } from '../lib/reelRecorder'
-import type { CanvasHudSnapshot, CompiledLeg, OutroCluster } from '../lib/types'
+import type {
+  CanvasHudSnapshot,
+  CompiledLeg,
+  MapLayer,
+  OutroCluster,
+  OutroStyle,
+} from '../lib/types'
 import type { TravelMapHandle } from '../components/TravelMap'
+import { useTilePreloader } from './useTilePreloader'
 import { useTimelineShortcuts } from './useTimelineShortcuts'
 
 interface PlaybackOptions {
@@ -11,6 +18,8 @@ interface PlaybackOptions {
   hiddenCompiled: CompiledLeg[]
   outroClusters: OutroCluster[]
   selectedOutroClusters: string[]
+  outroStyle: OutroStyle
+  mapLayer: MapLayer
   totalDuration: number
   totalKm: number
   grandTotalKm: number
@@ -30,6 +39,8 @@ export function useTimelinePlayback({
   hiddenCompiled,
   outroClusters,
   selectedOutroClusters,
+  outroStyle,
+  mapLayer,
   totalDuration,
   totalKm,
   grandTotalKm,
@@ -43,6 +54,7 @@ export function useTimelinePlayback({
   const [isRecording, setIsRecording] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [activeLegId, setActiveLegId] = useState<string | null>(null)
+  const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, mapHandleRef)
 
   const hudDistRef = useRef<HTMLDivElement | null>(null)
   const hudMonthRef = useRef<HTMLDivElement | null>(null)
@@ -67,6 +79,7 @@ export function useTimelinePlayback({
   const hiddenRef = useRef(hiddenCompiled)
   const clustersRef = useRef(outroClusters)
   const selectedClustersRef = useRef(selectedOutroClusters)
+  const outroStyleRef = useRef(outroStyle)
   const totalDurRef = useRef(totalDuration)
   const totalKmRef = useRef(totalKm)
   const grandKmRef = useRef(grandTotalKm)
@@ -76,6 +89,7 @@ export function useTimelinePlayback({
   hiddenRef.current = hiddenCompiled
   clustersRef.current = outroClusters
   selectedClustersRef.current = selectedOutroClusters
+  outroStyleRef.current = outroStyle
   totalDurRef.current = totalDuration
   totalKmRef.current = totalKm
   grandKmRef.current = grandTotalKm
@@ -148,6 +162,7 @@ export function useTimelinePlayback({
       const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`)
       mapHandleRef.current?.drawFrame({
         legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
+        outroStyle: outroStyleRef.current,
         activeIdx: count, easedProgress: 1, isFinished: true, finaleAlpha,
         pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
       })
@@ -169,7 +184,12 @@ export function useTimelinePlayback({
     if (idx !== fittedIdxRef.current || forceSnapCamera) {
       fittedIdxRef.current = idx
       finaleRef.current = false
-      mapHandleRef.current?.choreographLeg(leg, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
+      mapHandleRef.current?.choreographLeg(
+        leg,
+        isRecordingRef.current ? 1 : speedRef.current,
+        forceSnapCamera,
+        legs[idx + 1],
+      )
     }
 
     const hudOverlay = syncHud(
@@ -177,8 +197,9 @@ export function useTimelinePlayback({
     )
     mapHandleRef.current?.drawFrame({
       legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
+      outroStyle: outroStyleRef.current,
       activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
-      pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
+      pulsePhase: pulsePhaseRef.current, dt, isPlaying: isPlayingRef.current, allowCameraStep: true, hudOverlay,
     })
   }, [mapHandleRef])
 
@@ -194,7 +215,7 @@ export function useTimelinePlayback({
       currentTimeRef.current = 0
     }
     renderFrame(currentTimeRef.current, 0, false)
-  }, [compiled, totalDuration, selectedOutroClusters, renderFrame])
+  }, [compiled, totalDuration, selectedOutroClusters, outroStyle, renderFrame])
 
   useEffect(() => {
     let rafId = 0
@@ -326,11 +347,20 @@ export function useTimelinePlayback({
     [onAutoShowLeg, renderFrame, showToast],
   )
 
+  const handlePreviewOutro = useCallback(() => {
+    if (compiledRef.current.length === 0 || isRecordingRef.current) return
+    setIsPlaying(false)
+    currentTimeRef.current = totalDurRef.current + 0.6
+    fittedIdxRef.current = -1
+    finaleRef.current = false
+    renderFrame(currentTimeRef.current, 0, false)
+  }, [renderFrame])
+
   const resetPlaybackStart = useCallback(() => {
     currentTimeRef.current = 0
     fittedIdxRef.current = -1
     finaleRef.current = false
-    setIsPlaying(true)
+    setIsPlaying(false)
   }, [])
 
   const stopPlayback = useCallback(() => {
@@ -343,32 +373,12 @@ export function useTimelinePlayback({
     setActiveLegId(null)
   }, [handleCancelRecordReel])
 
-  useTimelineShortcuts({
-    onTogglePlay: handleTogglePlay,
-    onReplay: handleReplay,
-    onToggleClean,
-  })
+  useTimelineShortcuts({ onTogglePlay: handleTogglePlay, onReplay: handleReplay, onToggleClean })
 
   return {
-    isPlaying,
-    isRecording,
-    speed,
-    setSpeed,
-    activeLegId,
-    hudDistRef,
-    hudMonthRef,
-    hudDotRef,
-    hudTextRef,
-    counterRef,
-    fillRef,
-    thumbRef,
-    handleTogglePlay,
-    handleReplay,
-    handleSeek,
-    handleJumpToLeg,
-    handleStartRecordReel,
-    handleCancelRecordReel,
-    resetPlaybackStart,
-    stopPlayback,
+    isPlaying, isRecording, preloadStatus, speed, setSpeed, activeLegId,
+    hudDistRef, hudMonthRef, hudDotRef, hudTextRef, counterRef, fillRef, thumbRef,
+    handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
+    handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,
   }
 }

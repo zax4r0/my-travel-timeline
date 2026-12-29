@@ -255,3 +255,65 @@ export async function enrichGroundLegsWithRoads(
     }
   }
 }
+
+/**
+ * Live reactive road-gap filler: whenever the visible leg list changes (e.g., after toggling
+ * legs ON/OFF, moving the Min Distance slider, or restoring saved data), traces ACTUAL OSRM
+ * highways for every uncached visible ground leg AND every consecutive bridge gap (1.5–1,800 km)
+ * so land gaps NEVER fall back to fake flying arcs!
+ */
+export async function traceVisibleRoadGaps(
+  visibleLegs: TravelLeg[],
+  existingCache: Map<string, RoadCacheEntry>,
+  onApply: (updater: (current: TravelLeg[]) => TravelLeg[]) => void,
+  onBridgeCacheUpdate: (cache: Map<string, RoadCacheEntry>) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  if (visibleLegs.length === 0) return
+  const cache = new Map(existingCache)
+  const tasks = new Map<string, LatLngTuple[]>()
+
+  const queue = (pts: LatLngTuple[]) => {
+    const s = pts[0]
+    const e = pts[pts.length - 1]
+    const fk = roadRouteKey(s, e)
+    const rk = roadRouteKey(e, s)
+    if (cache.has(fk) || cache.has(rk) || tasks.has(rk)) return
+    tasks.set(fk, pts)
+  }
+
+  for (let i = 0; i < visibleLegs.length; i++) {
+    const leg = visibleLegs[i]
+    if (hasSparseRoadGaps(leg)) queue(pickWaypoints(leg.coords))
+    if (i > 0) {
+      const prevEnd = visibleLegs[i - 1].coords[visibleLegs[i - 1].coords.length - 1]
+      const nextStart = leg.coords[0]
+      const gap = haversineKm(prevEnd, nextStart)
+      if (gap >= 1.5 && gap <= 1800) queue([prevEnd, nextStart])
+    }
+  }
+
+  const list = Array.from(tasks.entries())
+  if (list.length === 0) return
+
+  for (let i = 0; i < list.length; i += CONCURRENCY) {
+    if (signal.aborted) return
+    const batch = list.slice(i, i + CONCURRENCY)
+    const results = await Promise.all(
+      batch.map(async ([k, pts]) => [k, await fetchOsrmRoad(pts, signal)] as const),
+    )
+    if (signal.aborted) return
+    let added = false
+    for (const [k, entry] of results) {
+      if (entry) {
+        cache.set(k, entry)
+        added = true
+      }
+    }
+    if (added) {
+      saveRoadCache(cache)
+      onApply((curr) => applyCachedRoads(curr, cache))
+      onBridgeCacheUpdate(new Map(cache))
+    }
+  }
+}

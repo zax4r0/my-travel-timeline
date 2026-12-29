@@ -53,6 +53,8 @@ interface ControlsBarProps {
   totalKm: number
   isPlaying: boolean
   isRecording: boolean
+  isLocked: boolean
+  preloadingAssets: boolean
   speed: number
   mapLayer: MapLayer
   aspectRatio: AspectRatio
@@ -84,6 +86,8 @@ export function ControlsBar({
   totalKm,
   isPlaying,
   isRecording,
+  isLocked,
+  preloadingAssets,
   speed,
   mapLayer,
   aspectRatio,
@@ -225,19 +229,21 @@ export function ControlsBar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            title="Play / Pause (Space)"
+            disabled={preloadingAssets || isRecording}
+            title={preloadingAssets ? 'Pre-caching map tiles...' : 'Play / Pause (Space)'}
             onClick={onTogglePlay}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-white bg-white px-2.5 py-[5px] text-[11px] font-bold text-[#09090b] transition-colors hover:bg-slate-200 active:scale-[0.96]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-white bg-white px-2.5 py-[5px] text-[11px] font-bold text-[#09090b] transition-colors hover:bg-slate-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isPlaying ? PAUSE_ICON : PLAY_ICON}
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+            <span>{preloadingAssets ? 'Caching...' : isPlaying ? 'Pause' : 'Play'}</span>
           </button>
 
           <button
             type="button"
+            disabled={preloadingAssets || isRecording}
             title="Replay (R)"
             onClick={onReplay}
-            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[11px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96]"
+            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[11px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {REPLAY_ICON}
           </button>
@@ -264,16 +270,19 @@ export function ControlsBar({
           </div>
         </div>
 
-        {/* Map Layer Switcher */}
+        {/* Map Layer Switcher (locked while playing/recording) */}
         <div
           role="group"
           aria-label="Map Layer"
-          className="inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5"
+          className={`inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5 ${
+            isLocked ? 'pointer-events-none opacity-45' : ''
+          }`}
         >
           {MAP_LAYERS.map((layer) => (
             <button
               key={layer.key}
               type="button"
+              disabled={isLocked}
               onClick={() => onMapLayerChange(layer.key)}
               className={`cursor-pointer rounded-[7px] border-0 px-2 py-1 text-[10px] font-bold transition-colors ${
                 mapLayer === layer.key
@@ -289,12 +298,15 @@ export function ControlsBar({
         <div
           role="group"
           aria-label="Quick Type Filter"
-          className="inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5"
+          className={`inline-flex items-center gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.06] p-0.5 ${
+            isLocked ? 'pointer-events-none opacity-45' : ''
+          }`}
         >
           {QUICK_FILTERS.map((qf) => (
             <button
               key={qf.key}
               type="button"
+              disabled={isLocked}
               onClick={() => onQuickFilterChange(qf.key)}
               className={`cursor-pointer rounded-[7px] border-0 px-2 py-1 text-[10px] font-bold transition-colors ${
                 quickFilter === qf.key
@@ -310,22 +322,24 @@ export function ControlsBar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            title={isRecording ? 'Cancel video recording' : 'Auto-record & download Reel video'}
+            disabled={!isRecording && (preloadingAssets || isPlaying)}
+            title={isRecording ? 'Cancel video recording' : 'Auto-record & download 2K Reel video'}
             onClick={isRecording ? onCancelRecord : onStartRecord}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-[10px] border px-2 py-[5px] text-[10.5px] font-bold transition-colors active:scale-[0.96] ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-[10px] border px-2 py-[5px] text-[10.5px] font-bold transition-colors active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45 ${
               isRecording
                 ? 'border-rose-400/70 bg-rose-500/25 text-rose-100'
                 : 'border-white/12 bg-white/[0.07] text-slate-50 hover:bg-white/14'
             }`}
           >
             <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-rose-400' : 'bg-rose-500'}`} />
-            <span>{isRecording ? 'Stop' : 'Rec'}</span>
+            <span>{isRecording ? 'Stop' : '2K Rec'}</span>
           </button>
           <button
             type="button"
+            disabled={isLocked}
             title="Cycle aspect ratio (9:16 Reels / 4:5 / 1:1 / Full)"
             onClick={onCycleAspect}
-            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[10.5px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96]"
+            className="inline-flex cursor-pointer items-center rounded-[10px] border border-white/12 bg-white/[0.07] px-2 py-[5px] text-[10.5px] font-bold text-slate-50 transition-colors hover:bg-white/14 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {aspectRatio === 'full' ? 'Full' : aspectRatio}
           </button>

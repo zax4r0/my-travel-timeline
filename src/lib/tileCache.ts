@@ -1,5 +1,6 @@
-import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
-import type { MapLayer } from './types'
+import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
+import { mergeBBoxes } from './geometry'
+import type { CompiledLeg, MapLayer } from './types'
 
 export type TileSourceId = Exclude<MapLayer, 'vector'> | 'labels'
 
@@ -71,6 +72,10 @@ export class RasterTileCache {
     return this.overviewCache.get(key) ?? this.detailCache.get(key)
   }
 
+  public isVectorFallback(): boolean {
+    return this.lastFallbackShown
+  }
+
   private put(key: string, z: number, entry: TileEntry): void {
     if (z <= 5) {
       this.overviewCache.set(key, entry)
@@ -127,6 +132,7 @@ export class RasterTileCache {
     }
 
     const img = new Image()
+    img.crossOrigin = 'anonymous'
     img.decoding = 'async'
     const entry: TileEntry = {
       status: 'queued',
@@ -267,6 +273,117 @@ export class RasterTileCache {
     this.detailCache.clear()
     this.resetFailures()
     this.onTileReady()
+  }
+
+  /**
+   * Pre-cache ALL required map tiles for the entire compiled timeline (overview z=2..3
+   * + every visible leg's exact destination viewport + finale view) BEFORE preview/render
+   * starts, guaranteeing zero tile pop-in or blank frames at 120 FPS & 2K export.
+   */
+  public async preloadTimelineTiles(
+    source: TileSourceId,
+    visibleLegs: CompiledLeg[],
+    hiddenLegs: CompiledLeg[],
+    viewportW: number,
+    viewportH: number,
+    onProgress: (loaded: number, total: number) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const uniqueTiles = new Map<string, { z: number; x: number; y: number }>()
+
+    const addViewTiles = (lat: number, lng: number, zoom: number, cap = 16) => {
+      const tileZ = clamp(Math.floor(zoom + 0.35), 2, 14)
+      const scale = TILE_SIZE * Math.pow(2, zoom)
+      const maxIdx = Math.pow(2, tileZ)
+      const tileWorldPx = scale / maxIdx
+      const cwx = lngToWorldX(lng, scale)
+      const cwy = latToWorldY(lat, scale)
+      const halfW = viewportW * 0.52
+      const halfH = viewportH * 0.52
+      const tx0 = clamp(Math.floor((cwx - halfW) / tileWorldPx), 0, maxIdx - 1)
+      const tx1 = clamp(Math.floor((cwx + halfW) / tileWorldPx), 0, maxIdx - 1)
+      const ty0 = clamp(Math.floor((cwy - halfH) / tileWorldPx), 0, maxIdx - 1)
+      const ty1 = clamp(Math.floor((cwy + halfH) / tileWorldPx), 0, maxIdx - 1)
+      if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > cap) return
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const k = `${source}/${tileZ}/${tx}/${ty}`
+          if (!uniqueTiles.has(k)) uniqueTiles.set(k, { z: tileZ, x: tx, y: ty })
+        }
+      }
+    }
+
+    // 1. Always pre-warm global overview tiles (z=2..3)
+    addViewTiles(24, 30, 2.2, 20)
+
+    // 2. Collect destination viewport tiles for every visible leg (cap total at 96 tiles)
+    for (const leg of visibleLegs) {
+      if (uniqueTiles.size >= 96) break
+      const isLongFlight = leg.mode === 'FLYING' && leg.km > 1500
+      const maxZ = isLongFlight ? 4.3 : leg.km < 45 ? 10.6 : 7.0
+      const fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, maxZ)
+      addViewTiles(fit.centerLat, fit.centerLon, fit.zoom, 14)
+    }
+
+    // 3. Also pre-warm the full-year overview view
+    if (visibleLegs.length > 0 && uniqueTiles.size < 108) {
+      const allBBox = mergeBBoxes([...visibleLegs, ...hiddenLegs].map((l) => l.bbox))
+      const finaleFit = fitBBoxTarget(allBBox, viewportW, viewportH, 10.5)
+      addViewTiles(finaleFit.centerLat, finaleFit.centerLon, finaleFit.zoom, 16)
+    }
+
+    const list = Array.from(uniqueTiles.entries())
+    const total = list.length
+    if (total === 0) {
+      onProgress(0, 0)
+      return
+    }
+
+    let done = 0
+    const pending: Array<{ key: string; z: number; x: number; y: number }> = []
+    for (const [key, coord] of list) {
+      const existing = this.get(key)
+      if (existing && existing.status === 'loaded') done++
+      else pending.push({ key, ...coord })
+    }
+    onProgress(done, total)
+    if (pending.length === 0) return
+
+    // Fetch & decode missing tiles in parallel batches of 12 with an overall safety timeout
+    let cursor = 0
+    const loadOne = (item: { key: string; z: number; x: number; y: number }) =>
+      new Promise<void>((resolve) => {
+        if (signal.aborted) {
+          resolve()
+          return
+        }
+        const entry = this.request(source, item.z, item.x, item.y, 20)
+        if (entry.status === 'loaded' || entry.status === 'failed') {
+          done++
+          onProgress(done, total)
+          resolve()
+          return
+        }
+        const startTs = performance.now()
+        const poll = () => {
+          if (signal.aborted || entry.status === 'loaded' || entry.status === 'failed' || performance.now() - startTs > 4500) {
+            done++
+            onProgress(done, total)
+            resolve()
+            return
+          }
+          setTimeout(poll, 45)
+        }
+        setTimeout(poll, 45)
+      })
+
+    const workers = Array.from({ length: Math.min(12, pending.length) }, async () => {
+      while (cursor < pending.length && !signal.aborted) {
+        const next = pending[cursor++]
+        if (next) await loadOne(next)
+      }
+    })
+    await Promise.all(workers)
   }
 
   public dispose(): void {

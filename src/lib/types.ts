@@ -1,6 +1,7 @@
 export type TravelMode = 'FLYING' | 'GROUND'
 export type MapLayer = 'satellite' | 'dark' | 'vector'
 export type AspectRatio = '9:16' | '4:5' | '1:1' | 'full'
+export type OutroStyle = 'constellation' | 'blueprint' | 'cinematic' | 'minimal'
 export type QuickFilter = 'all' | 'flights' | 'ground' | 'longhaul'
 export type ListFilter = 'all' | 'shown' | 'hidden'
 export type OverrideValue = 'show' | 'hide'
@@ -30,13 +31,10 @@ export interface CompiledLeg extends TravelLeg {
   dense: LatLngTuple[]
   cum: Float64Array
   geoLen: number
-  /** Pre-computed bounding box [minLat, minLon, maxLat, maxLon] */
   bbox: [number, number, number, number]
   startTime: number
   duration: number
-  /** True when duration was explicitly pinned by the user (0.3s - 3.0s) */
   hasCustomDuration?: boolean
-  /** Cumulative km of all prior visible legs (for O(1) HUD counter) */
   prevKm: number
 }
 
@@ -67,6 +65,13 @@ export interface SmartSuggestion {
   summary: string
 }
 
+export interface PreloadStatus {
+  loading: boolean
+  loaded: number
+  total: number
+  ready: boolean
+}
+
 export type VisibilityStatus =
   | 'normal'
   | 'auto-hidden'
@@ -89,6 +94,7 @@ export interface PersistedPrefs {
   minDistanceKm: number
   mapLayer: MapLayer
   aspectRatio: AspectRatio
+  outroStyle: OutroStyle
   targetDurationSec: number
   legDurationOverrides: Record<string, number>
   selectedOutroClusters: string[]

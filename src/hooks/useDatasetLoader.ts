@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { enrichLegsWithPlaceNames } from '../lib/geocoder'
+import { matchGazetteer } from '../lib/placeGazetteer'
 import {
   enrichGroundLegsWithRoads,
   loadRoadCache,
@@ -12,6 +13,7 @@ import {
   saveProcessedDataset,
 } from '../lib/timelineStorage'
 import type { TravelLeg } from '../lib/types'
+import { processTimelineFn } from '../server/processTimeline'
 
 interface DatasetLoaderCallbacks {
   showToast: (msg: string) => void
@@ -23,10 +25,33 @@ interface DatasetLoaderCallbacks {
 }
 
 /**
- * Handles IndexedDB persistence & full smart pre-calculation on Timeline.json upload:
- *  1. Restores the processed dataset (including resolved place names & OSRM road geometry) on load.
- *  2. On upload: parses, despikes, curates loops/commutes, pre-fetches place names & real roads,
- *     and persists the processed result automatically.
+ * Normalize any legacy saved legs that were misclassified as FLYING under older rules
+ * (e.g., 400 km sleeper buses between non-airport towns) back to GROUND so they trace real roads.
+ */
+function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
+  return legs.map((leg) => {
+    if (leg.mode !== 'FLYING' || leg.km > 1200) return leg
+    const s = leg.coords[0]
+    const e = leg.coords[leg.coords.length - 1]
+    if (!s || !e) return leg
+    const sg = matchGazetteer(s)
+    const eg = matchGazetteer(e)
+    const isAirportToAirport = Boolean(sg?.isAirport && eg?.isAirport)
+    if (!isAirportToAirport && !leg.label.includes('QR ') && !leg.label.includes('Airport')) {
+      return {
+        ...leg,
+        mode: 'GROUND' as const,
+        activityPrefix: leg.km >= 180 ? 'Drive' : leg.activityPrefix,
+        label: leg.label.replace(/^Flight:/, 'Drive:'),
+      }
+    }
+    return leg
+  })
+}
+
+/**
+ * Handles TanStack Start server-side Timeline processing (`processTimelineFn`),
+ * client fallback, real road tracing, and IndexedDB persistence across reloads.
  */
 export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoaderCallbacks) {
   const [allLegs, setAllLegs] = useState<TravelLeg[]>([])
@@ -43,16 +68,16 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
   const onHydratedRef = useRef(onHydratedDataset)
   onHydratedRef.current = onHydratedDataset
 
-  // Restore saved processed dataset + road cache on initial mount
   useEffect(() => {
     let cancelled = false
     setRoadCache(loadRoadCache())
     void loadProcessedDataset().then((stored) => {
       if (cancelled || !stored || stored.legs.length === 0) return
+      const repaired = repairLegacyFlightModes(stored.legs)
       defaultAutoHideRef.current = stored.defaultAutoHidePatterns || {}
-      setAllLegs(stored.legs)
-      setUploadStatus(stored.uploadStatus || `Restored ${stored.legs.length} processed trips`)
-      onHydratedRef.current(stored.legs, defaultAutoHideRef.current, stored.uploadStatus)
+      setAllLegs(repaired)
+      setUploadStatus(stored.uploadStatus || `Restored ${repaired.length} processed trips`)
+      onHydratedRef.current(repaired, defaultAutoHideRef.current, stored.uploadStatus)
     })
     return () => {
       cancelled = true
@@ -60,7 +85,6 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
     }
   }, [])
 
-  // Debounced persist whenever processed legs finish geocoding / road snapping
   useEffect(() => {
     if (allLegs.length === 0) return
     const timer = setTimeout(() => {
@@ -78,24 +102,55 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
     (
       file: File,
       mode: 'replace' | 'merge',
-      onApplyImport: (
-        nextLegs: TravelLeg[],
-        defaultAutoHide: Record<string, boolean>,
-      ) => void,
+      onApplyImport: (nextLegs: TravelLeg[], defaultAutoHide: Record<string, boolean>) => void,
     ) => {
       const reader = new FileReader()
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
+        const rawJsonText = String(ev.target?.result || '')
+        if (!rawJsonText.trim()) return
+
+        abortRef.current?.abort()
+        const controller = new AbortController()
+        abortRef.current = controller
+        setIsProcessing(true)
+        setUploadStatus('Processing Timeline.json on server (despiking, roads & places)...')
+
         try {
-          const json = JSON.parse(String(ev.target?.result || '{}')) as Record<string, unknown>
-          const { legs: parsed, defaultAutoHidePatterns, skippedSpikes } = parseTimelineJSON(json)
+          let parsed: TravelLeg[] = []
+          let defaultAutoHidePatterns: Record<string, boolean> = {}
+          let skippedSpikes = 0
+          let serverRoadEntries: Array<[string, RoadCacheEntry]> = []
+
+          try {
+            // Primary: fast TanStack Start server-side processing
+            const res = await processTimelineFn({ data: { rawJsonText } })
+            parsed = res.legs
+            defaultAutoHidePatterns = res.defaultAutoHidePatterns
+            skippedSpikes = res.skippedSpikes
+            serverRoadEntries = res.roadCacheEntries
+          } catch {
+            // Graceful client fallback if server function fails
+            const json = JSON.parse(rawJsonText) as Record<string, unknown>
+            const local = parseTimelineJSON(json)
+            parsed = local.legs
+            defaultAutoHidePatterns = local.defaultAutoHidePatterns
+            skippedSpikes = local.skippedSpikes
+          }
+
+          if (controller.signal.aborted) return
           if (parsed.length === 0) {
+            setIsProcessing(false)
             showToast('No travel segments found in that JSON file')
             return
           }
 
-          abortRef.current?.abort()
-          const controller = new AbortController()
-          abortRef.current = controller
+          if (serverRoadEntries.length > 0) {
+            setRoadCache((prev) => {
+              const merged = new Map(prev)
+              for (const [k, v] of serverRoadEntries) merged.set(k, v)
+              return merged
+            })
+          }
 
           const nextLegs =
             mode === 'merge'
@@ -112,12 +167,11 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           const baseStatus = `${headlineCount} headline · ${hiddenCount} auto-hidden · ${skippedSpikes} spikes removed`
 
           setAllLegs(nextLegs)
-          setUploadStatus(`${baseStatus} · Pre-calculating roads & places...`)
-          setIsProcessing(true)
+          setUploadStatus(`${baseStatus} · Finishing remaining roads & places...`)
           onApplyImport(nextLegs, { ...defaultAutoHideRef.current })
-          showToast(`Selected ${headlineCount} headline trips — pre-calculating roads & places`)
+          showToast(`Processed ${headlineCount} headline trips on server`)
 
-          // Run place-name geocoding & real OSRM road lookup concurrently
+          // Top up any remaining uncached places & roads in the background
           void Promise.all([
             enrichLegsWithPlaceNames(
               nextLegs,
@@ -149,6 +203,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
             }
           })
         } catch (err) {
+          setIsProcessing(false)
           showToast(`Import error: ${err instanceof Error ? err.message : 'Invalid JSON'}`)
         }
       }
@@ -168,7 +223,9 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
 
   return {
     allLegs,
+    setAllLegs,
     roadCache,
+    setRoadCache,
     uploadStatus,
     isProcessing,
     defaultAutoHideRef,

@@ -9,28 +9,18 @@ import { TravelMap, type TravelMapHandle } from './TravelMap'
 
 const MENU_ICON = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-    <line x1="4" y1="6" x2="20" y2="6" />
-    <line x1="4" y1="12" x2="20" y2="12" />
-    <line x1="4" y1="18" x2="20" y2="18" />
+    <path d="M4 6h16M4 12h16M4 18h16" />
   </svg>
 )
 
 const UPLOAD_ICON = (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
   </svg>
 )
 
 const RATIO_CYCLE: AspectRatio[] = ['9:16', '4:5', '1:1', 'full']
-
-const RATIO_CLASS_MAP: Record<AspectRatio, string> = {
-  '9:16': 'ratio-9-16',
-  '4:5': 'ratio-4-5',
-  '1:1': 'ratio-1-1',
-  full: '',
-}
+const RATIO_CLASS_MAP: Record<AspectRatio, string> = { '9:16': 'ratio-9-16', '4:5': 'ratio-4-5', '1:1': 'ratio-1-1', full: '' }
 
 /**
  * Top-level Travel Timeline & Reel Studio shell.
@@ -78,6 +68,8 @@ export function TravelTimelineApp() {
     hiddenCompiled: state.hiddenCompiled,
     outroClusters: state.outroClusters,
     selectedOutroClusters: state.selectedOutroClusters,
+    outroStyle: state.outroStyle,
+    mapLayer: state.mapLayer,
     totalDuration: state.totalDuration,
     totalKm: state.totalKm,
     grandTotalKm: state.grandTotalKm,
@@ -87,6 +79,15 @@ export function TravelTimelineApp() {
     showToast,
     onAutoShowLeg: (legId) => state.setManualOverrides((prev) => ({ ...prev, [legId]: 'show' })),
   })
+
+  const isLocked = playback.isPlaying || playback.isRecording || state.isProcessing
+  const lockReason = playback.isRecording
+    ? 'Recording 2K Reel — config locked until finished'
+    : playback.isPlaying
+      ? 'Config locked while playing — pause to edit'
+      : state.isProcessing
+        ? 'Server processing roads & places...'
+        : null
 
   const handleCycleAspect = useCallback(() => {
     const idx = RATIO_CYCLE.indexOf(state.aspectRatio)
@@ -136,7 +137,9 @@ export function TravelTimelineApp() {
           <TravelMap
             ref={mapHandleRef}
             mapLayer={state.mapLayer}
+            aspectRatio={state.aspectRatio}
             labelsOn={labelsOn}
+            isRecording={playback.isRecording}
             onVectorFallbackChange={setVectorFallback}
             onMapClick={() => {
               if (!cleanMode) return
@@ -276,6 +279,8 @@ export function TravelTimelineApp() {
           totalKm={state.totalKm}
           isPlaying={playback.isPlaying}
           isRecording={playback.isRecording}
+          isLocked={isLocked}
+          preloadingAssets={playback.preloadStatus.loading}
           speed={playback.speed}
           mapLayer={state.mapLayer}
           aspectRatio={state.aspectRatio}
@@ -313,9 +318,13 @@ export function TravelTimelineApp() {
         mobileOpen={mobileOpen}
         cleanMode={cleanMode}
         fullScreen={fullScreen}
+        isLocked={isLocked}
+        lockReason={lockReason}
         hasData={state.hasData}
         aspectRatio={state.aspectRatio}
         onAspectRatioChange={state.setAspectRatio}
+        outroStyle={state.outroStyle}
+        onOutroStyleChange={state.setOutroStyle}
         targetDurationSec={state.targetDurationSec}
         actualTotalSec={state.totalDuration}
         onTargetDurationChange={state.setTargetDurationSec}
@@ -324,6 +333,8 @@ export function TravelTimelineApp() {
         outroClusters={state.outroClusters}
         selectedOutroClusters={state.selectedOutroClusters}
         onToggleOutroCluster={state.toggleOutroCluster}
+        onPreviewOutro={playback.handlePreviewOutro}
+        preloadStatus={playback.preloadStatus}
         isRecording={playback.isRecording}
         onStartRecordReel={playback.handleStartRecordReel}
         onCancelRecordReel={playback.handleCancelRecordReel}

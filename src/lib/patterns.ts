@@ -3,6 +3,7 @@ import type {
   DetectedPattern,
   LegVisibility,
   MapLayer,
+  OutroStyle,
   OverrideValue,
   PersistedPrefs,
   TravelLeg,
@@ -13,6 +14,7 @@ export const DEFAULT_TITLE = 'My Travel Timeline'
 
 const VALID_LAYERS = new Set<MapLayer>(['satellite', 'dark', 'vector'])
 const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
+const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
 
 export function loadPrefs(): Partial<PersistedPrefs> {
   if (typeof window === 'undefined') return {}
@@ -38,6 +40,9 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (parsed.mapLayer && VALID_LAYERS.has(parsed.mapLayer)) out.mapLayer = parsed.mapLayer
     if (parsed.aspectRatio && VALID_RATIOS.has(parsed.aspectRatio)) {
       out.aspectRatio = parsed.aspectRatio
+    }
+    if (parsed.outroStyle && VALID_OUTRO_STYLES.has(parsed.outroStyle)) {
+      out.outroStyle = parsed.outroStyle
     }
     if (typeof parsed.targetDurationSec === 'number' && parsed.targetDurationSec >= 0) {
       out.targetDurationSec = parsed.targetDurationSec

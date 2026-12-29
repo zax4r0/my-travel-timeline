@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { detectAllOutroClusters } from '../lib/outroRenderer'
 import { computeSmartSuggestion, MAX_CUSTOM_LEG_SEC, MIN_CUSTOM_LEG_SEC } from '../lib/pacingEngine'
 import {
@@ -7,6 +7,7 @@ import {
   detectRepeatedPatterns,
   getLegVisibility,
 } from '../lib/patterns'
+import { traceVisibleRoadGaps } from '../lib/roadRouter'
 import { compileVisibleLegs } from '../lib/routeCompiler'
 import type {
   DetectedPattern,
@@ -76,6 +77,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
   }, [annotatedLegs])
 
   const {
+    visibleRaw,
     compiled,
     hiddenCompiled,
     compiledDurationMap,
@@ -111,6 +113,7 @@ export function useTimelineState(showToast: (msg: string) => void) {
     for (const c of visCompiled.compiled) durMap.set(c.id, c.duration)
 
     return {
+      visibleRaw: visible,
       compiled: visCompiled.compiled,
       hiddenCompiled: hidCompiled.compiled,
       compiledDurationMap: durMap,
@@ -129,6 +132,26 @@ export function useTimelineState(showToast: (msg: string) => void) {
     prefs.legDurationOverrides,
     loader.roadCache,
   ])
+
+  // Live reactive road tracer: whenever visible legs change, trace real OSRM roads
+  // for any uncached sparse ground leg OR consecutive land bridge gap (no fake jumping arcs!)
+  useEffect(() => {
+    if (visibleRaw.length === 0) return
+    const ac = new AbortController()
+    const timer = setTimeout(() => {
+      void traceVisibleRoadGaps(
+        visibleRaw,
+        loader.roadCache,
+        (updater) => loader.setAllLegs(updater),
+        (nextCache) => loader.setRoadCache(nextCache),
+        ac.signal,
+      )
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      ac.abort()
+    }
+  }, [visibleRaw, loader.roadCache, loader.setAllLegs, loader.setRoadCache])
 
   const smartSuggestion = useMemo(() => {
     const yearLegs = annotatedLegs.filter(

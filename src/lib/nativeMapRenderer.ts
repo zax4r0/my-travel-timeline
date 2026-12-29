@@ -10,7 +10,14 @@ import {
 } from './mapMarkersRenderer'
 import { drawOutroClusterInsets } from './outroRenderer'
 import type { RasterTileCache } from './tileCache'
-import type { CanvasHudSnapshot, CompiledLeg, LatLngTuple, MapLayer, OutroCluster } from './types'
+import type {
+  CanvasHudSnapshot,
+  CompiledLeg,
+  LatLngTuple,
+  MapLayer,
+  OutroCluster,
+  OutroStyle,
+} from './types'
 
 export interface NativeRenderParams {
   ctx: CanvasRenderingContext2D
@@ -28,6 +35,7 @@ export interface NativeRenderParams {
   hiddenLegs?: CompiledLeg[]
   outroClusters?: OutroCluster[]
   selectedOutroClusters?: string[]
+  outroStyle?: OutroStyle
   activeIdx: number
   easedProgress: number
   isFinished: boolean
@@ -88,6 +96,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     hiddenLegs = [],
     outroClusters = [],
     selectedOutroClusters = [],
+    outroStyle = 'constellation',
     activeIdx,
     easedProgress,
     isFinished,
@@ -267,6 +276,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       ctx,
       outroClusters,
       selectedOutroClusters,
+      outroStyle,
       camLng,
       scale,
       cx,

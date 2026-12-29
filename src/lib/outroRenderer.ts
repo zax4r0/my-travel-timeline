@@ -1,6 +1,9 @@
 import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
-import { formatKm, haversineKm, mergeBBoxes } from './geometry'
-import type { CompiledLeg, LatLngTuple, OutroCluster } from './types'
+import { formatKm } from './geometry'
+import { resolveActiveOutroClusters } from './outroClusters'
+import type { OutroCluster, OutroStyle } from './types'
+
+export { detectAllOutroClusters, resolveActiveOutroClusters } from './outroClusters'
 
 function traceRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -24,123 +27,59 @@ function traceRoundRect(
   ctx.closePath()
 }
 
-function pickClusterTitle(legs: CompiledLeg[]): string {
-  const counts = new Map<string, number>()
-  for (const leg of legs) {
-    for (const raw of [leg.cityStart, leg.cityEnd]) {
-      if (!raw) continue
-      const clean = raw.replace(/\s+(Airport|[A-Z]{3})$/, '').trim()
-      if (!clean || clean === 'Home' || clean === 'Work' || clean.includes('°')) continue
-      counts.set(clean, (counts.get(clean) || 0) + 1)
-    }
-  }
-  const top = Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([name]) => name)
-  if (top.length === 2) return `${top[0]} · ${top[1]}`
-  if (top.length === 1) return top[0]
-  return 'Local Cluster'
+interface StyleTheme {
+  cardBg: string
+  border: string
+  accent: string
+  leader: string
+  headerBg: string
+  statColor: string
+  palette: string[]
 }
 
-/**
- * Detect ALL repeated/regional activity clusters across ALL legs (visible + hidden).
- * Runs automatically on upload so the user can pick up to 3 clusters to showcase
- * in the pure-black finale outro (defaults to top 3 distinct clusters).
- */
-export function detectAllOutroClusters(
-  visibleLegs: CompiledLeg[],
-  hiddenLegs: CompiledLeg[],
-): OutroCluster[] {
-  const tagged: Array<{ leg: CompiledLeg; hidden: boolean }> = [
-    ...hiddenLegs.map((leg) => ({ leg, hidden: true })),
-    ...visibleLegs.map((leg) => ({ leg, hidden: false })),
-  ]
-
-  const buildWithRadius = (maxLegKm: number, mergeRadiusKm: number): OutroCluster[] => {
-    const groups: Array<{
-      items: Array<{ leg: CompiledLeg; hidden: boolean }>
-      sumLat: number
-      sumLng: number
-    }> = []
-
-    for (const item of tagged) {
-      if (item.leg.km > maxLegKm || item.leg.dense.length < 2) continue
-      const midLat = (item.leg.bbox[0] + item.leg.bbox[2]) * 0.5
-      const midLng = (item.leg.bbox[1] + item.leg.bbox[3]) * 0.5
-
-      let target: (typeof groups)[number] | null = null
-      let bestDist = Infinity
-      for (const g of groups) {
-        const gLat = g.sumLat / g.items.length
-        const gLng = g.sumLng / g.items.length
-        const d = haversineKm([midLat, midLng], [gLat, gLng])
-        if (d <= mergeRadiusKm && d < bestDist) {
-          bestDist = d
-          target = g
-        }
-      }
-      if (!target) {
-        target = { items: [], sumLat: 0, sumLng: 0 }
-        groups.push(target)
-      }
-      target.items.push(item)
-      target.sumLat += midLat
-      target.sumLng += midLng
-    }
-
-    return groups
-      .filter((g) => g.items.length >= 2)
-      .map((g) => {
-        const legs = g.items.map((x) => x.leg)
-        const bbox = mergeBBoxes(legs.map((l) => l.bbox))
-        const center: LatLngTuple = [(bbox[0] + bbox[2]) * 0.5, (bbox[1] + bbox[3]) * 0.5]
-        const id = `cl-${center[0].toFixed(1)}-${center[1].toFixed(1)}`
-        const totalKm = legs.reduce((acc, l) => acc + l.km, 0)
-        return {
-          id,
-          title: pickClusterTitle(legs),
-          legs,
-          hiddenFlags: g.items.map((x) => x.hidden),
-          bbox,
-          center,
-          totalKm,
-        }
-      })
-      .sort((a, b) => b.legs.length - a.legs.length)
-  }
-
-  // Regional clusters (280 km radius separates Bengaluru, Coastal Goa/Kundapura, Europe, etc.)
-  const regional = buildWithRadius(850, 280)
-  if (regional.length >= 2) return regional
-
-  // For single-region datasets, break down into finer 35 km city/neighborhood pattern webs
-  const fine = buildWithRadius(80, 35)
-  return fine.length > 0 ? fine : regional
-}
-
-/** Pick up to 3 active clusters based on user selection (falling back to top 3 distinct). */
-export function resolveActiveOutroClusters(
-  allClusters: OutroCluster[],
-  selectedIds: string[],
-): OutroCluster[] {
-  if (allClusters.length === 0) return []
-  if (selectedIds.length > 0) {
-    const byId = new Map(allClusters.map((c) => [c.id, c]))
-    const picked: OutroCluster[] = []
-    for (const id of selectedIds) {
-      const c = byId.get(id)
-      if (c) picked.push(c)
-      if (picked.length >= 3) break
-    }
-    if (picked.length > 0) return picked
-  }
-  return allClusters.slice(0, 3)
+const OUTRO_THEMES: Record<OutroStyle, StyleTheme> = {
+  constellation: {
+    cardBg: '#050810',
+    border: 'rgba(56, 189, 248, 0.28)',
+    accent: '#22d3ee',
+    leader: 'rgba(56, 189, 248, 0.42)',
+    headerBg: 'rgba(8, 13, 24, 0.92)',
+    statColor: '#38bdf8',
+    palette: ['#22d3ee', '#e879f9', '#fbbf24', '#34d399', '#818cf8', '#fb7185'],
+  },
+  blueprint: {
+    cardBg: '#030b14',
+    border: 'rgba(34, 211, 238, 0.45)',
+    accent: '#22d3ee',
+    leader: 'rgba(34, 211, 238, 0.5)',
+    headerBg: 'rgba(4, 18, 30, 0.94)',
+    statColor: '#67e8f9',
+    palette: ['#22d3ee', '#38bdf8', '#67e8f9', '#a5f3fc', '#0ea5e9'],
+  },
+  cinematic: {
+    cardBg: '#09070b',
+    border: 'rgba(251, 191, 36, 0.34)',
+    accent: '#fbbf24',
+    leader: 'rgba(251, 191, 36, 0.4)',
+    headerBg: 'rgba(18, 12, 16, 0.92)',
+    statColor: '#fde68a',
+    palette: ['#fbbf24', '#f472b6', '#fb923c', '#e879f9', '#38bdf8'],
+  },
+  minimal: {
+    cardBg: '#020204',
+    border: 'rgba(255, 255, 255, 0.1)',
+    accent: '#ffffff',
+    leader: 'rgba(255, 255, 255, 0.24)',
+    headerBg: 'rgba(0, 0, 0, 0.65)',
+    statColor: '#94a3b8',
+    palette: ['#f8fafc', '#22d3ee', '#e879f9', '#fbbf24', '#34d399'],
+  },
 }
 
 function drawInsetCard(
   ctx: CanvasRenderingContext2D,
   cluster: OutroCluster,
+  style: OutroStyle,
   cardX: number,
   cardY: number,
   cardW: number,
@@ -149,73 +88,105 @@ function drawInsetCard(
   anchorY: number,
   alpha: number,
 ): void {
+  const theme = OUTRO_THEMES[style]
   const topMidX = cardX + cardW * 0.5
-  const topEdgeY = cardY
 
   ctx.save()
 
-  // Delicate dashed leader line connecting the card's top edge up to its glowing anchor on the main arc
-  ctx.globalAlpha = 0.34 * alpha
-  ctx.strokeStyle = '#94a3b8'
-  ctx.lineWidth = 1
-  ctx.setLineDash([3, 3])
+  // Graceful curved Bézier leader thread connecting anchor down to card top
+  ctx.globalAlpha = 0.48 * alpha
+  ctx.strokeStyle = theme.leader
+  ctx.lineWidth = 1.1
+  ctx.setLineDash(style === 'minimal' ? [2, 4] : [3, 3])
   ctx.beginPath()
   ctx.moveTo(anchorX, anchorY)
-  ctx.lineTo(topMidX, topEdgeY)
+  const midY = (anchorY + cardY) * 0.5
+  ctx.bezierCurveTo(anchorX, midY, topMidX, midY, topMidX, cardY)
   ctx.stroke()
   ctx.setLineDash([])
 
-  // Glowing cyan anchor ring on the main full-timeline arc
-  ctx.globalAlpha = 0.65 * alpha
-  ctx.strokeStyle = '#22d3ee'
+  // Glowing anchor ring on main map
+  ctx.globalAlpha = 0.72 * alpha
+  ctx.strokeStyle = theme.accent
   ctx.lineWidth = 1.3
   ctx.beginPath()
   ctx.arc(anchorX, anchorY, 7.5, 0, Math.PI * 2)
   ctx.stroke()
 
-  // Card surface & crisp glass border
+  // Card surface + border
+  const radius = style === 'blueprint' ? 6 : 13
   ctx.globalAlpha = 0.96 * alpha
-  traceRoundRect(ctx, cardX, cardY, cardW, cardH, 12)
-  ctx.fillStyle = '#05070d'
+  traceRoundRect(ctx, cardX, cardY, cardW, cardH, radius)
+  ctx.fillStyle = theme.cardBg
   ctx.fill()
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.17)'
-  ctx.lineWidth = 1
-  ctx.stroke()
+  if (style !== 'minimal') {
+    ctx.strokeStyle = theme.border
+    ctx.lineWidth = style === 'blueprint' ? 1.2 : 1
+    ctx.stroke()
+  }
   ctx.clip()
 
-  const headerH = 26
+  const headerH = 28
   const innerW = cardW
   const innerH = cardH - headerH
-  const fit = fitBBoxTarget(cluster.bbox, innerW * 0.9, innerH * 0.86, 12.2)
+  const fit = fitBBoxTarget(cluster.bbox, innerW * 0.9, innerH * 0.85, 12.2)
   const iScale = TILE_SIZE * Math.pow(2, fit.zoom)
   const icx = cardX + innerW * 0.5
   const icy = cardY + headerH + innerH * 0.5
   const iCenterWX = lngToWorldX(fit.centerLon, iScale)
   const iCenterWY = latToWorldY(fit.centerLat, iScale)
 
-  // Faint cartographic crosshair inside card
-  ctx.globalAlpha = 0.08 * alpha
-  ctx.strokeStyle = '#94a3b8'
+  // Soft ambient backlight inside Constellation & Cinematic cards
+  if (style === 'constellation' || style === 'cinematic') {
+    const aura = ctx.createRadialGradient(icx, icy, 4, icx, icy, Math.max(innerW, innerH) * 0.65)
+    aura.addColorStop(
+      0,
+      style === 'cinematic' ? 'rgba(251, 191, 36, 0.09)' : 'rgba(34, 211, 238, 0.09)',
+    )
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = aura
+    ctx.fillRect(cardX, cardY + headerH, innerW, innerH)
+  }
+
+  // Blueprint grid or subtle crosshair
+  ctx.globalAlpha = (style === 'blueprint' ? 0.16 : 0.07) * alpha
+  ctx.strokeStyle = style === 'blueprint' ? '#22d3ee' : '#94a3b8'
   ctx.lineWidth = 0.7
   ctx.beginPath()
-  ctx.moveTo(cardX, icy)
-  ctx.lineTo(cardX + cardW, icy)
-  ctx.moveTo(icx, cardY + headerH)
-  ctx.lineTo(icx, cardY + cardH)
+  if (style === 'blueprint') {
+    for (let gx = cardX + 18; gx < cardX + cardW; gx += 18) {
+      ctx.moveTo(gx, cardY + headerH)
+      ctx.lineTo(gx, cardY + cardH)
+    }
+    for (let gy = cardY + headerH + 18; gy < cardY + cardH; gy += 18) {
+      ctx.moveTo(cardX, gy)
+      ctx.lineTo(cardX + cardW, gy)
+    }
+  } else {
+    ctx.moveTo(cardX, icy)
+    ctx.lineTo(cardX + cardW, icy)
+    ctx.moveTo(icx, cardY + headerH)
+    ctx.lineTo(icx, cardY + cardH)
+  }
   ctx.stroke()
 
-  // Draw EVERY trip (hidden & visible) in the cluster with vivid neon glow
-  const palette = ['#22d3ee', '#e879f9', '#fbbf24', '#34d399', '#818cf8', '#fb7185']
+  // Draw ALL hidden + visible routes in the cluster at crisp readable scale
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-
   for (let i = 0; i < cluster.legs.length; i++) {
     const leg = cluster.legs[i]
     const isHidden = cluster.hiddenFlags[i]
     const dense = leg.dense
     if (dense.length < 2) continue
 
-    const col = leg.color === '#64748b' ? palette[i % palette.length] : leg.color
+    const col =
+      style === 'blueprint'
+        ? theme.palette[i % theme.palette.length]
+        : leg.color === '#64748b'
+          ? theme.palette[i % theme.palette.length]
+          : leg.color
+
     ctx.beginPath()
     for (let j = 0; j < dense.length; j++) {
       const px = icx + (lngToWorldX(dense[j][1], iScale) - iCenterWX)
@@ -225,7 +196,7 @@ function drawInsetCard(
     }
 
     ctx.strokeStyle = col
-    ctx.lineWidth = isHidden ? 5 : 7
+    ctx.lineWidth = isHidden ? 5.2 : 7.2
     ctx.globalAlpha = (isHidden ? 0.16 : 0.22) * alpha
     ctx.stroke()
 
@@ -233,22 +204,22 @@ function drawInsetCard(
     ctx.globalAlpha = (isHidden ? 0.44 : 0.54) * alpha
     ctx.stroke()
 
-    ctx.lineWidth = isHidden ? 1.15 : 1.55
+    ctx.lineWidth = isHidden ? 1.15 : 1.6
     ctx.globalAlpha = (isHidden ? 0.88 : 0.98) * alpha
     ctx.stroke()
   }
 
-  // Glowing pinpoint stop dots
-  const seenStops = new Set<string>()
+  // Stop pinpoint nodes
+  const seen = new Set<string>()
   for (let i = 0; i < cluster.legs.length; i++) {
     const leg = cluster.legs[i]
     for (const pt of [leg.dense[0], leg.dense[leg.dense.length - 1]]) {
       const k = `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`
-      if (seenStops.has(k)) continue
-      seenStops.add(k)
+      if (seen.has(k)) continue
+      seen.add(k)
       const px = icx + (lngToWorldX(pt[1], iScale) - iCenterWX)
       const py = icy + (latToWorldY(pt[0], iScale) - iCenterWY)
-      ctx.globalAlpha = 0.86 * alpha
+      ctx.globalAlpha = 0.88 * alpha
       ctx.fillStyle = '#ffffff'
       ctx.beginPath()
       ctx.arc(px, py, 1.8, 0, Math.PI * 2)
@@ -256,44 +227,58 @@ function drawInsetCard(
     }
   }
 
-  // Compact two-line header strip
-  ctx.globalAlpha = 0.9 * alpha
-  ctx.fillStyle = 'rgba(10, 14, 22, 0.88)'
+  // Header strip + top neon accent bar
+  ctx.globalAlpha = 0.92 * alpha
+  ctx.fillStyle = theme.headerBg
   ctx.fillRect(cardX, cardY, cardW, headerH)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
-  ctx.beginPath()
-  ctx.moveTo(cardX, cardY + headerH)
-  ctx.lineTo(cardX + cardW, cardY + headerH)
-  ctx.stroke()
+  if (style !== 'minimal') {
+    const barGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY)
+    barGrad.addColorStop(0, theme.accent)
+    barGrad.addColorStop(1, style === 'cinematic' ? '#e879f9' : '#818cf8')
+    ctx.fillStyle = barGrad
+    ctx.fillRect(cardX, cardY, cardW, 2)
+  }
 
   ctx.globalAlpha = 0.96 * alpha
   ctx.font = '800 8.5px system-ui, -apple-system, sans-serif'
-  ctx.fillStyle = '#f1f5f9'
+  ctx.fillStyle = '#f8fafc'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  ctx.fillText(cluster.title.toUpperCase(), cardX + 6, cardY + 4, cardW - 12)
+  ctx.fillText(cluster.title.toUpperCase(), cardX + 7, cardY + 5, cardW - 14)
 
   ctx.font = '700 8px system-ui, -apple-system, sans-serif'
-  ctx.fillStyle = '#38bdf8'
+  ctx.fillStyle = theme.statColor
   ctx.fillText(
     `${cluster.legs.length} trips · ${formatKm(cluster.totalKm)}`,
-    cardX + 6,
-    cardY + 14.5,
-    cardW - 12,
+    cardX + 7,
+    cardY + 15.5,
+    cardW - 14,
   )
+
+  // Blueprint precision corner brackets
+  if (style === 'blueprint') {
+    ctx.globalAlpha = 0.75 * alpha
+    ctx.strokeStyle = '#22d3ee'
+    ctx.lineWidth = 1.4
+    const b = 7
+    ctx.beginPath()
+    ctx.moveTo(cardX + 2, cardY + cardH - b)
+    ctx.lineTo(cardX + 2, cardY + cardH - 2)
+    ctx.lineTo(cardX + b, cardY + cardH - 2)
+    ctx.moveTo(cardX + cardW - b, cardY + cardH - 2)
+    ctx.lineTo(cardX + cardW - 2, cardY + cardH - 2)
+    ctx.lineTo(cardX + cardW - 2, cardY + cardH - b)
+    ctx.stroke()
+  }
 
   ctx.restore()
 }
 
-/**
- * Draw 1 big unobstructed pure-black network map + up to 3 user-selectable
- * magnified Neon Cluster Pattern Cards docked cleanly along the bottom showcase strip
- * (ZERO overlap with the main arc or top HUD).
- */
 export function drawOutroClusterInsets(
   ctx: CanvasRenderingContext2D,
   allClusters: OutroCluster[],
   selectedClusterIds: string[],
+  outroStyle: OutroStyle,
   camLng: number,
   mainScale: number,
   cx: number,
@@ -308,7 +293,6 @@ export function drawOutroClusterInsets(
   const active = resolveActiveOutroClusters(allClusters, selectedClusterIds)
   if (active.length === 0) return
 
-  // Sort left-to-right by their anchor X coordinate on the main arc so leader lines NEVER cross!
   const withAnchors = active
     .map((cluster) => {
       let lng = cluster.center[1]
@@ -324,13 +308,13 @@ export function drawOutroClusterInsets(
   const margin = 10
   const gap = 8
   const cardW = Math.floor((width - margin * 2 - gap * (n - 1)) / n)
-  const cardH = clamp(Math.round(height * 0.22), 110, 175)
+  const cardH = clamp(Math.round(height * 0.225), 114, 180)
   const botSafe = height - Math.max(54, Math.round(height * 0.088))
   const cardY = Math.max(130, botSafe - cardH)
 
   for (let i = 0; i < n; i++) {
     const cardX = margin + i * (cardW + gap)
     const { cluster, ax, ay } = withAnchors[i]
-    drawInsetCard(ctx, cluster, cardX, cardY, cardW, cardH, ax, ay, finaleAlpha)
+    drawInsetCard(ctx, cluster, outroStyle, cardX, cardY, cardW, cardH, ax, ay, finaleAlpha)
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, MapLayer, OverrideValue } from '../lib/types'
+import type { AspectRatio, MapLayer, OutroStyle, OverrideValue } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -14,6 +14,7 @@ export function usePersistedPrefs() {
   const [minDistanceKm, setMinDistanceKm] = useState(0)
   const [mapLayer, setMapLayer] = useState<MapLayer>('satellite')
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16')
+  const [outroStyle, setOutroStyle] = useState<OutroStyle>('constellation')
   const [targetDurationSec, setTargetDurationSec] = useState(0)
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
@@ -30,6 +31,7 @@ export function usePersistedPrefs() {
     if (typeof saved.minDistanceKm === 'number') setMinDistanceKm(saved.minDistanceKm)
     if (saved.mapLayer) setMapLayer(saved.mapLayer)
     if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
+    if (saved.outroStyle) setOutroStyle(saved.outroStyle)
     if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
@@ -48,6 +50,7 @@ export function usePersistedPrefs() {
       minDistanceKm,
       mapLayer,
       aspectRatio,
+      outroStyle,
       targetDurationSec,
       legDurationOverrides,
       selectedOutroClusters,
@@ -63,6 +66,7 @@ export function usePersistedPrefs() {
     minDistanceKm,
     mapLayer,
     aspectRatio,
+    outroStyle,
     targetDurationSec,
     legDurationOverrides,
     selectedOutroClusters,
@@ -78,6 +82,7 @@ export function usePersistedPrefs() {
     setMinDistanceKm(0)
     setMapLayer('satellite')
     setAspectRatio('9:16')
+    setOutroStyle('constellation')
     setTargetDurationSec(0)
     setLegDurationOverrides({})
     setSelectedOutroClusters([])
@@ -101,6 +106,8 @@ export function usePersistedPrefs() {
     setMapLayer,
     aspectRatio,
     setAspectRatio,
+    outroStyle,
+    setOutroStyle,
     targetDurationSec,
     setTargetDurationSec,
     legDurationOverrides,

@@ -2,11 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { enrichLegsWithPlaceNames, formatLegLabel } from '../lib/geocoder'
 import { haversineKm } from '../lib/geometry'
 import { matchGazetteer, matchNearestAirport } from '../lib/placeGazetteer'
-import {
-  enrichGroundLegsWithRoads,
-  loadRoadCache,
-  type RoadCacheEntry,
-} from '../lib/roadRouter'
+import { enrichGroundLegsWithRoads, loadRoadCache, type RoadCacheEntry } from '../lib/roadRouter'
 import { isExportedTimelineBundle } from '../lib/timelineExporter'
 import { parseTimelineJSON } from '../lib/timelineParser'
 import {
@@ -149,7 +145,10 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
       if (cancelled || !stored || !Array.isArray(stored.legs) || stored.legs.length === 0) return
       const repaired = repairLegacyFlightModes(stored.legs)
       const changed = repaired.some(
-        (r, i) => r.label !== stored.legs[i]?.label || r.mode !== stored.legs[i]?.mode || r.coords.length !== stored.legs[i]?.coords.length,
+        (r, i) =>
+          r.label !== stored.legs[i]?.label ||
+          r.mode !== stored.legs[i]?.mode ||
+          r.coords.length !== stored.legs[i]?.coords.length,
       )
       defaultAutoHideRef.current = stored.defaultAutoHidePatterns || {}
       // Only skip saving when nothing was repaired; persist repaired flights back to IndexedDB immediately
@@ -227,7 +226,9 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           return
         }
 
-        setUploadStatus('Processing Timeline.json locally on your device (despiking & clustering)...')
+        setUploadStatus(
+          'Processing Timeline.json locally on your device (despiking & clustering)...',
+        )
 
         try {
           // Yield one frame so the processing status paints cleanly before JSON.parse
@@ -282,8 +283,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
             return
           }
 
-          const nextLegs =
-            mode === 'merge' ? mergeLegsById(allLegsRef.current, parsed) : parsed
+          const nextLegs = mode === 'merge' ? mergeLegsById(allLegsRef.current, parsed) : parsed
 
           defaultAutoHideRef.current =
             mode === 'merge'

@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, ColorGradePreset, ExportFps, ExportPreset, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, SpeedKeyframe, ZoomKeyframe } from '../lib/types'
+import type {
+  AspectRatio,
+  ColorGradePreset,
+  ExportFps,
+  ExportPreset,
+  HudFontId,
+  MapLayer,
+  OutroBackdrop,
+  OutroStyle,
+  OverrideValue,
+  PersistedPrefs,
+  SpeedKeyframe,
+  ZoomKeyframe,
+} from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.

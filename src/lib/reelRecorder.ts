@@ -46,7 +46,8 @@ export const EXPORT_PRESETS: ExportPresetMeta[] = [
     bitrate: 120_000_000,
     fps: 120,
     tag: '4k120',
-    description: 'Locked 120fps · 120 Mbps CBR 2160p Master for DaVinci, Premiere & YouTube (Rec.709)',
+    description:
+      'Locked 120fps · 120 Mbps CBR 2160p Master for DaVinci, Premiere & YouTube (Rec.709)',
   },
 ]
 
@@ -81,20 +82,47 @@ export function getExportTargetPixels(
   let targetH = 1920
 
   if (preset === 'master-4k') {
-    if (aspectRatio === '9:16') { targetW = 2160; targetH = 3840 }
-    else if (aspectRatio === '4:5') { targetW = 2160; targetH = 2700 }
-    else if (aspectRatio === '1:1') { targetW = 2160; targetH = 2160 }
-    else { targetW = 3840; targetH = 2160 }
+    if (aspectRatio === '9:16') {
+      targetW = 2160
+      targetH = 3840
+    } else if (aspectRatio === '4:5') {
+      targetW = 2160
+      targetH = 2700
+    } else if (aspectRatio === '1:1') {
+      targetW = 2160
+      targetH = 2160
+    } else {
+      targetW = 3840
+      targetH = 2160
+    }
   } else if (preset === 'edits-2k') {
-    if (aspectRatio === '9:16') { targetW = 1440; targetH = 2560 }
-    else if (aspectRatio === '4:5') { targetW = 1440; targetH = 1800 }
-    else if (aspectRatio === '1:1') { targetW = 1440; targetH = 1440 }
-    else { targetW = 2560; targetH = 1440 }
+    if (aspectRatio === '9:16') {
+      targetW = 1440
+      targetH = 2560
+    } else if (aspectRatio === '4:5') {
+      targetW = 1440
+      targetH = 1800
+    } else if (aspectRatio === '1:1') {
+      targetW = 1440
+      targetH = 1440
+    } else {
+      targetW = 2560
+      targetH = 1440
+    }
   } else {
-    if (aspectRatio === '9:16') { targetW = 1080; targetH = 1920 }
-    else if (aspectRatio === '4:5') { targetW = 1080; targetH = 1350 }
-    else if (aspectRatio === '1:1') { targetW = 1080; targetH = 1080 }
-    else { targetW = 1920; targetH = 1080 }
+    if (aspectRatio === '9:16') {
+      targetW = 1080
+      targetH = 1920
+    } else if (aspectRatio === '4:5') {
+      targetW = 1080
+      targetH = 1350
+    } else if (aspectRatio === '1:1') {
+      targetW = 1080
+      targetH = 1080
+    } else {
+      targetW = 1920
+      targetH = 1080
+    }
   }
 
   if (aspectRatio === 'full') {
@@ -114,7 +142,14 @@ export function getExportTargetPixels(
   return { pw: evenPx(targetW), ph: evenPx(targetH), dpr: targetW / Math.max(1, cssW) }
 }
 
-function downloadBlob(blob: Blob, filenameBase: string, preset: ExportPreset, w: number, h: number, ext: string): string {
+function downloadBlob(
+  blob: Blob,
+  filenameBase: string,
+  preset: ExportPreset,
+  w: number,
+  h: number,
+  ext: string,
+): string {
   const url = URL.createObjectURL(blob)
   const safeName =
     filenameBase
@@ -187,7 +222,8 @@ function startMediaRecorderFallback(
   let activeStream: MediaStream | null = null
   try {
     activeStream = canvas.captureStream(60)
-    const isHighRes = preset === 'master-4k' || preset === 'edits-2k' || canvas.width * canvas.height >= 3_200_000
+    const isHighRes =
+      preset === 'master-4k' || preset === 'edits-2k' || canvas.width * canvas.height >= 3_200_000
     let { mimeType, ext } = pickSupportedMime(isHighRes)
     const videoBitsPerSecond = computeTargetBitrate(canvas.width, canvas.height, preset)
 
@@ -237,7 +273,14 @@ function startMediaRecorderFallback(
       const rawBlob = new Blob(chunks, { type: actualMime })
       void (async () => {
         const finalBlob = ext === 'webm' ? await patchWebmDuration(rawBlob, durationMs) : rawBlob
-        const fullName = downloadBlob(finalBlob, filenameBase, preset, canvas.width, canvas.height, ext)
+        const fullName = downloadBlob(
+          finalBlob,
+          filenameBase,
+          preset,
+          canvas.width,
+          canvas.height,
+          ext,
+        )
         onComplete(fullName)
       })()
     }
@@ -268,7 +311,8 @@ export function startCanvasReelRecording(
   onComplete: (downloadedFile: string) => void,
   onError: (message: string) => void,
 ): ReelRecorderSession | null {
-  const isHighRes = preset === 'master-4k' || preset === 'edits-2k' || canvas.width * canvas.height >= 3_200_000
+  const isHighRes =
+    preset === 'master-4k' || preset === 'edits-2k' || canvas.width * canvas.height >= 3_200_000
   const videoBitsPerSecond = computeTargetBitrate(canvas.width, canvas.height, preset)
   // Capture exact recording pixel dimensions NOW before cancelRecordingResize() shrinks preview canvas back
   const recW = canvas.width
@@ -294,7 +338,13 @@ export function startCanvasReelRecording(
       if (cancelled) return
       if (!fallbackSession) {
         console.warn('[reelRecorder] WebCodecs unavailable, falling back to MediaRecorder:', wcErr)
-        fallbackSession = startMediaRecorderFallback(canvas, filenameBase, preset, onComplete, onError)
+        fallbackSession = startMediaRecorderFallback(
+          canvas,
+          filenameBase,
+          preset,
+          onComplete,
+          onError,
+        )
       }
     },
   )

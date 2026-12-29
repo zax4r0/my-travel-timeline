@@ -43,9 +43,7 @@ export function planTimelineTileSet(
   const maxBudget = 760
   const finalBudget = maxBudget + 64
 
-  const validBBoxes = [...visibleLegs, ...hiddenLegs]
-    .map((l) => l.bbox)
-    .filter(isNonEmptyBBox)
+  const validBBoxes = [...visibleLegs, ...hiddenLegs].map((l) => l.bbox).filter(isNonEmptyBBox)
   const allBBox = validBBoxes.length > 0 ? mergeBBoxes(validBBoxes) : null
   const overviewLat = allBBox ? clamp((allBBox[0] + allBBox[2]) * 0.5, -75, 75) : 20
   const overviewLng = allBBox ? normalizeLng((allBBox[1] + allBBox[3]) * 0.5) : 0
@@ -122,11 +120,26 @@ export function planTimelineTileSet(
     const leg = visibleLegs[i]
     const plan = planSmartLegCamera(visibleLegs, i, viewportW, viewportH)
     const fit = { centerLat: plan.anchorLat, centerLon: plan.anchorLng, zoom: plan.cruiseZoom }
-    addViewTiles(baseSource, plan.initialTarget.centerLat, plan.initialTarget.centerLon, plan.initialTarget.zoom, 16, true)
+    addViewTiles(
+      baseSource,
+      plan.initialTarget.centerLat,
+      plan.initialTarget.centerLon,
+      plan.initialTarget.zoom,
+      16,
+      true,
+    )
     addViewTiles(baseSource, fit.centerLat, fit.centerLon, fit.zoom, 16, true)
 
     if (plan.cruisePull > 0.2 && uniqueTiles.size < maxBudget) {
-      addViewTiles(baseSource, fit.centerLat, fit.centerLon, Math.max(2.2, fit.zoom - plan.cruisePull), 12, true, false)
+      addViewTiles(
+        baseSource,
+        fit.centerLat,
+        fit.centerLon,
+        Math.max(2.2, fit.zoom - plan.cruisePull),
+        12,
+        true,
+        false,
+      )
     }
     for (let m = 0; m < plan.midpointRail.length && uniqueTiles.size < maxBudget; m++) {
       const stone = plan.midpointRail[m]
@@ -156,16 +169,43 @@ export function planTimelineTileSet(
   // 3. Full-timeline finale overview + optional labels overlay + outro inset cards
   if (visibleLegs.length > 0 && allBBox && uniqueTiles.size < finalBudget) {
     const finaleFit = fitBBoxTarget(allBBox, viewportW, viewportH, 10.2)
-    addViewTiles(baseSource, finaleFit.centerLat, finaleFit.centerLon, finaleFit.zoom, 18, true, false, finalBudget)
+    addViewTiles(
+      baseSource,
+      finaleFit.centerLat,
+      finaleFit.centerLon,
+      finaleFit.zoom,
+      18,
+      true,
+      false,
+      finalBudget,
+    )
     if (labelsOn && theme.supportsLabelsOverlay) {
-      addViewTiles('esri-labels', finaleFit.centerLat, finaleFit.centerLon, Math.min(5, finaleFit.zoom), 12, false, false, finalBudget)
+      addViewTiles(
+        'esri-labels',
+        finaleFit.centerLat,
+        finaleFit.centerLon,
+        Math.min(5, finaleFit.zoom),
+        12,
+        false,
+        false,
+        finalBudget,
+      )
     }
     // Outro cluster inset cards always render on 'esri-dark-gray' in outroRenderer.ts
     const clusters = detectAllOutroClusters(visibleLegs, hiddenLegs).slice(0, 4)
     for (const c of clusters) {
       if (uniqueTiles.size >= finalBudget) break
       const cFit = fitInsetCardTarget(c.bbox, 200, 110, 13.8)
-      addViewTiles('esri-dark-gray', cFit.centerLat, cFit.centerLon, cFit.zoom, 10, false, false, finalBudget)
+      addViewTiles(
+        'esri-dark-gray',
+        cFit.centerLat,
+        cFit.centerLon,
+        cFit.zoom,
+        10,
+        false,
+        false,
+        finalBudget,
+      )
     }
   }
 

@@ -9,60 +9,185 @@ function buildFreeRasterTiles(mapLayer: MapLayer): { tiles: string[]; maxzoom: n
   const src = MAP_THEME_BY_ID[mapLayer]?.tileSource
   const maxzoom = src ? getSourceMaxZoom(src) : 16
   if (src === 'esri-streets') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   if (src === 'esri-natgeo') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   if (src === 'esri-topo') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   if (src === 'esri-ocean') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   if (src === 'esri-dark-gray') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   if (src === 'esri-light-gray') {
-    return { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'], maxzoom }
+    return {
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      ],
+      maxzoom,
+    }
   }
   return {
-    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    tiles: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    ],
     maxzoom: getSourceMaxZoom('esri-satellite'),
   }
 }
 
 function buildingColorForTheme(mapLayer: MapLayer): import('maplibre-gl').ExpressionSpecification {
   if (mapLayer === 'scifi') {
-    return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#0c4a6e', 40, '#0891b2', 120, '#22d3ee']
+    return [
+      'interpolate',
+      ['linear'],
+      ['coalesce', ['get', 'render_height'], 14],
+      0,
+      '#0c4a6e',
+      40,
+      '#0891b2',
+      120,
+      '#22d3ee',
+    ]
   }
   if (mapLayer === 'midnight') {
-    return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#1e3a8a', 40, '#2563eb', 120, '#60a5fa']
+    return [
+      'interpolate',
+      ['linear'],
+      ['coalesce', ['get', 'render_height'], 14],
+      0,
+      '#1e3a8a',
+      40,
+      '#2563eb',
+      120,
+      '#60a5fa',
+    ]
   }
   if (mapLayer === 'light') {
-    return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#cbd5e1', 50, '#e2e8f0', 120, '#f8fafc']
+    return [
+      'interpolate',
+      ['linear'],
+      ['coalesce', ['get', 'render_height'], 14],
+      0,
+      '#cbd5e1',
+      50,
+      '#e2e8f0',
+      120,
+      '#f8fafc',
+    ]
   }
-  if (mapLayer === 'dark' || mapLayer === 'slate' || mapLayer === 'strava' || mapLayer === 'vector') {
-    return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#334155', 50, '#64748b', 120, '#94a3b8']
+  if (
+    mapLayer === 'dark' ||
+    mapLayer === 'slate' ||
+    mapLayer === 'strava' ||
+    mapLayer === 'vector'
+  ) {
+    return [
+      'interpolate',
+      ['linear'],
+      ['coalesce', ['get', 'render_height'], 14],
+      0,
+      '#334155',
+      50,
+      '#64748b',
+      120,
+      '#94a3b8',
+    ]
   }
   if (mapLayer === 'satellite') {
-    return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#c8bca6', 45, '#e8dcc6', 120, '#fff7ed']
+    return [
+      'interpolate',
+      ['linear'],
+      ['coalesce', ['get', 'render_height'], 14],
+      0,
+      '#c8bca6',
+      45,
+      '#e8dcc6',
+      120,
+      '#fff7ed',
+    ]
   }
-  return ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 14], 0, '#94a3b8', 50, '#cbd5e1', 120, '#f1f5f9']
+  return [
+    'interpolate',
+    ['linear'],
+    ['coalesce', ['get', 'render_height'], 14],
+    0,
+    '#94a3b8',
+    50,
+    '#cbd5e1',
+    120,
+    '#f1f5f9',
+  ]
 }
 
 function createFree3DStyle(mapLayer: MapLayer): import('maplibre-gl').StyleSpecification {
-  const isDark = mapLayer === 'dark' || mapLayer === 'slate' || mapLayer === 'scifi' || mapLayer === 'midnight' || mapLayer === 'strava' || mapLayer === 'vector'
+  const isDark =
+    mapLayer === 'dark' ||
+    mapLayer === 'slate' ||
+    mapLayer === 'scifi' ||
+    mapLayer === 'midnight' ||
+    mapLayer === 'strava' ||
+    mapLayer === 'vector'
   const isVector = mapLayer === 'vector'
   const raster = buildFreeRasterTiles(mapLayer)
   const layers: import('maplibre-gl').LayerSpecification[] = [
-    { id: 'background', type: 'background', paint: { 'background-color': isVector ? '#070d15' : '#050911' } },
+    {
+      id: 'background',
+      type: 'background',
+      paint: { 'background-color': isVector ? '#070d15' : '#050911' },
+    },
   ]
   if (isVector) {
     layers.push(
-      { id: 'vec-water', source: 'openfreemap', 'source-layer': 'water', type: 'fill', paint: { 'fill-color': '#0b1826' } },
-      { id: 'vec-land', source: 'openfreemap', 'source-layer': 'landcover', type: 'fill', paint: { 'fill-color': '#152536', 'fill-opacity': 0.55 } },
-      { id: 'vec-roads', source: 'openfreemap', 'source-layer': 'transportation', type: 'line', paint: { 'line-color': '#334e68', 'line-width': 0.9 } },
+      {
+        id: 'vec-water',
+        source: 'openfreemap',
+        'source-layer': 'water',
+        type: 'fill',
+        paint: { 'fill-color': '#0b1826' },
+      },
+      {
+        id: 'vec-land',
+        source: 'openfreemap',
+        'source-layer': 'landcover',
+        type: 'fill',
+        paint: { 'fill-color': '#152536', 'fill-opacity': 0.55 },
+      },
+      {
+        id: 'vec-roads',
+        source: 'openfreemap',
+        'source-layer': 'transportation',
+        type: 'line',
+        paint: { 'line-color': '#334e68', 'line-width': 0.9 },
+      },
     )
   } else {
     layers.push({
@@ -83,10 +208,24 @@ function createFree3DStyle(mapLayer: MapLayer): import('maplibre-gl').StyleSpeci
     minzoom: 11.0,
     paint: {
       'fill-extrusion-color': buildingColorForTheme(mapLayer),
-      'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['*', ['coalesce', ['get', 'levels'], 4], 3.8]],
+      'fill-extrusion-height': [
+        'coalesce',
+        ['get', 'render_height'],
+        ['*', ['coalesce', ['get', 'levels'], 4], 3.8],
+      ],
       'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
       'fill-extrusion-vertical-gradient': true,
-      'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 11.0, 0.0, 12.2, 0.78, 13.6, 0.94],
+      'fill-extrusion-opacity': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        11.0,
+        0.0,
+        12.2,
+        0.78,
+        13.6,
+        0.94,
+      ],
     },
   })
 
@@ -127,7 +266,11 @@ export class MapLibre3DEngine {
   private contextLost = false
   private cleanupListeners: (() => void) | null = null
 
-  public async mount(container: HTMLElement, mapLayer: MapLayer, onFrame?: () => void): Promise<boolean> {
+  public async mount(
+    container: HTMLElement,
+    mapLayer: MapLayer,
+    onFrame?: () => void,
+  ): Promise<boolean> {
     this.currentLayer = mapLayer
     try {
       const maplibregl = await import('maplibre-gl')
@@ -173,7 +316,9 @@ export class MapLibre3DEngine {
       map.on('load', () => {
         if (!this.destroyed) {
           this.ready = true
-          try { map.resize() } catch {}
+          try {
+            map.resize()
+          } catch {}
           onFrame?.()
         }
       })
@@ -213,7 +358,13 @@ export class MapLibre3DEngine {
     }
   }
 
-  public syncCamera(lat: number, lng: number, zoom: number, pulsePhase: number, isOutro: boolean): void {
+  public syncCamera(
+    lat: number,
+    lng: number,
+    zoom: number,
+    pulsePhase: number,
+    isOutro: boolean,
+  ): void {
     if (!this.map) return
     const mlZoom = clamp(zoom - 1, 0.8, 16.5)
     const pitch = isOutro

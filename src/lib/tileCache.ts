@@ -45,13 +45,20 @@ export function pickTileZoom(zoom: number, dpr: number, source: TileSourceId): n
 }
 
 function buildTileUrl(source: TileSourceId, z: number, x: number, y: number): string {
-  if (source === 'esri-satellite') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-streets') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-natgeo') return `https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-topo') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-ocean') return `https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-dark-gray') return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'esri-light-gray') return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-satellite')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-streets')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-natgeo')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-topo')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-ocean')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-dark-gray')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-light-gray')
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`
   return `https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 }
 
@@ -141,7 +148,11 @@ export class RasterTileCache {
     const now = performance.now()
 
     if (existing) {
-      if (existing.status === 'loaded' || existing.status === 'loading' || existing.status === 'queued') {
+      if (
+        existing.status === 'loaded' ||
+        existing.status === 'loading' ||
+        existing.status === 'queued'
+      ) {
         if (existing.status === 'queued') {
           for (let i = 0; i < this.queue.length; i++) {
             if (this.queue[i].entry === existing && priority > this.queue[i].priority) {
@@ -161,7 +172,15 @@ export class RasterTileCache {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.decoding = 'async'
-    const entry: TileEntry = { status: 'queued', img, bitmap: null, gen: this.gen, failedAt: 0, timer: null, waiters: [] }
+    const entry: TileEntry = {
+      status: 'queued',
+      img,
+      bitmap: null,
+      gen: this.gen,
+      failedAt: 0,
+      timer: null,
+      waiters: [],
+    }
     this.put(key, z, entry)
 
     this.queue.push({ key, source, z, x, y, entry, priority })
@@ -360,9 +379,17 @@ export class RasterTileCache {
     let cursor = 0
     const loadOne = (item: { source: TileSourceId; z: number; x: number; y: number }) =>
       new Promise<void>((resolve) => {
-        if (signal.aborted) { resolve(); return }
+        if (signal.aborted) {
+          resolve()
+          return
+        }
         const entry = this.request(item.source, item.z, item.x, item.y, 20)
-        if (entry.status === 'loaded' || entry.status === 'failed') { done++; onProgress(done, total); resolve(); return }
+        if (entry.status === 'loaded' || entry.status === 'failed') {
+          done++
+          onProgress(done, total)
+          resolve()
+          return
+        }
         let finished = false
         const finishOne = () => {
           if (finished) return
@@ -387,21 +414,24 @@ export class RasterTileCache {
 
     // Warm 3D Globe elevation DEM tiles with bounded concurrency and body consumption
     let demCursor = 0
-    const demWorkers = Array.from({ length: Math.min(DEM_CONCURRENCY, demList.length) }, async () => {
-      while (demCursor < demList.length && !signal.aborted) {
-        const url = demList[demCursor++]
-        if (!url) break
-        try {
-          const res = await fetch(url, { mode: 'cors', signal })
-          if (res.ok) await res.arrayBuffer()
-        } catch {
-          // Ignore individual DEM warm failures
-        } finally {
-          done++
-          onProgress(done, total)
+    const demWorkers = Array.from(
+      { length: Math.min(DEM_CONCURRENCY, demList.length) },
+      async () => {
+        while (demCursor < demList.length && !signal.aborted) {
+          const url = demList[demCursor++]
+          if (!url) break
+          try {
+            const res = await fetch(url, { mode: 'cors', signal })
+            if (res.ok) await res.arrayBuffer()
+          } catch {
+            // Ignore individual DEM warm failures
+          } finally {
+            done++
+            onProgress(done, total)
+          }
         }
-      }
-    })
+      },
+    )
 
     await Promise.all([...workers, ...demWorkers])
   }

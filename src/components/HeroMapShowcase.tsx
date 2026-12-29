@@ -55,99 +55,810 @@ function buildSafeCumDist(pts: LatLngTuple[]): Float64Array {
  */
 const DEMO_STOPS: DemoStop[] = [
   // India — Karnataka cluster
-  { name: 'Jog Falls', region: 'Karnataka', coord: [14.2294, 74.8124], month: 'Jan', transport: 'walk', color: '#a3e635', dur: 1.4, via: 'Waterfall overlook walk' },
-  { name: 'Raja Trail', region: 'Jog Falls', coord: [14.2248, 74.8101], month: 'Jan', transport: 'car', color: '#34d399', dur: 1.9, via: 'Western Ghats drive', local: true },
-  { name: 'Murudeshwar', region: 'Karnataka', coord: [14.0938, 74.4840], month: 'Jan', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Shiva temple walk' },
-  { name: 'Shiva Statue', region: 'Murudeshwar', coord: [14.0942, 74.4876], month: 'Jan', transport: 'car', color: '#22d3ee', dur: 2.0, via: 'NH 67 across Karnataka', local: true },
-  { name: 'Hampi Bazaar', region: 'Karnataka', coord: [15.3350, 76.4600], month: 'Jan', transport: 'bike', color: '#facc15', dur: 1.5, via: 'Heritage ruin cycle' },
-  { name: 'Vittala Temple', region: 'Hampi', coord: [15.3418, 76.4750], month: 'Jan', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Stone chariot trail', local: true },
-  { name: 'Tungabhadra', region: 'Hampi', coord: [15.3396, 76.4658], month: 'Jan', transport: 'train', color: '#fbbf24', dur: 1.9, via: 'Hosapete–BLR Express', local: true },
-  { name: 'Bengaluru', region: 'BLR Airport', coord: [13.1986, 77.7066], month: 'Feb', transport: 'flight', color: '#e879f9', dur: 1.7, via: 'BLR → IXM' },
+  {
+    name: 'Jog Falls',
+    region: 'Karnataka',
+    coord: [14.2294, 74.8124],
+    month: 'Jan',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.4,
+    via: 'Waterfall overlook walk',
+  },
+  {
+    name: 'Raja Trail',
+    region: 'Jog Falls',
+    coord: [14.2248, 74.8101],
+    month: 'Jan',
+    transport: 'car',
+    color: '#34d399',
+    dur: 1.9,
+    via: 'Western Ghats drive',
+    local: true,
+  },
+  {
+    name: 'Murudeshwar',
+    region: 'Karnataka',
+    coord: [14.0938, 74.484],
+    month: 'Jan',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Shiva temple walk',
+  },
+  {
+    name: 'Shiva Statue',
+    region: 'Murudeshwar',
+    coord: [14.0942, 74.4876],
+    month: 'Jan',
+    transport: 'car',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'NH 67 across Karnataka',
+    local: true,
+  },
+  {
+    name: 'Hampi Bazaar',
+    region: 'Karnataka',
+    coord: [15.335, 76.46],
+    month: 'Jan',
+    transport: 'bike',
+    color: '#facc15',
+    dur: 1.5,
+    via: 'Heritage ruin cycle',
+  },
+  {
+    name: 'Vittala Temple',
+    region: 'Hampi',
+    coord: [15.3418, 76.475],
+    month: 'Jan',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Stone chariot trail',
+    local: true,
+  },
+  {
+    name: 'Tungabhadra',
+    region: 'Hampi',
+    coord: [15.3396, 76.4658],
+    month: 'Jan',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.9,
+    via: 'Hosapete–BLR Express',
+    local: true,
+  },
+  {
+    name: 'Bengaluru',
+    region: 'BLR Airport',
+    coord: [13.1986, 77.7066],
+    month: 'Feb',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.7,
+    via: 'BLR → IXM',
+  },
 
   // South India
-  { name: 'Madurai', region: 'IXM Airport', coord: [9.8345, 78.0934], month: 'Feb', transport: 'bus', color: '#fb923c', dur: 1.8, via: 'TNSTC public bus' },
-  { name: 'Rameswaram', region: 'Tamil Nadu', coord: [9.2876, 79.3129], month: 'Feb', transport: 'bus', color: '#fb923c', dur: 1.4, via: 'Shuttle to Land’s End' },
-  { name: 'Dhanushkodi', region: 'Tamil Nadu', coord: [9.1795, 79.4182], month: 'Feb', transport: 'car', color: '#34d399', dur: 1.5, via: 'Back to Madurai IXM' },
-  { name: 'Madurai', region: 'IXM Airport', coord: [9.8345, 78.0934], month: 'Feb', transport: 'flight', color: '#22d3ee', dur: 2.0, via: 'IXM → DEL' },
+  {
+    name: 'Madurai',
+    region: 'IXM Airport',
+    coord: [9.8345, 78.0934],
+    month: 'Feb',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.8,
+    via: 'TNSTC public bus',
+  },
+  {
+    name: 'Rameswaram',
+    region: 'Tamil Nadu',
+    coord: [9.2876, 79.3129],
+    month: 'Feb',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.4,
+    via: 'Shuttle to Land’s End',
+  },
+  {
+    name: 'Dhanushkodi',
+    region: 'Tamil Nadu',
+    coord: [9.1795, 79.4182],
+    month: 'Feb',
+    transport: 'car',
+    color: '#34d399',
+    dur: 1.5,
+    via: 'Back to Madurai IXM',
+  },
+  {
+    name: 'Madurai',
+    region: 'IXM Airport',
+    coord: [9.8345, 78.0934],
+    month: 'Feb',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'IXM → DEL',
+  },
 
   // North India — Spiti Valley
-  { name: 'Delhi', region: 'DEL Airport', coord: [28.5562, 77.1000], month: 'Mar', transport: 'flight', color: '#e879f9', dur: 1.7, via: 'DEL → KUU mountain hop' },
-  { name: 'Kullu', region: 'KUU Airport', coord: [31.8767, 77.1544], month: 'Mar', transport: 'car', color: '#fbbf24', dur: 2.0, via: 'Atal Tunnel & Kunzum' },
-  { name: 'Spiti Valley', region: 'Kaza · HP', coord: [32.2266, 78.0715], month: 'Mar', transport: 'bus', color: '#fb923c', dur: 1.5, via: 'HRTC hill bus' },
-  { name: 'Key Monastery', region: 'Spiti Valley', coord: [32.2979, 78.0119], month: 'Mar', transport: 'car', color: '#fbbf24', dur: 1.9, via: 'Kinnaur–Shimla highway', local: true },
-  { name: 'Chandigarh', region: 'IXC Airport', coord: [30.6735, 76.7885], month: 'Mar', transport: 'flight', color: '#22d3ee', dur: 2.0, via: 'IXC → GAU' },
+  {
+    name: 'Delhi',
+    region: 'DEL Airport',
+    coord: [28.5562, 77.1],
+    month: 'Mar',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.7,
+    via: 'DEL → KUU mountain hop',
+  },
+  {
+    name: 'Kullu',
+    region: 'KUU Airport',
+    coord: [31.8767, 77.1544],
+    month: 'Mar',
+    transport: 'car',
+    color: '#fbbf24',
+    dur: 2.0,
+    via: 'Atal Tunnel & Kunzum',
+  },
+  {
+    name: 'Spiti Valley',
+    region: 'Kaza · HP',
+    coord: [32.2266, 78.0715],
+    month: 'Mar',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.5,
+    via: 'HRTC hill bus',
+  },
+  {
+    name: 'Key Monastery',
+    region: 'Spiti Valley',
+    coord: [32.2979, 78.0119],
+    month: 'Mar',
+    transport: 'car',
+    color: '#fbbf24',
+    dur: 1.9,
+    via: 'Kinnaur–Shimla highway',
+    local: true,
+  },
+  {
+    name: 'Chandigarh',
+    region: 'IXC Airport',
+    coord: [30.6735, 76.7885],
+    month: 'Mar',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'IXC → GAU',
+  },
 
   // Northeast India — Ziro Valley
-  { name: 'Guwahati', region: 'GAU · Assam', coord: [26.1061, 91.5859], month: 'Apr', transport: 'train', color: '#fbbf24', dur: 1.8, via: 'Donyi Polo Express' },
-  { name: 'Naharlagun', region: 'Arunachal', coord: [27.1021, 93.6948], month: 'Apr', transport: 'bus', color: '#fb923c', dur: 1.6, via: 'Shared hill bus' },
-  { name: 'Ziro Valley', region: 'Arunachal', coord: [27.5449, 93.8197], month: 'Apr', transport: 'bike', color: '#facc15', dur: 1.5, via: 'Apatani paddy ride' },
-  { name: 'Hong Village', region: 'Ziro Valley', coord: [27.5818, 93.8350], month: 'Apr', transport: 'car', color: '#34d399', dur: 1.4, via: 'To Hollongi airport', local: true },
-  { name: 'Itanagar', region: 'HGI Airport', coord: [26.9739, 93.6524], month: 'Apr', transport: 'flight', color: '#22d3ee', dur: 1.7, via: 'HGI → CCU' },
+  {
+    name: 'Guwahati',
+    region: 'GAU · Assam',
+    coord: [26.1061, 91.5859],
+    month: 'Apr',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.8,
+    via: 'Donyi Polo Express',
+  },
+  {
+    name: 'Naharlagun',
+    region: 'Arunachal',
+    coord: [27.1021, 93.6948],
+    month: 'Apr',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.6,
+    via: 'Shared hill bus',
+  },
+  {
+    name: 'Ziro Valley',
+    region: 'Arunachal',
+    coord: [27.5449, 93.8197],
+    month: 'Apr',
+    transport: 'bike',
+    color: '#facc15',
+    dur: 1.5,
+    via: 'Apatani paddy ride',
+  },
+  {
+    name: 'Hong Village',
+    region: 'Ziro Valley',
+    coord: [27.5818, 93.835],
+    month: 'Apr',
+    transport: 'car',
+    color: '#34d399',
+    dur: 1.4,
+    via: 'To Hollongi airport',
+    local: true,
+  },
+  {
+    name: 'Itanagar',
+    region: 'HGI Airport',
+    coord: [26.9739, 93.6524],
+    month: 'Apr',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.7,
+    via: 'HGI → CCU',
+  },
 
   // Southeast Asia — Laos, Vietnam & Raja Ampat
-  { name: 'Kolkata', region: 'CCU Airport', coord: [22.6547, 88.4467], month: 'May', transport: 'flight', color: '#e879f9', dur: 1.8, via: 'CCU → BKK' },
-  { name: 'Bangkok', region: 'BKK Airport', coord: [13.6900, 100.7501], month: 'May', transport: 'flight', color: '#22d3ee', dur: 1.7, via: 'BKK → LPQ' },
-  { name: 'Luang Prabang', region: 'Laos', coord: [19.8833, 102.1347], month: 'May', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Sunrise temple walk' },
-  { name: 'Mount Phousi', region: 'Luang Prabang', coord: [19.8891, 102.1349], month: 'May', transport: 'train', color: '#fbbf24', dur: 1.8, via: 'Laos–China HSR', local: true },
-  { name: 'Vientiane', region: 'VTE Airport', coord: [17.9757, 102.6331], month: 'May', transport: 'flight', color: '#22d3ee', dur: 1.7, via: 'VTE → DAD' },
-  { name: 'Da Nang', region: 'DAD Airport', coord: [16.0439, 108.1991], month: 'May', transport: 'bus', color: '#fb923c', dur: 1.4, via: 'Public bus to Hoi An' },
-  { name: 'Hoi An', region: 'Vietnam', coord: [15.8801, 108.3380], month: 'May', transport: 'bike', color: '#facc15', dur: 1.5, via: 'Rice-paddy bicycle' },
-  { name: 'An Bang Beach', region: 'Hoi An', coord: [15.9136, 108.3396], month: 'May', transport: 'car', color: '#34d399', dur: 1.3, via: 'Back to DAD airport', local: true },
-  { name: 'Da Nang', region: 'DAD Airport', coord: [16.0439, 108.1991], month: 'Jun', transport: 'flight', color: '#e879f9', dur: 1.9, via: 'DAD → SIN' },
-  { name: 'Singapore', region: 'SIN Airport', coord: [1.3644, 103.9915], month: 'Jun', transport: 'flight', color: '#22d3ee', dur: 1.7, via: 'SIN → CGK' },
-  { name: 'Jakarta', region: 'CGK Airport', coord: [-6.1256, 106.6559], month: 'Jun', transport: 'flight', color: '#f59e0b', dur: 2.1, via: 'CGK → SOQ' },
-  { name: 'Sorong', region: 'SOQ · W. Papua', coord: [-0.8920, 131.2877], month: 'Jun', transport: 'ferry', color: '#38bdf8', dur: 1.9, via: 'Dampier Strait ferry' },
-  { name: 'Raja Ampat', region: 'Indonesia', coord: [-0.2346, 130.5149], month: 'Jun', transport: 'ferry', color: '#38bdf8', dur: 1.4, via: 'Ferry back to SOQ' },
-  { name: 'Sorong', region: 'SOQ · W. Papua', coord: [-0.8920, 131.2877], month: 'Jun', transport: 'flight', color: '#e879f9', dur: 2.1, via: 'SOQ → KUL' },
-  { name: 'Kuala Lumpur', region: 'KUL Airport', coord: [2.7456, 101.7099], month: 'Jul', transport: 'flight', color: '#22d3ee', dur: 2.2, via: 'KUL → FUK' },
+  {
+    name: 'Kolkata',
+    region: 'CCU Airport',
+    coord: [22.6547, 88.4467],
+    month: 'May',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.8,
+    via: 'CCU → BKK',
+  },
+  {
+    name: 'Bangkok',
+    region: 'BKK Airport',
+    coord: [13.69, 100.7501],
+    month: 'May',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.7,
+    via: 'BKK → LPQ',
+  },
+  {
+    name: 'Luang Prabang',
+    region: 'Laos',
+    coord: [19.8833, 102.1347],
+    month: 'May',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Sunrise temple walk',
+  },
+  {
+    name: 'Mount Phousi',
+    region: 'Luang Prabang',
+    coord: [19.8891, 102.1349],
+    month: 'May',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.8,
+    via: 'Laos–China HSR',
+    local: true,
+  },
+  {
+    name: 'Vientiane',
+    region: 'VTE Airport',
+    coord: [17.9757, 102.6331],
+    month: 'May',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.7,
+    via: 'VTE → DAD',
+  },
+  {
+    name: 'Da Nang',
+    region: 'DAD Airport',
+    coord: [16.0439, 108.1991],
+    month: 'May',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.4,
+    via: 'Public bus to Hoi An',
+  },
+  {
+    name: 'Hoi An',
+    region: 'Vietnam',
+    coord: [15.8801, 108.338],
+    month: 'May',
+    transport: 'bike',
+    color: '#facc15',
+    dur: 1.5,
+    via: 'Rice-paddy bicycle',
+  },
+  {
+    name: 'An Bang Beach',
+    region: 'Hoi An',
+    coord: [15.9136, 108.3396],
+    month: 'May',
+    transport: 'car',
+    color: '#34d399',
+    dur: 1.3,
+    via: 'Back to DAD airport',
+    local: true,
+  },
+  {
+    name: 'Da Nang',
+    region: 'DAD Airport',
+    coord: [16.0439, 108.1991],
+    month: 'Jun',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.9,
+    via: 'DAD → SIN',
+  },
+  {
+    name: 'Singapore',
+    region: 'SIN Airport',
+    coord: [1.3644, 103.9915],
+    month: 'Jun',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.7,
+    via: 'SIN → CGK',
+  },
+  {
+    name: 'Jakarta',
+    region: 'CGK Airport',
+    coord: [-6.1256, 106.6559],
+    month: 'Jun',
+    transport: 'flight',
+    color: '#f59e0b',
+    dur: 2.1,
+    via: 'CGK → SOQ',
+  },
+  {
+    name: 'Sorong',
+    region: 'SOQ · W. Papua',
+    coord: [-0.892, 131.2877],
+    month: 'Jun',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.9,
+    via: 'Dampier Strait ferry',
+  },
+  {
+    name: 'Raja Ampat',
+    region: 'Indonesia',
+    coord: [-0.2346, 130.5149],
+    month: 'Jun',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.4,
+    via: 'Ferry back to SOQ',
+  },
+  {
+    name: 'Sorong',
+    region: 'SOQ · W. Papua',
+    coord: [-0.892, 131.2877],
+    month: 'Jun',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 2.1,
+    via: 'SOQ → KUL',
+  },
+  {
+    name: 'Kuala Lumpur',
+    region: 'KUL Airport',
+    coord: [2.7456, 101.7099],
+    month: 'Jul',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.2,
+    via: 'KUL → FUK',
+  },
 
   // Japan (underrated!) — Yakushima, Kanazawa & Shirakawa-go
-  { name: 'Fukuoka', region: 'FUK · Japan', coord: [33.5859, 130.4510], month: 'Jul', transport: 'train', color: '#fbbf24', dur: 1.8, via: 'Kyushu Shinkansen' },
-  { name: 'Kagoshima', region: 'Japan', coord: [31.5966, 130.5571], month: 'Jul', transport: 'ferry', color: '#38bdf8', dur: 1.8, via: 'Toppy jetfoil ferry' },
-  { name: 'Yakushima', region: 'Japan', coord: [30.4150, 130.6596], month: 'Jul', transport: 'walk', color: '#a3e635', dur: 1.5, via: 'Moss cedar forest trail' },
-  { name: 'Shiratani', region: 'Yakushima', coord: [30.3806, 130.5762], month: 'Jul', transport: 'flight', color: '#e879f9', dur: 1.9, via: 'KUM → ITM (Osaka)', local: true },
-  { name: 'Osaka', region: 'ITM · Japan', coord: [34.7855, 135.4382], month: 'Jul', transport: 'train', color: '#fbbf24', dur: 1.8, via: 'Thunderbird Express' },
-  { name: 'Kanazawa', region: 'Japan', coord: [36.5781, 136.6478], month: 'Jul', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Kenroku-en garden walk' },
-  { name: 'Kenroku-en', region: 'Kanazawa', coord: [36.5621, 136.6626], month: 'Jul', transport: 'bus', color: '#fb923c', dur: 1.7, via: 'Nohi highway bus', local: true },
-  { name: 'Shirakawa-go', region: 'Gifu · Japan', coord: [36.2578, 136.9061], month: 'Jul', transport: 'bus', color: '#fb923c', dur: 1.6, via: 'Alpine bus to Takayama' },
-  { name: 'Takayama', region: 'Japan', coord: [36.1461, 137.2522], month: 'Jul', transport: 'train', color: '#fbbf24', dur: 1.7, via: 'JR Hida Limited Express' },
-  { name: 'Nagoya', region: 'NGO · Japan', coord: [34.8584, 136.8054], month: 'Aug', transport: 'flight', color: '#22d3ee', dur: 1.8, via: 'NGO → PUS' },
+  {
+    name: 'Fukuoka',
+    region: 'FUK · Japan',
+    coord: [33.5859, 130.451],
+    month: 'Jul',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.8,
+    via: 'Kyushu Shinkansen',
+  },
+  {
+    name: 'Kagoshima',
+    region: 'Japan',
+    coord: [31.5966, 130.5571],
+    month: 'Jul',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.8,
+    via: 'Toppy jetfoil ferry',
+  },
+  {
+    name: 'Yakushima',
+    region: 'Japan',
+    coord: [30.415, 130.6596],
+    month: 'Jul',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.5,
+    via: 'Moss cedar forest trail',
+  },
+  {
+    name: 'Shiratani',
+    region: 'Yakushima',
+    coord: [30.3806, 130.5762],
+    month: 'Jul',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.9,
+    via: 'KUM → ITM (Osaka)',
+    local: true,
+  },
+  {
+    name: 'Osaka',
+    region: 'ITM · Japan',
+    coord: [34.7855, 135.4382],
+    month: 'Jul',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.8,
+    via: 'Thunderbird Express',
+  },
+  {
+    name: 'Kanazawa',
+    region: 'Japan',
+    coord: [36.5781, 136.6478],
+    month: 'Jul',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Kenroku-en garden walk',
+  },
+  {
+    name: 'Kenroku-en',
+    region: 'Kanazawa',
+    coord: [36.5621, 136.6626],
+    month: 'Jul',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.7,
+    via: 'Nohi highway bus',
+    local: true,
+  },
+  {
+    name: 'Shirakawa-go',
+    region: 'Gifu · Japan',
+    coord: [36.2578, 136.9061],
+    month: 'Jul',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.6,
+    via: 'Alpine bus to Takayama',
+  },
+  {
+    name: 'Takayama',
+    region: 'Japan',
+    coord: [36.1461, 137.2522],
+    month: 'Jul',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.7,
+    via: 'JR Hida Limited Express',
+  },
+  {
+    name: 'Nagoya',
+    region: 'NGO · Japan',
+    coord: [34.8584, 136.8054],
+    month: 'Aug',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.8,
+    via: 'NGO → PUS',
+  },
 
   // South Korea (underrated!) — Gyeongju, Jeju & Udo Island
-  { name: 'Busan', region: 'PUS · S. Korea', coord: [35.1796, 128.9382], month: 'Aug', transport: 'train', color: '#fbbf24', dur: 1.6, via: 'KTX high-speed rail' },
-  { name: 'Gyeongju', region: 'S. Korea', coord: [35.8562, 129.2247], month: 'Aug', transport: 'walk', color: '#a3e635', dur: 1.4, via: 'Royal tombs trail' },
-  { name: 'Bulguksa', region: 'Gyeongju', coord: [35.7901, 129.3321], month: 'Aug', transport: 'train', color: '#fbbf24', dur: 1.5, via: 'KTX back to Busan', local: true },
-  { name: 'Busan', region: 'PUS · S. Korea', coord: [35.1796, 128.9382], month: 'Aug', transport: 'flight', color: '#e879f9', dur: 1.7, via: 'PUS → CJU' },
-  { name: 'Jeju Island', region: 'CJU · S. Korea', coord: [33.5113, 126.4930], month: 'Aug', transport: 'ferry', color: '#38bdf8', dur: 1.6, via: 'Seongsan → Udo ferry' },
-  { name: 'Udo Island', region: 'Jeju · S. Korea', coord: [33.5046, 126.9537], month: 'Aug', transport: 'bike', color: '#facc15', dur: 1.5, via: 'Volcanic coast cycle' },
-  { name: 'Hagosudong', region: 'Udo Island', coord: [33.5143, 126.9585], month: 'Aug', transport: 'flight', color: '#22d3ee', dur: 1.7, via: 'CJU → ICN (Seoul)', local: true },
+  {
+    name: 'Busan',
+    region: 'PUS · S. Korea',
+    coord: [35.1796, 128.9382],
+    month: 'Aug',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.6,
+    via: 'KTX high-speed rail',
+  },
+  {
+    name: 'Gyeongju',
+    region: 'S. Korea',
+    coord: [35.8562, 129.2247],
+    month: 'Aug',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.4,
+    via: 'Royal tombs trail',
+  },
+  {
+    name: 'Bulguksa',
+    region: 'Gyeongju',
+    coord: [35.7901, 129.3321],
+    month: 'Aug',
+    transport: 'train',
+    color: '#fbbf24',
+    dur: 1.5,
+    via: 'KTX back to Busan',
+    local: true,
+  },
+  {
+    name: 'Busan',
+    region: 'PUS · S. Korea',
+    coord: [35.1796, 128.9382],
+    month: 'Aug',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 1.7,
+    via: 'PUS → CJU',
+  },
+  {
+    name: 'Jeju Island',
+    region: 'CJU · S. Korea',
+    coord: [33.5113, 126.493],
+    month: 'Aug',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.6,
+    via: 'Seongsan → Udo ferry',
+  },
+  {
+    name: 'Udo Island',
+    region: 'Jeju · S. Korea',
+    coord: [33.5046, 126.9537],
+    month: 'Aug',
+    transport: 'bike',
+    color: '#facc15',
+    dur: 1.5,
+    via: 'Volcanic coast cycle',
+  },
+  {
+    name: 'Hagosudong',
+    region: 'Udo Island',
+    coord: [33.5143, 126.9585],
+    month: 'Aug',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 1.7,
+    via: 'CJU → ICN (Seoul)',
+    local: true,
+  },
 
   // Trans-Pacific → Americas (Vancouver Island & Atacama Desert, Chile)
-  { name: 'Seoul', region: 'ICN · S. Korea', coord: [37.4602, 126.4407], month: 'Sep', transport: 'flight', color: '#e879f9', dur: 2.5, via: 'ICN → YVR trans-Pacific' },
-  { name: 'Vancouver', region: 'YVR · Canada', coord: [49.1947, -123.1792], month: 'Sep', transport: 'ferry', color: '#38bdf8', dur: 1.8, via: 'BC Ferries crossing' },
-  { name: 'Victoria', region: 'Vancouver Isl.', coord: [48.4284, -123.3656], month: 'Sep', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Inner Harbour walk' },
-  { name: 'Beacon Hill', region: 'Victoria', coord: [48.4133, -123.3635], month: 'Sep', transport: 'flight', color: '#22d3ee', dur: 2.4, via: 'YVR → LIM', local: true },
-  { name: 'Lima', region: 'LIM · Peru', coord: [-12.0219, -77.1143], month: 'Oct', transport: 'flight', color: '#f59e0b', dur: 2.1, via: 'LIM → CJC' },
-  { name: 'Calama', region: 'CJC · Chile', coord: [-22.4982, -68.9036], month: 'Oct', transport: 'bus', color: '#fb923c', dur: 1.8, via: 'Atacama desert bus' },
-  { name: 'San Pedro', region: 'Atacama · Chile', coord: [-22.9087, -68.1997], month: 'Oct', transport: 'bike', color: '#facc15', dur: 1.6, via: 'Valle de la Luna ride' },
-  { name: 'Valle de la Luna', region: 'Atacama', coord: [-22.9162, -68.2886], month: 'Oct', transport: 'flight', color: '#e879f9', dur: 2.1, via: 'CJC → SCL', local: true },
-  { name: 'Santiago', region: 'SCL · Chile', coord: [-33.3930, -70.7858], month: 'Nov', transport: 'flight', color: '#22d3ee', dur: 2.6, via: 'SCL → MAD' },
+  {
+    name: 'Seoul',
+    region: 'ICN · S. Korea',
+    coord: [37.4602, 126.4407],
+    month: 'Sep',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 2.5,
+    via: 'ICN → YVR trans-Pacific',
+  },
+  {
+    name: 'Vancouver',
+    region: 'YVR · Canada',
+    coord: [49.1947, -123.1792],
+    month: 'Sep',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.8,
+    via: 'BC Ferries crossing',
+  },
+  {
+    name: 'Victoria',
+    region: 'Vancouver Isl.',
+    coord: [48.4284, -123.3656],
+    month: 'Sep',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Inner Harbour walk',
+  },
+  {
+    name: 'Beacon Hill',
+    region: 'Victoria',
+    coord: [48.4133, -123.3635],
+    month: 'Sep',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.4,
+    via: 'YVR → LIM',
+    local: true,
+  },
+  {
+    name: 'Lima',
+    region: 'LIM · Peru',
+    coord: [-12.0219, -77.1143],
+    month: 'Oct',
+    transport: 'flight',
+    color: '#f59e0b',
+    dur: 2.1,
+    via: 'LIM → CJC',
+  },
+  {
+    name: 'Calama',
+    region: 'CJC · Chile',
+    coord: [-22.4982, -68.9036],
+    month: 'Oct',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.8,
+    via: 'Atacama desert bus',
+  },
+  {
+    name: 'San Pedro',
+    region: 'Atacama · Chile',
+    coord: [-22.9087, -68.1997],
+    month: 'Oct',
+    transport: 'bike',
+    color: '#facc15',
+    dur: 1.6,
+    via: 'Valle de la Luna ride',
+  },
+  {
+    name: 'Valle de la Luna',
+    region: 'Atacama',
+    coord: [-22.9162, -68.2886],
+    month: 'Oct',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 2.1,
+    via: 'CJC → SCL',
+    local: true,
+  },
+  {
+    name: 'Santiago',
+    region: 'SCL · Chile',
+    coord: [-33.393, -70.7858],
+    month: 'Nov',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.6,
+    via: 'SCL → MAD',
+  },
 
   // North Africa (Chefchaouen), Europe (Kotor), Caucasus (Tbilisi), Central Asia (Samarkand) & home
-  { name: 'Madrid', region: 'MAD · Spain', coord: [40.4983, -3.5676], month: 'Nov', transport: 'flight', color: '#f59e0b', dur: 1.8, via: 'MAD → TNG' },
-  { name: 'Tangier', region: 'TNG · Morocco', coord: [35.7269, -5.9169], month: 'Nov', transport: 'bus', color: '#fb923c', dur: 1.8, via: 'CTM Rif mountain bus' },
-  { name: 'Chefchaouen', region: 'Morocco', coord: [35.1688, -5.2636], month: 'Nov', transport: 'walk', color: '#a3e635', dur: 1.4, via: 'Blue medina steps' },
-  { name: 'Spanish Mosque', region: 'Chefchaouen', coord: [35.1712, -5.2528], month: 'Nov', transport: 'ferry', color: '#38bdf8', dur: 1.8, via: 'Strait of Gibraltar ferry', local: true },
-  { name: 'Málaga', region: 'AGP · Spain', coord: [36.6749, -4.4991], month: 'Nov', transport: 'flight', color: '#22d3ee', dur: 2.0, via: 'AGP → DBV' },
-  { name: 'Dubrovnik', region: 'DBV · Croatia', coord: [42.5614, 18.2682], month: 'Dec', transport: 'bus', color: '#fb923c', dur: 1.7, via: 'Adriatic coastal bus' },
-  { name: 'Kotor', region: 'Montenegro', coord: [42.4247, 18.7712], month: 'Dec', transport: 'walk', color: '#a3e635', dur: 1.4, via: 'Old Town wall climb' },
-  { name: 'San Giovanni', region: 'Kotor', coord: [42.4237, 18.7760], month: 'Dec', transport: 'flight', color: '#e879f9', dur: 2.1, via: 'DBV → TBS', local: true },
-  { name: 'Tbilisi', region: 'TBS · Georgia', coord: [41.6934, 44.8015], month: 'Dec', transport: 'walk', color: '#a3e635', dur: 1.3, via: 'Old Town walk' },
-  { name: 'Sulphur Baths', region: 'Tbilisi', coord: [41.6878, 44.8113], month: 'Dec', transport: 'flight', color: '#22d3ee', dur: 2.0, via: 'TBS → SKD', local: true },
-  { name: 'Samarkand', region: 'SKD · Uzbekistan', coord: [39.6542, 66.9597], month: 'Dec', transport: 'walk', color: '#a3e635', dur: 1.4, via: 'Registan promenade' },
-  { name: 'Shah-i-Zinda', region: 'Samarkand', coord: [39.6626, 66.9877], month: 'Dec', transport: 'flight', color: '#f59e0b', dur: 2.1, via: 'SKD → DXB', local: true },
-  { name: 'Dubai', region: 'DXB Airport', coord: [25.2532, 55.3657], month: 'Dec', transport: 'flight', color: '#22d3ee', dur: 2.0, via: 'DXB → IXE direct' },
-  { name: 'Mangaluru', region: 'IXE · Karnataka', coord: [12.9613, 74.8901], month: 'Dec', transport: 'car', color: '#34d399', dur: 2.0, via: 'Coastal drive home' },
+  {
+    name: 'Madrid',
+    region: 'MAD · Spain',
+    coord: [40.4983, -3.5676],
+    month: 'Nov',
+    transport: 'flight',
+    color: '#f59e0b',
+    dur: 1.8,
+    via: 'MAD → TNG',
+  },
+  {
+    name: 'Tangier',
+    region: 'TNG · Morocco',
+    coord: [35.7269, -5.9169],
+    month: 'Nov',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.8,
+    via: 'CTM Rif mountain bus',
+  },
+  {
+    name: 'Chefchaouen',
+    region: 'Morocco',
+    coord: [35.1688, -5.2636],
+    month: 'Nov',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.4,
+    via: 'Blue medina steps',
+  },
+  {
+    name: 'Spanish Mosque',
+    region: 'Chefchaouen',
+    coord: [35.1712, -5.2528],
+    month: 'Nov',
+    transport: 'ferry',
+    color: '#38bdf8',
+    dur: 1.8,
+    via: 'Strait of Gibraltar ferry',
+    local: true,
+  },
+  {
+    name: 'Málaga',
+    region: 'AGP · Spain',
+    coord: [36.6749, -4.4991],
+    month: 'Nov',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'AGP → DBV',
+  },
+  {
+    name: 'Dubrovnik',
+    region: 'DBV · Croatia',
+    coord: [42.5614, 18.2682],
+    month: 'Dec',
+    transport: 'bus',
+    color: '#fb923c',
+    dur: 1.7,
+    via: 'Adriatic coastal bus',
+  },
+  {
+    name: 'Kotor',
+    region: 'Montenegro',
+    coord: [42.4247, 18.7712],
+    month: 'Dec',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.4,
+    via: 'Old Town wall climb',
+  },
+  {
+    name: 'San Giovanni',
+    region: 'Kotor',
+    coord: [42.4237, 18.776],
+    month: 'Dec',
+    transport: 'flight',
+    color: '#e879f9',
+    dur: 2.1,
+    via: 'DBV → TBS',
+    local: true,
+  },
+  {
+    name: 'Tbilisi',
+    region: 'TBS · Georgia',
+    coord: [41.6934, 44.8015],
+    month: 'Dec',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.3,
+    via: 'Old Town walk',
+  },
+  {
+    name: 'Sulphur Baths',
+    region: 'Tbilisi',
+    coord: [41.6878, 44.8113],
+    month: 'Dec',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'TBS → SKD',
+    local: true,
+  },
+  {
+    name: 'Samarkand',
+    region: 'SKD · Uzbekistan',
+    coord: [39.6542, 66.9597],
+    month: 'Dec',
+    transport: 'walk',
+    color: '#a3e635',
+    dur: 1.4,
+    via: 'Registan promenade',
+  },
+  {
+    name: 'Shah-i-Zinda',
+    region: 'Samarkand',
+    coord: [39.6626, 66.9877],
+    month: 'Dec',
+    transport: 'flight',
+    color: '#f59e0b',
+    dur: 2.1,
+    via: 'SKD → DXB',
+    local: true,
+  },
+  {
+    name: 'Dubai',
+    region: 'DXB Airport',
+    coord: [25.2532, 55.3657],
+    month: 'Dec',
+    transport: 'flight',
+    color: '#22d3ee',
+    dur: 2.0,
+    via: 'DXB → IXE direct',
+  },
+  {
+    name: 'Mangaluru',
+    region: 'IXE · Karnataka',
+    coord: [12.9613, 74.8901],
+    month: 'Dec',
+    transport: 'car',
+    color: '#34d399',
+    dur: 2.0,
+    via: 'Coastal drive home',
+  },
 ]
 
 const STOP_COUNT = DEMO_STOPS.length
@@ -269,25 +980,40 @@ const TRANSPORT_LABEL: Record<TransportType, string> = {
 
 function targetZoomForLeg(km: number, width: number, transport: TransportType): number {
   const base =
-    km > 4200 ? 3.5 :
-    km > 2800 ? 4.0 :
-    km > 1800 ? 4.5 :
-    km > 1100 ? 5.0 :
-    km > 550 ? 5.7 :
-    km > 220 ? 6.6 :
-    km > 100 ? 7.6 :
-    km > 45 ? 8.6 :
-    km > 15 ? 10.4 :
-    km > 6 ? 11.8 :
-    km > 2 ? 13.0 :
-    14.4
+    km > 4200
+      ? 3.5
+      : km > 2800
+        ? 4.0
+        : km > 1800
+          ? 4.5
+          : km > 1100
+            ? 5.0
+            : km > 550
+              ? 5.7
+              : km > 220
+                ? 6.6
+                : km > 100
+                  ? 7.6
+                  : km > 45
+                    ? 8.6
+                    : km > 15
+                      ? 10.4
+                      : km > 6
+                        ? 11.8
+                        : km > 2
+                          ? 13.0
+                          : 14.4
   const widthAdj = width < 380 ? -0.35 : width < 480 ? -0.15 : 0.1
   const modeAdj =
-    transport === 'flight' ? -0.1 :
-    transport === 'walk' ? 0.2 :
-    transport === 'bike' ? 0.15 :
-    transport === 'ferry' ? 0.2 :
-    0.1
+    transport === 'flight'
+      ? -0.1
+      : transport === 'walk'
+        ? 0.2
+        : transport === 'bike'
+          ? 0.15
+          : transport === 'ferry'
+            ? 0.2
+            : 0.1
   return clamp(base + widthAdj + modeAdj, 2.8, 15.0)
 }
 
@@ -325,11 +1051,16 @@ function loadHeroPos(): SavedHeroPos | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<SavedHeroPos>
     if (
-      typeof parsed.elapsed !== 'number' || !Number.isFinite(parsed.elapsed) ||
-      typeof parsed.totalKm !== 'number' || !Number.isFinite(parsed.totalKm) ||
-      typeof parsed.lat !== 'number' || !Number.isFinite(parsed.lat) ||
-      typeof parsed.lng !== 'number' || !Number.isFinite(parsed.lng) ||
-      typeof parsed.zoom !== 'number' || !Number.isFinite(parsed.zoom)
+      typeof parsed.elapsed !== 'number' ||
+      !Number.isFinite(parsed.elapsed) ||
+      typeof parsed.totalKm !== 'number' ||
+      !Number.isFinite(parsed.totalKm) ||
+      typeof parsed.lat !== 'number' ||
+      !Number.isFinite(parsed.lat) ||
+      typeof parsed.lng !== 'number' ||
+      !Number.isFinite(parsed.lng) ||
+      typeof parsed.zoom !== 'number' ||
+      !Number.isFinite(parsed.zoom)
     ) {
       return null
     }
@@ -351,14 +1082,17 @@ function loadHeroPos(): SavedHeroPos | null {
 function saveHeroPos(pos: SavedHeroPos): void {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(HERO_POS_KEY, JSON.stringify({
-      elapsed: Number(pos.elapsed.toFixed(3)),
-      totalKm: Math.round(pos.totalKm),
-      lat: Number(clamp(pos.lat, -80, 80).toFixed(4)),
-      lng: Number(wrapLng(pos.lng).toFixed(4)),
-      zoom: Number(clamp(pos.zoom, 2.5, 15.0).toFixed(3)),
-      layer: pos.layer,
-    }))
+    window.localStorage.setItem(
+      HERO_POS_KEY,
+      JSON.stringify({
+        elapsed: Number(pos.elapsed.toFixed(3)),
+        totalKm: Math.round(pos.totalKm),
+        lat: Number(clamp(pos.lat, -80, 80).toFixed(4)),
+        lng: Number(wrapLng(pos.lng).toFixed(4)),
+        zoom: Number(clamp(pos.zoom, 2.5, 15.0).toFixed(3)),
+        layer: pos.layer,
+      }),
+    )
   } catch {
     // Ignore storage quota / private-mode errors
   }
@@ -470,7 +1204,8 @@ export function HeroMapShowcase() {
     tileCacheRef.current = cache
 
     // Warm tiles around the initial/restored camera position so reload is immediately crisp
-    const initialSource = DEMO_LAYERS.find((d) => d.id === layerRef.current)?.source ?? 'esri-dark-gray'
+    const initialSource =
+      DEMO_LAYERS.find((d) => d.id === layerRef.current)?.source ?? 'esri-dark-gray'
     const restoredLat = camRef.current.lat
     const restoredLng = wrapLng(camRef.current.lng)
     cache.prefetchArea(
@@ -530,17 +1265,28 @@ export function HeroMapShowcase() {
 
       const midLat = (activeLeg.from.coord[0] + activeLeg.to.coord[0]) * 0.5
       const midLng = wrapLng(
-        activeLeg.from.coord[1] + unwrapDeltaLng(activeLeg.to.coord[1] - activeLeg.from.coord[1]) * 0.5,
+        activeLeg.from.coord[1] +
+          unwrapDeltaLng(activeLeg.to.coord[1] - activeLeg.from.coord[1]) * 0.5,
       )
       const tgtLat = clamp(tip[0] * 0.68 + midLat * 0.32, -80, 80)
       const tgtLng = wrapLng(midLng + unwrapDeltaLng(tip[1] - midLng) * 0.68)
       const tgtZoom = targetZoomForLeg(activeLeg.km, width, activeLeg.from.transport)
 
       const follow = 1 - Math.exp(-dt * (playingRef.current ? 2.8 : 12))
-      camRef.current.lat = clamp(camRef.current.lat + (tgtLat - camRef.current.lat) * follow, -80, 80)
+      camRef.current.lat = clamp(
+        camRef.current.lat + (tgtLat - camRef.current.lat) * follow,
+        -80,
+        80,
+      )
       // CRITICAL: always normalize camera longitude back into [-180, 180) so tiles & vector base never vanish after crossing the Pacific!
-      camRef.current.lng = wrapLng(camRef.current.lng + unwrapDeltaLng(tgtLng - camRef.current.lng) * follow)
-      camRef.current.zoom = clamp(camRef.current.zoom + (tgtZoom - camRef.current.zoom) * follow, 2.5, 15.0)
+      camRef.current.lng = wrapLng(
+        camRef.current.lng + unwrapDeltaLng(tgtLng - camRef.current.lng) * follow,
+      )
+      camRef.current.zoom = clamp(
+        camRef.current.zoom + (tgtZoom - camRef.current.zoom) * follow,
+        2.5,
+        15.0,
+      )
 
       const cam = camRef.current
       const scale = TILE_SIZE * Math.pow(2, cam.zoom)
@@ -551,7 +1297,10 @@ export function HeroMapShowcase() {
 
       const project = (pt: LatLngTuple): [number, number] => {
         const lng = cam.lng + unwrapDeltaLng(pt[1] - cam.lng)
-        return [cx + (lngToWorldX(lng, scale) - centerWX), cy + (latToWorldY(pt[0], scale) - centerWY)]
+        return [
+          cx + (lngToWorldX(lng, scale) - centerWX),
+          cy + (latToWorldY(pt[0], scale) - centerWY),
+        ]
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -559,16 +1308,37 @@ export function HeroMapShowcase() {
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.clearRect(0, 0, width, height)
-      const activeSource = DEMO_LAYERS.find((d) => d.id === layerRef.current)?.source ?? 'esri-dark-gray'
+      const activeSource =
+        DEMO_LAYERS.find((d) => d.id === layerRef.current)?.source ?? 'esri-dark-gray'
 
       drawVectorBase(ctx, width, height, cam.zoom, scale, cx, cy, centerWX, centerWY)
       if (!cache.isVectorFallback()) {
-        drawRasterLayer(ctx, activeSource, cache, cam.zoom, scale, cx, cy, centerWX, centerWY, 1, false, dpr)
+        drawRasterLayer(
+          ctx,
+          activeSource,
+          cache,
+          cam.zoom,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+          1,
+          false,
+          dpr,
+        )
       }
       ctx.globalAlpha = 1
       ctx.textAlign = 'left'
 
-      const grad = ctx.createRadialGradient(cx, cy, width * 0.14, cx, cy, Math.max(width, height) * 0.78)
+      const grad = ctx.createRadialGradient(
+        cx,
+        cy,
+        width * 0.14,
+        cx,
+        cy,
+        Math.max(width, height) * 0.78,
+      )
       grad.addColorStop(0, 'rgba(6, 10, 18, 0.06)')
       grad.addColorStop(1, 'rgba(4, 6, 12, 0.6)')
       ctx.fillStyle = grad
@@ -637,7 +1407,9 @@ export function HeroMapShowcase() {
         const isDest = i === destIdx
         const isOrig = i === activeIdx
         const isRecent = age <= TRAIL_HISTORY
-        const ringColor = isDest ? activeLeg.from.color : DEMO_STOPS[(i - 1 + STOP_COUNT) % STOP_COUNT].color
+        const ringColor = isDest
+          ? activeLeg.from.color
+          : DEMO_STOPS[(i - 1 + STOP_COUNT) % STOP_COUNT].color
 
         if (isOrig || isDest) {
           ctx.save()
@@ -677,9 +1449,10 @@ export function HeroMapShowcase() {
       const safeLeft = 8
       const safeRight = width - 8
 
-      ctx.font = width < 380
-        ? '600 10.5px "Geist Variable", system-ui, sans-serif'
-        : '600 11.5px "Geist Variable", system-ui, sans-serif'
+      ctx.font =
+        width < 380
+          ? '600 10.5px "Geist Variable", system-ui, sans-serif'
+          : '600 11.5px "Geist Variable", system-ui, sans-serif'
       ctx.textBaseline = 'middle'
 
       for (const i of labelOrder) {
@@ -722,7 +1495,8 @@ export function HeroMapShowcase() {
         placedBoxes.push(chosen)
         placedNames.add(stop.name)
 
-        const accent = i === destIdx ? activeLeg.from.color : DEMO_STOPS[(i - 1 + STOP_COUNT) % STOP_COUNT].color
+        const accent =
+          i === destIdx ? activeLeg.from.color : DEMO_STOPS[(i - 1 + STOP_COUNT) % STOP_COUNT].color
         const anchorX = clamp(sx, chosen.x1 + 6, chosen.x2 - 6)
         const anchorY = sy < chosen.y1 ? chosen.y1 : sy > chosen.y2 ? chosen.y2 : sy
 
@@ -752,7 +1526,15 @@ export function HeroMapShowcase() {
       const [ax, ay] = project(tipAhead)
       const heading = Math.hypot(ax - tx, ay - ty) > 0.3 ? Math.atan2(ay - ty, ax - tx) : 0
       ctx.save()
-      drawTransportTracker(ctx, activeLeg.from.transport, tx, ty, heading, activeLeg.from.color, pulse)
+      drawTransportTracker(
+        ctx,
+        activeLeg.from.transport,
+        tx,
+        ty,
+        heading,
+        activeLeg.from.color,
+        pulse,
+      )
       ctx.restore()
 
       // Live DOM telemetry (60 FPS zero React re-renders)
@@ -798,26 +1580,27 @@ export function HeroMapShowcase() {
     })
     ro.observe(wrap)
 
-    const io = 'IntersectionObserver' in window
-      ? new IntersectionObserver(
-          (entries) => {
-            const visible = entries.some((e) => e.isIntersecting)
-            if (visible === inView) return
-            inView = visible
-            if (inView) {
-              lastTs = 0
-              wakePaintRef.current()
-            } else {
-              lastTs = 0
-              if (rafId) {
-                cancelAnimationFrame(rafId)
-                rafId = 0
+    const io =
+      'IntersectionObserver' in window
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some((e) => e.isIntersecting)
+              if (visible === inView) return
+              inView = visible
+              if (inView) {
+                lastTs = 0
+                wakePaintRef.current()
+              } else {
+                lastTs = 0
+                if (rafId) {
+                  cancelAnimationFrame(rafId)
+                  rafId = 0
+                }
               }
-            }
-          },
-          { threshold: 0.05 },
-        )
-      : null
+            },
+            { threshold: 0.05 },
+          )
+        : null
     io?.observe(wrap)
 
     rafId = requestAnimationFrame(renderFrame)
@@ -861,7 +1644,10 @@ export function HeroMapShowcase() {
       />
 
       <div className="relative overflow-hidden rounded-[22px] border border-white/15 bg-[#06090f] shadow-[0_24px_70px_rgba(0,0,0,0.75)] sm:rounded-[26px] sm:shadow-[0_32px_90px_rgba(0,0,0,0.75)]">
-        <div ref={wrapRef} className="relative aspect-[1/1.08] w-full overflow-hidden sm:aspect-[4/5]">
+        <div
+          ref={wrapRef}
+          className="relative aspect-[1/1.08] w-full overflow-hidden sm:aspect-[4/5]"
+        >
           <canvas
             ref={canvasRef}
             aria-label="Endless 360-degree realistic travel loop across India, Southeast Asia, Japan, South Korea, Canada, Chile, Morocco, Europe, Caucasus, Central Asia, and Dubai"
@@ -925,7 +1711,11 @@ export function HeroMapShowcase() {
                   aria-label={playing ? 'Pause demo animation' : 'Play demo animation'}
                   className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-zinc-950/80 text-zinc-100 backdrop-blur-md transition-colors hover:bg-zinc-800 sm:h-8 sm:w-8"
                 >
-                  {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+                  {playing ? (
+                    <Pause className="h-3.5 w-3.5" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />
+                  )}
                 </button>
                 <button
                   type="button"

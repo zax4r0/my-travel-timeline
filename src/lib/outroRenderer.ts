@@ -19,16 +19,28 @@ let cachedSlotMap = new Map<string, SlotRect>()
 
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 
-function traceRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function traceRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   const rad = Math.min(r, w / 2, h / 2)
   ctx.beginPath()
-  ctx.moveTo(x + rad, y); ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
-  ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
-  ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
-  ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y)
+  ctx.moveTo(x + rad, y)
+  ctx.lineTo(x + w - rad, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
+  ctx.lineTo(x + w, y + h - rad)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
+  ctx.lineTo(x + rad, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
+  ctx.lineTo(x, y + rad)
+  ctx.quadraticCurveTo(x, y, x + rad, y)
   ctx.closePath()
 }
 
@@ -85,8 +97,16 @@ const OUTRO_THEMES: Record<OutroStyle, StyleTheme> = {
 function drawInsetGrayStreets(
   ctx: CanvasRenderingContext2D,
   tileCache: RasterTileCache,
-  cardX: number, plotY: number, cardW: number, plotH: number,
-  zoom: number, scale: number, icx: number, icy: number, iCenterWX: number, iCenterWY: number,
+  cardX: number,
+  plotY: number,
+  cardW: number,
+  plotH: number,
+  zoom: number,
+  scale: number,
+  icx: number,
+  icy: number,
+  iCenterWX: number,
+  iCenterWY: number,
   alpha: number,
 ): void {
   const source = 'esri-dark-gray' as const
@@ -113,20 +133,39 @@ function drawInsetGrayStreets(
       const dw = tilePx + 0.75
       const dh = tilePx + 0.75
       if (entry && entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
-        try { ctx.drawImage(entry.bitmap ?? entry.img, dx, dy, dw, dh) } catch {}
+        try {
+          ctx.drawImage(entry.bitmap ?? entry.img, dx, dy, dw, dh)
+        } catch {}
         continue
       }
       for (let dz = 1; tileZ - dz >= 2; dz++) {
         const az = tileZ - dz
         const f = Math.pow(2, dz)
-        const aEntry = tileCache.get(`${source}/${az}/${Math.floor(wrappedTx / f)}/${Math.floor(ty / f)}`)
-        if (aEntry && aEntry.status === 'loaded' && aEntry.img.complete && aEntry.img.naturalWidth > 0) {
+        const aEntry = tileCache.get(
+          `${source}/${az}/${Math.floor(wrappedTx / f)}/${Math.floor(ty / f)}`,
+        )
+        if (
+          aEntry &&
+          aEntry.status === 'loaded' &&
+          aEntry.img.complete &&
+          aEntry.img.naturalWidth > 0
+        ) {
           const nw = aEntry.img.naturalWidth
           const nh = aEntry.img.naturalHeight
           const sx = clamp(((wrappedTx % f) / f) * nw, 0, nw)
           const sy = clamp(((ty % f) / f) * nh, 0, nh)
           try {
-            ctx.drawImage(aEntry.bitmap ?? aEntry.img, sx, sy, clamp(nw / f, 1, nw - sx), clamp(nh / f, 1, nh - sy), dx, dy, dw, dh)
+            ctx.drawImage(
+              aEntry.bitmap ?? aEntry.img,
+              sx,
+              sy,
+              clamp(nw / f, 1, nw - sx),
+              clamp(nh / f, 1, nh - sy),
+              dx,
+              dy,
+              dw,
+              dh,
+            )
           } catch {}
           break
         }
@@ -213,7 +252,21 @@ function drawInsetCard(
   const iCenterWY = latToWorldY(fit.centerLat, iScale)
 
   if (tileCache) {
-    drawInsetGrayStreets(ctx, tileCache, cardX, cardY + headerH, cardW, innerH, fit.zoom, iScale, icx, icy, iCenterWX, iCenterWY, alpha)
+    drawInsetGrayStreets(
+      ctx,
+      tileCache,
+      cardX,
+      cardY + headerH,
+      cardW,
+      innerH,
+      fit.zoom,
+      iScale,
+      icx,
+      icy,
+      iCenterWX,
+      iCenterWY,
+      alpha,
+    )
   }
 
   // Subtle ambient grid or crosshair
@@ -255,7 +308,10 @@ function drawInsetCard(
     ctx.beginPath()
     let prevLng: number | null = null
     for (let j = 0; j < dense.length; j++) {
-      const lng: number = prevLng === null ? wrapLngNear(dense[j][1], fit.centerLon) : wrapLngNear(dense[j][1], prevLng)
+      const lng: number =
+        prevLng === null
+          ? wrapLngNear(dense[j][1], fit.centerLon)
+          : wrapLngNear(dense[j][1], prevLng)
       prevLng = lng
       const px = icx + (lngToWorldX(lng, iScale) - iCenterWX)
       const py = icy + (latToWorldY(dense[j][0], iScale) - iCenterWY)
@@ -352,10 +408,7 @@ export function drawOutroClusterInsets(
 
   // Compute locked slot layout ONCE using the settled finale camera target so cards NEVER
   // jump or swap corners mid-outro while the camera finishes zooming out!
-  const allBoxes = [
-    ...visibleLegs.map((l) => l.bbox),
-    ...active.map((c) => c.bbox),
-  ]
+  const allBoxes = [...visibleLegs.map((l) => l.bbox), ...active.map((c) => c.bbox)]
   const mergedBBox = allBoxes.length > 0 ? mergeBBoxes(allBoxes) : null
   const bboxHash = mergedBBox
     ? `${mergedBBox[0].toFixed(2)},${mergedBBox[1].toFixed(2)},${mergedBBox[2].toFixed(2)},${mergedBBox[3].toFixed(2)}`

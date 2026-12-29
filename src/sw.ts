@@ -34,13 +34,15 @@ cleanupOutdatedCaches()
 // Purge any legacy precache/page caches from earlier builds so hashed JS/CSS bundles NEVER 404
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== 'travel-timeline-tiles-v1' && k !== 'travel-timeline-data-v1')
-          .map((k) => caches.delete(k)),
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== 'travel-timeline-tiles-v1' && k !== 'travel-timeline-data-v1')
+            .map((k) => caches.delete(k)),
+        ),
       ),
-    ),
   )
 })
 
@@ -51,7 +53,11 @@ registerRoute(
     cacheName: 'travel-timeline-tiles-v1',
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 2200, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true }),
+      new ExpirationPlugin({
+        maxEntries: 2200,
+        maxAgeSeconds: 60 * 60 * 24 * 30,
+        purgeOnQuotaError: true,
+      }),
     ],
   }),
 )
@@ -63,7 +69,11 @@ registerRoute(
     cacheName: 'travel-timeline-data-v1',
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 1200, maxAgeSeconds: 60 * 60 * 24 * 14, purgeOnQuotaError: true }),
+      new ExpirationPlugin({
+        maxEntries: 1200,
+        maxAgeSeconds: 60 * 60 * 24 * 14,
+        purgeOnQuotaError: true,
+      }),
     ],
   }),
 )

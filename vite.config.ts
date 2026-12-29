@@ -12,7 +12,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      spa: {
+        enabled: true,
+      },
+    }),
     viteReact(),
     babel({
       presets: [reactCompilerPreset()],
@@ -34,9 +38,7 @@ export default defineConfig({
         display: 'standalone',
         theme_color: '#09090b',
         background_color: '#09090b',
-        icons: [
-          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
-        ],
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
       injectManifest: {
         globDirectory: 'dist/client',

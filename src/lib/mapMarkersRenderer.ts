@@ -33,7 +33,7 @@ const CANVAS_MONO = '"Geist Mono Variable", ui-monospace, monospace'
 
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 
 /** Compute dynamic top safe margin so city labels never collide with the drawn Canvas HUD. */
@@ -141,13 +141,37 @@ export function drawVisitedCityLabels(
       box: { x1: number; y1: number; x2: number; y2: number }
     }> = [
       // 1. Above pin
-      { tx: px, ty: py - 6, align: 'center', base: 'bottom', box: { x1: px - tw / 2 - 3, y1: py - 19, x2: px + tw / 2 + 3, y2: py - 4 } },
+      {
+        tx: px,
+        ty: py - 6,
+        align: 'center',
+        base: 'bottom',
+        box: { x1: px - tw / 2 - 3, y1: py - 19, x2: px + tw / 2 + 3, y2: py - 4 },
+      },
       // 2. Below pin
-      { tx: px, ty: py + 7, align: 'center', base: 'top', box: { x1: px - tw / 2 - 3, y1: py + 5, x2: px + tw / 2 + 3, y2: py + 20 } },
+      {
+        tx: px,
+        ty: py + 7,
+        align: 'center',
+        base: 'top',
+        box: { x1: px - tw / 2 - 3, y1: py + 5, x2: px + tw / 2 + 3, y2: py + 20 },
+      },
       // 3. Right of pin
-      { tx: px + 7, ty: py, align: 'left', base: 'middle', box: { x1: px + 5, y1: py - 8, x2: px + tw + 10, y2: py + 8 } },
+      {
+        tx: px + 7,
+        ty: py,
+        align: 'left',
+        base: 'middle',
+        box: { x1: px + 5, y1: py - 8, x2: px + tw + 10, y2: py + 8 },
+      },
       // 4. Left of pin
-      { tx: px - 7, ty: py, align: 'right', base: 'middle', box: { x1: px - tw - 10, y1: py - 8, x2: px - 5, y2: py + 8 } },
+      {
+        tx: px - 7,
+        ty: py,
+        align: 'right',
+        base: 'middle',
+        box: { x1: px - tw - 10, y1: py - 8, x2: px - 5, y2: py + 8 },
+      },
     ]
 
     const chosen = candidates.find(
@@ -156,7 +180,9 @@ export function drawVisitedCityLabels(
         c.box.x2 <= width - 4 &&
         c.box.y1 >= topSafeMargin &&
         c.box.y2 <= height - 40 &&
-        !boxes.some((b) => !(c.box.x2 < b.x1 || c.box.x1 > b.x2 || c.box.y2 < b.y1 || c.box.y1 > b.y2)),
+        !boxes.some(
+          (b) => !(c.box.x2 < b.x1 || c.box.x1 > b.x2 || c.box.y2 < b.y1 || c.box.y1 > b.y2),
+        ),
     )
     if (!chosen) continue
     boxes.push(chosen.box)

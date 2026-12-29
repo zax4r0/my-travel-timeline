@@ -16,7 +16,12 @@ interface MapThemePickerProps {
  * Roomy searchable shadcn/ui Popover selector for all verified zero-API-key map themes.
  * Automatically scrolls the currently active theme into center view whenever opened.
  */
-export function MapThemePicker({ mapLayer, disabled, side = 'top', onChange }: MapThemePickerProps) {
+export function MapThemePicker({
+  mapLayer,
+  disabled,
+  side = 'top',
+  onChange,
+}: MapThemePickerProps) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const selectedItemRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -96,7 +101,11 @@ export function MapThemePicker({ mapLayer, disabled, side = 'top', onChange }: M
             placeholder={`Search ${MAP_THEMES.length} free map themes...`}
             className="mb-2.5"
           />
-          <div role="listbox" aria-label="Map themes" className="panel-scroll flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1">
+          <div
+            role="listbox"
+            aria-label="Map themes"
+            className="panel-scroll flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1"
+          >
             {filtered.map((t) => {
               const selected = t.id === mapLayer
               return (
@@ -125,7 +134,9 @@ export function MapThemePicker({ mapLayer, disabled, side = 'top', onChange }: M
                         {t.category}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[12px] leading-4 text-zinc-400">{t.description}</div>
+                    <div className="mt-0.5 text-[12px] leading-4 text-zinc-400">
+                      {t.description}
+                    </div>
                   </div>
                   {selected ? <Check className="mt-1 h-4 w-4 shrink-0 text-emerald-400" /> : null}
                 </button>

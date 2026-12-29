@@ -8,7 +8,7 @@ const HEX3_RE = /^#?([0-9a-fA-F]{3})$/
 
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 
 function parseHexColor(hex: string): [number, number, number] {
@@ -240,7 +240,17 @@ export class WebGLRibbonBatch {
       for (let i = 0; i < hiddenLegs.length; i++) {
         const leg = hiddenLegs[i]
         if (leg.dense.length < 2) continue
-        const c = this.projectSlice(leg.dense, leg.dense.length - 1, null, camLng, scale, cx, cy, centerWX, centerWY)
+        const c = this.projectSlice(
+          leg.dense,
+          leg.dense.length - 1,
+          null,
+          camLng,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+        )
         const col = leg.color === '#64748b' ? '#38bdf8' : leg.color
         if (c >= 2) {
           const sx = this.projScratch[0]
@@ -257,7 +267,17 @@ export class WebGLRibbonBatch {
     for (let i = 0; i < completedCount; i++) {
       const leg = legs[i]
       if (leg.dense.length < 2) continue
-      const c = this.projectSlice(leg.dense, leg.dense.length - 1, null, camLng, scale, cx, cy, centerWX, centerWY)
+      const c = this.projectSlice(
+        leg.dense,
+        leg.dense.length - 1,
+        null,
+        camLng,
+        scale,
+        cx,
+        cy,
+        centerWX,
+        centerWY,
+      )
       this.addPolyline(c, 6.2, leg.color, 0.84, 0.3)
       const w = leg.mode === 'FLYING' ? 5 : Math.min(4, 1 + leg.km / 100)
       addCity(leg.cityStart, leg.dense[0], w)
@@ -270,7 +290,17 @@ export class WebGLRibbonBatch {
       const leg = legs[activeIdx]
       if (leg.dense.length >= 2) {
         const { lastFullIdx, tip } = sampleAtProgress(leg.dense, leg.cum, leg.geoLen, easedProgress)
-        const c = this.projectSlice(leg.dense, lastFullIdx, tip, camLng, scale, cx, cy, centerWX, centerWY)
+        const c = this.projectSlice(
+          leg.dense,
+          lastFullIdx,
+          tip,
+          camLng,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+        )
         this.addPolyline(c, 9.2, leg.color, 0.98, 0.92)
         if (c > 0) {
           const pts = this.projScratch
@@ -280,7 +310,10 @@ export class WebGLRibbonBatch {
           for (let back = c - 2; back >= 0; back--) {
             const dx = tx - pts[back * 2]
             const dy = ty - pts[back * 2 + 1]
-            if (dx * dx + dy * dy > 4) { heading = Math.atan2(dy, dx); break }
+            if (dx * dx + dy * dy > 4) {
+              heading = Math.atan2(dy, dx)
+              break
+            }
           }
           activeTip = { tx, ty, heading, leg }
         }

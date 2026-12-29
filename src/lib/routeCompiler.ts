@@ -85,7 +85,8 @@ export function buildCurveCoords(
     const nearS = matchNearestAirport(cleaned[0], 120)
     const nearE = matchNearestAirport(cleaned[cleaned.length - 1], 120)
     if (nearS && (!nearE || nearS.label !== nearE.label)) cleaned[0] = [nearS.lat, nearS.lng]
-    if (nearE && (!nearS || nearE.label !== nearS.label)) cleaned[cleaned.length - 1] = [nearE.lat, nearE.lng]
+    if (nearE && (!nearS || nearE.label !== nearS.label))
+      cleaned[cleaned.length - 1] = [nearE.lat, nearE.lng]
   }
 
   let bridge: LatLngTuple[] = []

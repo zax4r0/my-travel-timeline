@@ -38,9 +38,9 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="mt-4 max-w-md text-[15px] leading-[1.6] text-zinc-300">
-              Turn your Google Timeline export into a cinematic travel reel in your browser.
-              No login required — your raw file is parsed client-side and every optional
-              third-party lookup is disclosed plainly below.
+              Turn your Google Timeline export into a cinematic travel reel in your browser. No
+              login required — your raw file is parsed client-side and every optional third-party
+              lookup is disclosed plainly below.
             </p>
           </div>
 
@@ -245,19 +245,25 @@ export function SiteFooter() {
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <span className="font-semibold text-zinc-200">Data &amp; Privacy Notice: </span>
-              Your raw Google Timeline JSON file is parsed locally in your browser memory and
-              stored on your device via IndexedDB / localStorage. We do not operate a user database
-              or set first-party advertising/tracking cookies. However, your browser makes direct
-              requests to third-party services for map tiles (Esri, AWS Open Data, OpenFreeMap),
-              reverse geocoding (BigDataCloud, Nominatim), road routing (OSRM), building footprints
+              Your raw Google Timeline JSON file is parsed locally in your browser memory and stored
+              on your device via IndexedDB / localStorage. We do not operate a user database or set
+              first-party advertising/tracking cookies. However, your browser makes direct requests
+              to third-party services for map tiles (Esri, AWS Open Data, OpenFreeMap), reverse
+              geocoding (BigDataCloud, Nominatim), road routing (OSRM), building footprints
               (Overpass API), and optional weather (Open-Meteo) or landmarks (Wikipedia). Those
               providers receive standard HTTP metadata (e.g., IP address) and, for lookup APIs,
               rounded or exact trip coordinates as itemized in our{' '}
-              <Link to="/privacy" className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200">
+              <Link
+                to="/privacy"
+                className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+              >
                 Privacy Policy
               </Link>{' '}
               and{' '}
-              <Link to="/disclosures" className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200">
+              <Link
+                to="/disclosures"
+                className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+              >
                 Third-Party Disclosures
               </Link>
               .
@@ -267,12 +273,12 @@ export function SiteFooter() {
                 Legal Disclaimer &amp; Non-Affiliation:{' '}
               </span>
               Provided “as is” without warranty of any kind. Upload only location data you own or
-              are legally authorized to process. Always review and redact private locations (such
-              as Home or Work) before sharing recorded videos. Google, Google Maps, and Timeline
-              are trademarks of Google LLC. {LEGAL_OPERATOR.brandName} is an independent tool and
-              is not affiliated with, endorsed by, or sponsored by Google LLC, Esri, OpenStreetMap
-              Foundation, Wikimedia Foundation, Open-Meteo, or Project OSRM. Map data © OpenStreetMap
-              contributors (ODbL) · Tiles © Esri.
+              are legally authorized to process. Always review and redact private locations (such as
+              Home or Work) before sharing recorded videos. Google, Google Maps, and Timeline are
+              trademarks of Google LLC. {LEGAL_OPERATOR.brandName} is an independent tool and is not
+              affiliated with, endorsed by, or sponsored by Google LLC, Esri, OpenStreetMap
+              Foundation, Wikimedia Foundation, Open-Meteo, or Project OSRM. Map data ©
+              OpenStreetMap contributors (ODbL) · Tiles © Esri.
             </div>
           </div>
         </div>

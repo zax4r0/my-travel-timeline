@@ -28,11 +28,10 @@ export function ReelBottomOverlay({
         >
           {noVisible ? 'No visible trips' : 'Ready to import'}
         </span>
-        <span
-          ref={subRef}
-          className="block truncate font-mono text-[11px] leading-4 text-zinc-400"
-        >
-          {noVisible ? 'Adjust filters or enable trips in Studio' : 'Upload Timeline.json to animate'}
+        <span ref={subRef} className="block truncate font-mono text-[11px] leading-4 text-zinc-400">
+          {noVisible
+            ? 'Adjust filters or enable trips in Studio'
+            : 'Upload Timeline.json to animate'}
         </span>
       </div>
 

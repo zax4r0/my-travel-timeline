@@ -63,7 +63,12 @@ function hydrateCache(): void {
         const pts: LatLngTuple[] = []
         let ok = true
         for (const p of b.pts) {
-          if (!Array.isArray(p) || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) {
+          if (
+            !Array.isArray(p) ||
+            p.length < 2 ||
+            !Number.isFinite(p[0]) ||
+            !Number.isFinite(p[1])
+          ) {
             ok = false
             break
           }
@@ -153,7 +158,8 @@ async function fetchOsmBuildings(
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     if (signal?.aborted) return null
-    const waitMs = Math.max(lastOverpassAt + OVERPASS_MIN_INTERVAL_MS, overpassBackoffUntil) - Date.now()
+    const waitMs =
+      Math.max(lastOverpassAt + OVERPASS_MIN_INTERVAL_MS, overpassBackoffUntil) - Date.now()
     if (waitMs > 0) {
       const ok = await waitWithAbort(waitMs, signal)
       if (!ok) return null
@@ -225,19 +231,30 @@ async function fetchOsmBuildings(
  * Pre-fetch real keyless OSM building footprints around detected monuments & urban stops
  * (cached locally in localStorage so playback never waits on network).
  */
-export async function prefetchMonumentBuildings(legs: TravelLeg[], signal?: AbortSignal): Promise<void> {
+export async function prefetchMonumentBuildings(
+  legs: TravelLeg[],
+  signal?: AbortSignal,
+): Promise<void> {
   hydrateCache()
   const now = Date.now()
   const targets: Array<{ key: string; lat: number; lng: number }> = []
   for (const leg of legs) {
     if (leg.mode === 'FLYING') continue
-    const lat = leg.spot?.lat ?? (leg.km < 35 && leg.coords.length >= 2 ? leg.coords[leg.coords.length - 1][0] : NaN)
-    const lng = leg.spot?.lng ?? (leg.km < 35 && leg.coords.length >= 2 ? leg.coords[leg.coords.length - 1][1] : NaN)
+    const lat =
+      leg.spot?.lat ??
+      (leg.km < 35 && leg.coords.length >= 2 ? leg.coords[leg.coords.length - 1][0] : NaN)
+    const lng =
+      leg.spot?.lng ??
+      (leg.km < 35 && leg.coords.length >= 2 ? leg.coords[leg.coords.length - 1][1] : NaN)
     const bucket = snapBucket(lat, lng)
     if (!bucket) continue
     const existing = memoryClusters.get(bucket.key)
     const retryAfter = retryAfterByKey.get(bucket.key) ?? 0
-    if ((existing && !existing.isFallback && existing.buildings.length > 0) || inFlightKeys.has(bucket.key) || now < retryAfter) {
+    if (
+      (existing && !existing.isFallback && existing.buildings.length > 0) ||
+      inFlightKeys.has(bucket.key) ||
+      now < retryAfter
+    ) {
       continue
     }
     if (!targets.some((t) => t.key === bucket.key)) {
@@ -269,14 +286,46 @@ export async function prefetchMonumentBuildings(legs: TravelLeg[], signal?: Abor
   }
 }
 
-function getBuildingThemePalette(mapLayer: MapLayer): { roof: string; wall: string; stroke: string } {
-  if (mapLayer === 'scifi') return { roof: 'rgba(14, 116, 144, 0.72)', wall: 'rgba(6, 56, 78, 0.85)', stroke: 'rgba(34, 211, 238, 0.85)' }
-  if (mapLayer === 'midnight') return { roof: 'rgba(59, 130, 246, 0.56)', wall: 'rgba(23, 37, 84, 0.88)', stroke: 'rgba(147, 197, 253, 0.78)' }
-  if (mapLayer === 'light') return { roof: 'rgba(241, 245, 249, 0.90)', wall: 'rgba(148, 163, 184, 0.86)', stroke: 'rgba(100, 116, 139, 0.55)' }
-  if (mapLayer === 'dark' || mapLayer === 'slate' || mapLayer === 'strava' || mapLayer === 'vector') {
-    return { roof: 'rgba(71, 85, 105, 0.84)', wall: 'rgba(30, 41, 59, 0.92)', stroke: 'rgba(148, 163, 184, 0.45)' }
+function getBuildingThemePalette(mapLayer: MapLayer): {
+  roof: string
+  wall: string
+  stroke: string
+} {
+  if (mapLayer === 'scifi')
+    return {
+      roof: 'rgba(14, 116, 144, 0.72)',
+      wall: 'rgba(6, 56, 78, 0.85)',
+      stroke: 'rgba(34, 211, 238, 0.85)',
+    }
+  if (mapLayer === 'midnight')
+    return {
+      roof: 'rgba(59, 130, 246, 0.56)',
+      wall: 'rgba(23, 37, 84, 0.88)',
+      stroke: 'rgba(147, 197, 253, 0.78)',
+    }
+  if (mapLayer === 'light')
+    return {
+      roof: 'rgba(241, 245, 249, 0.90)',
+      wall: 'rgba(148, 163, 184, 0.86)',
+      stroke: 'rgba(100, 116, 139, 0.55)',
+    }
+  if (
+    mapLayer === 'dark' ||
+    mapLayer === 'slate' ||
+    mapLayer === 'strava' ||
+    mapLayer === 'vector'
+  ) {
+    return {
+      roof: 'rgba(71, 85, 105, 0.84)',
+      wall: 'rgba(30, 41, 59, 0.92)',
+      stroke: 'rgba(148, 163, 184, 0.45)',
+    }
   }
-  return { roof: 'rgba(236, 229, 214, 0.78)', wall: 'rgba(120, 113, 100, 0.84)', stroke: 'rgba(255, 250, 240, 0.55)' }
+  return {
+    roof: 'rgba(236, 229, 214, 0.78)',
+    wall: 'rgba(120, 113, 100, 0.84)',
+    stroke: 'rgba(255, 250, 240, 0.55)',
+  }
 }
 
 /**
@@ -308,11 +357,16 @@ export function drawMonumentBuildings2D(
   const shadowDirY = 0.36
   const zoomScalePx = Math.pow(2, camZoom - 15.0) * 0.48
 
-  const drawList: Array<{ screenPts: Array<[number, number]>; extrudePx: number; sortY: number }> = []
+  const drawList: Array<{ screenPts: Array<[number, number]>; extrudePx: number; sortY: number }> =
+    []
 
   for (const cluster of memoryClusters.values()) {
     if (cluster.buildings.length === 0 || cluster.isFallback) continue
-    if (Math.abs(cluster.lat - camLat) > 0.06 || Math.abs(unwrapDeltaLng(cluster.lng - camLng)) > 0.08) continue
+    if (
+      Math.abs(cluster.lat - camLat) > 0.06 ||
+      Math.abs(unwrapDeltaLng(cluster.lng - camLng)) > 0.08
+    )
+      continue
 
     for (let b = 0; b < cluster.buildings.length; b++) {
       const bldg = cluster.buildings[b]
@@ -351,7 +405,8 @@ export function drawMonumentBuildings2D(
     ctx.fillStyle = '#020617'
     ctx.beginPath()
     ctx.moveTo(screenPts[0][0] + sxOff, screenPts[0][1] + syOff)
-    for (let i = 1; i < screenPts.length; i++) ctx.lineTo(screenPts[i][0] + sxOff, screenPts[i][1] + syOff)
+    for (let i = 1; i < screenPts.length; i++)
+      ctx.lineTo(screenPts[i][0] + sxOff, screenPts[i][1] + syOff)
     ctx.closePath()
     ctx.fill()
 
@@ -377,7 +432,8 @@ export function drawMonumentBuildings2D(
     ctx.lineWidth = 0.85
     ctx.beginPath()
     ctx.moveTo(screenPts[0][0], screenPts[0][1] - extrudePx)
-    for (let i = 1; i < screenPts.length; i++) ctx.lineTo(screenPts[i][0], screenPts[i][1] - extrudePx)
+    for (let i = 1; i < screenPts.length; i++)
+      ctx.lineTo(screenPts[i][0], screenPts[i][1] - extrudePx)
     ctx.closePath()
     ctx.fill()
     ctx.stroke()

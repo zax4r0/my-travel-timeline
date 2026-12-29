@@ -4,8 +4,7 @@ import type { LegVisibility, OverrideValue, TravelLeg } from '../lib/types'
 import { LegCard } from './LegCard'
 
 type VirtualRow =
-  | { kind: 'month'; key: string; month: string }
-  | { kind: 'leg'; key: string; leg: TravelLeg }
+  { kind: 'month'; key: string; month: string } | { kind: 'leg'; key: string; leg: TravelLeg }
 
 interface VirtualizedTripsListProps {
   filteredLegs: TravelLeg[]
@@ -87,10 +86,7 @@ export function VirtualizedTripsList({
         disabled ? 'pointer-events-none opacity-60' : ''
       }`}
     >
-      <div
-        className="relative w-full"
-        style={{ height: `${virtualizer.getTotalSize()}px` }}
-      >
+      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map((vRow) => {
           const row = rows[vRow.index]
           if (!row) return null

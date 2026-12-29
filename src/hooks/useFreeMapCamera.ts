@@ -1,5 +1,13 @@
 import { useEffect } from 'react'
-import { clamp, clampLat, latToWorldY, lngToWorldX, MAX_ZOOM, MIN_ZOOM, TILE_SIZE } from '../lib/camera'
+import {
+  clamp,
+  clampLat,
+  latToWorldY,
+  lngToWorldX,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  TILE_SIZE,
+} from '../lib/camera'
 
 export interface FreeCameraPose {
   lat: number

@@ -80,7 +80,15 @@ export function ExploreMapPage() {
       mapHandleRef.current?.fitAll(allBBox)
     }
     paintExplorer()
-  }, [allBBox, state.mapLayer, labelsOn, state.showWeather, state.showTourism, state.view3D, paintExplorer])
+  }, [
+    allBBox,
+    state.mapLayer,
+    labelsOn,
+    state.showWeather,
+    state.showTourism,
+    state.view3D,
+    paintExplorer,
+  ])
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-zinc-950">
@@ -113,7 +121,8 @@ export function ExploreMapPage() {
             {state.title}
             {exploreLegs.length > 0 ? (
               <span className="ml-2 font-mono text-[11.5px] font-normal text-zinc-400 tabular-nums">
-                {exploreLegs.length} trips · {formatKm(showAllLegs ? state.grandTotalKm : state.totalKm)}
+                {exploreLegs.length} trips ·{' '}
+                {formatKm(showAllLegs ? state.grandTotalKm : state.totalKm)}
               </span>
             ) : null}
           </div>
@@ -145,7 +154,12 @@ export function ExploreMapPage() {
             </button>
           </div>
 
-          <MapThemePicker mapLayer={state.mapLayer} disabled={false} side="bottom" onChange={state.setMapLayer} />
+          <MapThemePicker
+            mapLayer={state.mapLayer}
+            disabled={false}
+            side="bottom"
+            onChange={state.setMapLayer}
+          />
 
           <Button
             variant={labelsOn && activeTheme.supportsLabelsOverlay ? 'secondary' : 'outline'}

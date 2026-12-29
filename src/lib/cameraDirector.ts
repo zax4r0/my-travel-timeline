@@ -1,4 +1,12 @@
-import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, MAX_ZOOM, MIN_ZOOM, TILE_SIZE } from './camera'
+import {
+  clamp,
+  fitBBoxTarget,
+  latToWorldY,
+  lngToWorldX,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  TILE_SIZE,
+} from './camera'
 import { planSmartLegCamera } from './cameraZoomPlanner'
 import { cinemaEase, sampleAtProgress } from './geometry'
 import type { CameraTarget, CompiledLeg, ZoomKeyframe } from './types'
@@ -40,7 +48,7 @@ function normXToLng(nx: number): number {
 }
 function wrapNormXNear(x: number, ref: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((x - ref + 0.5) % 1) + 1) % 1 - 0.5)
+  return ref + (((((x - ref + 0.5) % 1) + 1) % 1) - 0.5)
 }
 
 function findLegIndex(legs: CompiledLeg[], t: number): number {
@@ -114,12 +122,18 @@ export function computeTrackSignature(
   }
   for (let i = 0; i < manualKeyframes.length; i++) {
     const kf = manualKeyframes[i]
-    h = Math.imul(h ^ Math.round(kf.u * 1000) ^ Math.round(kf.zoom * 1000) ^ kf.legId.length, 16777619)
+    h = Math.imul(
+      h ^ Math.round(kf.u * 1000) ^ Math.round(kf.zoom * 1000) ^ kf.legId.length,
+      16777619,
+    )
   }
   return `${legs.length}|${manualKeyframes.length}|${overviewMode ? 1 : 0}|${Math.round(vw)}x${Math.round(vh)}|${h >>> 0}`
 }
 
-function sampleTipAtTime(legs: CompiledLeg[], t: number): { legIdx: number; lat: number; lng: number } {
+function sampleTipAtTime(
+  legs: CompiledLeg[],
+  t: number,
+): { legIdx: number; lat: number; lng: number } {
   const idx = findLegIndex(legs, t)
   const leg = legs[idx]
   if (!leg || leg.dense.length === 0) return { legIdx: idx, lat: 20, lng: 0 }
@@ -168,7 +182,13 @@ export function precomputeCameraTrack(
     // In Map View (overviewMode), keep normal drives/flights calm while letting loops zoom in closer
     const chordKm =
       leg.dense.length >= 2
-        ? Math.max(0.15, Math.hypot((leg.dense[leg.dense.length - 1][0] - leg.dense[0][0]) * 111, (leg.dense[leg.dense.length - 1][1] - leg.dense[0][1]) * 100))
+        ? Math.max(
+            0.15,
+            Math.hypot(
+              (leg.dense[leg.dense.length - 1][0] - leg.dense[0][0]) * 111,
+              (leg.dense[leg.dense.length - 1][1] - leg.dense[0][1]) * 100,
+            ),
+          )
         : Math.max(0.15, leg.km)
     const isLoop =
       leg.patternHint === 'closed-loops' ||
@@ -239,9 +259,11 @@ export function precomputeCameraTrack(
       const rampWin = 0.2
       let closeAmt = 0
       if (u <= holdWin) closeAmt = 1
-      else if (u < holdWin + rampWin) closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((u - holdWin) / rampWin)))
+      else if (u < holdWin + rampWin)
+        closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((u - holdWin) / rampWin)))
       else if (u >= 1 - holdWin) closeAmt = 1
-      else if (u > 1 - holdWin - rampWin) closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((1 - holdWin - u) / rampWin)))
+      else if (u > 1 - holdWin - rampWin)
+        closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((1 - holdWin - u) / rampWin)))
 
       if (closeAmt > 0) {
         const targetCloseZ = Math.min(13.0, Math.max(11.4, kf.zoom + 4.8))
@@ -261,7 +283,13 @@ export function precomputeCameraTrack(
     for (let i = 0; i < legs.length; i++) legMap.set(legs[i].id, legs[i])
     const resolved = safeManual
       .map((kf) => {
-        if (!kf || typeof kf.legId !== 'string' || !Number.isFinite(kf.zoom) || !Number.isFinite(kf.u)) return null
+        if (
+          !kf ||
+          typeof kf.legId !== 'string' ||
+          !Number.isFinite(kf.zoom) ||
+          !Number.isFinite(kf.u)
+        )
+          return null
         const leg = legMap.get(kf.legId)
         if (!leg || leg.duration <= 0) return null
         const tKf = leg.startTime + clamp(kf.u, 0, 1) * leg.duration

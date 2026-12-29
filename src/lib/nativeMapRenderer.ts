@@ -72,7 +72,7 @@ function ensureScratch(pointCount: number): Float32Array {
 
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 
 function strokeBuffer(
@@ -178,10 +178,19 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       }
       if (using3D && atmosphere) {
         const [sp, su, au, wi] = atmosphere.current.season
-        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.16})`; ctx.fillRect(0, 0, width, height) }
-        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.12})`; ctx.fillRect(0, 0, width, height) }
-        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`; ctx.fillRect(0, 0, width, height) }
-        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        if (wi > 0.25) {
+          ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.16})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (au > 0.25) {
+          ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.12})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (sp > 0.35) {
+          ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (su > 0.35) {
+          ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`
+          ctx.fillRect(0, 0, width, height)
+        }
         if (atmosphere.current.goldenHour > 0.2) {
           ctx.fillStyle = `rgba(251, 146, 60, ${atmosphere.current.goldenHour * 0.12})`
           ctx.fillRect(0, 0, width, height)
@@ -195,7 +204,20 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
       const drawRaster = theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35)
       if (drawRaster) {
-        drawRasterLayer(ctx, theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming, dpr)
+        drawRasterLayer(
+          ctx,
+          theme.tileSource!,
+          tileCache,
+          camZoom,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+          1,
+          isFastZooming,
+          dpr,
+        )
         if (theme.canvasTint) {
           ctx.fillStyle = theme.canvasTint
           ctx.fillRect(0, 0, width, height)
@@ -214,10 +236,19 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       // Universal seasonal tint, storm wetness & exact-UTC day/golden-hour/night illumination for EVERY map type!
       if (atmosphere) {
         const [sp, su, au, wi] = atmosphere.current.season
-        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.18})`; ctx.fillRect(0, 0, width, height) }
-        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.14})`; ctx.fillRect(0, 0, width, height) }
-        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`; ctx.fillRect(0, 0, width, height) }
-        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        if (wi > 0.25) {
+          ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.18})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (au > 0.25) {
+          ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.14})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (sp > 0.35) {
+          ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`
+          ctx.fillRect(0, 0, width, height)
+        } else if (su > 0.35) {
+          ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`
+          ctx.fillRect(0, 0, width, height)
+        }
         if (atmosphere.current.wetness > 0.08) {
           ctx.fillStyle = `rgba(15, 23, 42, ${atmosphere.current.wetness * 0.22})`
           ctx.fillRect(0, 0, width, height)
@@ -232,10 +263,37 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
         }
       }
       if (labelsOn && theme.supportsLabelsOverlay && drawRaster && finaleAlpha < 0.5) {
-        drawRasterLayer(ctx, 'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 0.65 * (1 - finaleAlpha), isFastZooming, dpr)
+        drawRasterLayer(
+          ctx,
+          'esri-labels',
+          tileCache,
+          camZoom,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+          0.65 * (1 - finaleAlpha),
+          isFastZooming,
+          dpr,
+        )
       }
       if (finaleAlpha < 0.45) {
-        drawMonumentBuildings2D(ctx, camLat, camLng, camZoom, scale, cx, cy, centerWX, centerWY, width, height, mapLayer, 1 - finaleAlpha)
+        drawMonumentBuildings2D(
+          ctx,
+          camLat,
+          camLng,
+          camZoom,
+          scale,
+          cx,
+          cy,
+          centerWX,
+          centerWY,
+          width,
+          height,
+          mapLayer,
+          1 - finaleAlpha,
+        )
       }
     }
     if (atmosphere && finaleAlpha < 0.9) {
@@ -412,13 +470,38 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     getHudTopMargin(height, hudOverlay),
   )
   if (showTourism && spotsMap.size > 0 && finaleAlpha < 0.4) {
-    drawTouristSpotMarkers(ctx, Array.from(spotsMap.values()), camLng, scale, cx, cy, centerWX, centerWY, width, height, activeProject3D)
+    drawTouristSpotMarkers(
+      ctx,
+      Array.from(spotsMap.values()),
+      camLng,
+      scale,
+      cx,
+      cy,
+      centerWX,
+      centerWY,
+      width,
+      height,
+      activeProject3D,
+    )
   }
 
   if (isFinished && finaleAlpha > 0.05) {
     drawOutroClusterInsets(
-      ctx, outroClusters, selectedOutroClusters, outroStyle,
-      camLng, scale, cx, cy, centerWX, centerWY, width, height, finaleAlpha, legs, tileCache,
+      ctx,
+      outroClusters,
+      selectedOutroClusters,
+      outroStyle,
+      camLng,
+      scale,
+      cx,
+      cy,
+      centerWX,
+      centerWY,
+      width,
+      height,
+      finaleAlpha,
+      legs,
+      tileCache,
     )
   }
 

@@ -58,7 +58,8 @@
 
 /* Subtle neutral zinc studio backdrop */
 .stage-bg {
-  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.03), transparent 55%), #09090b;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.03), transparent 55%), #09090b;
 }
 
 /* Responsive reel frame scaling across phone, laptop, desktop & ultrawide viewports */
@@ -82,9 +83,15 @@
   }
 }
 
-.reel-frame.ratio-9-16 { aspect-ratio: 9 / 16; }
-.reel-frame.ratio-4-5 { aspect-ratio: 4 / 5; }
-.reel-frame.ratio-1-1 { aspect-ratio: 1 / 1; }
+.reel-frame.ratio-9-16 {
+  aspect-ratio: 9 / 16;
+}
+.reel-frame.ratio-4-5 {
+  aspect-ratio: 4 / 5;
+}
+.reel-frame.ratio-1-1 {
+  aspect-ratio: 1 / 1;
+}
 
 .clean-mode .reel-frame {
   height: calc(100dvh - 20px);
@@ -163,7 +170,9 @@
 }
 
 .hud-distance-shadow {
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.95);
+  text-shadow:
+    0 2px 16px rgba(0, 0, 0, 0.9),
+    0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 .hud-text-shadow {

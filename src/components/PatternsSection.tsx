@@ -53,9 +53,16 @@ export const PatternsSection = memo(function PatternsSection({
         <span className="inline-flex items-center gap-2">
           <Repeat className="h-4 w-4 text-zinc-400" />
           <span>Repeated Patterns</span>
-          <Badge variant="secondary" className="font-mono tabular-nums">{patterns.length}</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">
+            {patterns.length}
+          </Badge>
         </span>
-        <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform duration-200', open ? '' : '-rotate-90')} />
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 text-zinc-500 transition-transform duration-200',
+            open ? '' : '-rotate-90',
+          )}
+        />
       </button>
 
       <CollapsibleBody open={open}>
@@ -89,7 +96,11 @@ export const PatternsSection = memo(function PatternsSection({
           </div>
 
           {patterns.length > 3 ? (
-            <SearchInput value={query} onChange={setQuery} placeholder="Search repeated routes..." />
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Search repeated routes..."
+            />
           ) : null}
 
           <div className="panel-scroll flex max-h-60 flex-col gap-2 overflow-y-auto">
@@ -106,11 +117,16 @@ export const PatternsSection = memo(function PatternsSection({
                   className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2.5"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] leading-5 font-medium text-zinc-100" title={p.label}>
+                    <div
+                      className="truncate text-[12.5px] leading-5 font-medium text-zinc-100"
+                      title={p.label}
+                    >
                       {p.label}
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-[11px] leading-4 text-zinc-500 tabular-nums">
-                      <Badge variant="outline" className="font-mono">{p.legs.length}×</Badge>
+                      <Badge variant="outline" className="font-mono">
+                        {p.legs.length}×
+                      </Badge>
                       <span className="font-mono">{formatKm(p.totalKm)}</span>
                       <span>·</span>
                       <span className="truncate">{p.sourceNote}</span>

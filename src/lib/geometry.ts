@@ -18,12 +18,7 @@ export function isValidContinuousLatLng(lat: number, lng: number): boolean {
 
 /** Strictly validate a latitude/longitude pair so NaN/Infinity never enters geometry. */
 export function isValidLatLng(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    Math.abs(lat) <= 90 &&
-    Math.abs(lng) <= 180
-  )
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
 }
 
 /** Unwrap longitude delta into [-180, 180] in O(1) so lines never slash across the globe. */
@@ -37,12 +32,7 @@ export function unwrapDeltaLng(dlng: number): number {
 
 /** Haversine distance in kilometers with explicit clamping and antimeridian handling. */
 export function haversineKm(a: LatLngTuple, b: LatLngTuple): number {
-  if (
-    !a ||
-    !b ||
-    !isValidContinuousLatLng(a[0], a[1]) ||
-    !isValidContinuousLatLng(b[0], b[1])
-  ) {
+  if (!a || !b || !isValidContinuousLatLng(a[0], a[1]) || !isValidContinuousLatLng(b[0], b[1])) {
     return 0
   }
   const dLat = (b[0] - a[0]) * DEG_TO_RAD
@@ -50,8 +40,7 @@ export function haversineKm(a: LatLngTuple, b: LatLngTuple): number {
   const sinLat = Math.sin(dLat / 2)
   const sinLon = Math.sin(dLon / 2)
   const h =
-    sinLat * sinLat +
-    Math.cos(a[0] * DEG_TO_RAD) * Math.cos(b[0] * DEG_TO_RAD) * sinLon * sinLon
+    sinLat * sinLat + Math.cos(a[0] * DEG_TO_RAD) * Math.cos(b[0] * DEG_TO_RAD) * sinLon * sinLon
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.max(0, Math.sqrt(h))))
 }
 
@@ -81,11 +70,7 @@ export function sanitizeAndDedupe(points: LatLngTuple[]): LatLngTuple[] {
  * Spherical Linear Interpolation (SLERP) great-circle points between p1 and p2.
  * Guards zero angular distance and antipodal points with a clean linear fallback.
  */
-export function interpolateSLERP(
-  p1: LatLngTuple,
-  p2: LatLngTuple,
-  steps: number,
-): LatLngTuple[] {
+export function interpolateSLERP(p1: LatLngTuple, p2: LatLngTuple, steps: number): LatLngTuple[] {
   if (!isValidContinuousLatLng(p1[0], p1[1]) || !isValidContinuousLatLng(p2[0], p2[1])) {
     return []
   }
@@ -141,11 +126,7 @@ export function interpolateSLERP(
  * smooth parabolic lift (`sin(pi * t)`) perpendicular to the flight chord so short
  * and medium flights also sweep in a visually striking arc rather than a flat line.
  */
-export function buildFlightArc(
-  p1: LatLngTuple,
-  p2: LatLngTuple,
-  steps: number,
-): LatLngTuple[] {
+export function buildFlightArc(p1: LatLngTuple, p2: LatLngTuple, steps: number): LatLngTuple[] {
   const base = interpolateSLERP(p1, p2, steps)
   if (base.length < 3) return base
 
@@ -172,10 +153,7 @@ export function buildFlightArc(
   return base.map((pt, i) => {
     const t = i / n
     const bow = Math.sin(Math.PI * t) * liftDeg
-    return [
-      Math.max(-82, Math.min(82, pt[0] + ny * bow)),
-      pt[1] + (nx * bow) / cosLat,
-    ]
+    return [Math.max(-82, Math.min(82, pt[0] + ny * bow)), pt[1] + (nx * bow) / cosLat]
   })
 }
 
@@ -196,7 +174,7 @@ export function buildFannedCurve(
   if (nSteps <= 0) return [[p1[0], p1[1]]]
 
   const dlng = unwrapDeltaLng(p2[1] - p1[1])
-  const avgLatRad = ((p1[0] + p2[0]) * 0.5) * DEG_TO_RAD
+  const avgLatRad = (p1[0] + p2[0]) * 0.5 * DEG_TO_RAD
   const cosLat = Math.max(0.15, Math.cos(avgLatRad))
 
   const dx = dlng * cosLat

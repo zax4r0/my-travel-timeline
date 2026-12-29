@@ -22,7 +22,15 @@ import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
 import { EXPORT_PRESET_BY_ID } from '../lib/reelRecorder'
-import type { AspectRatio, CompiledLeg, ExportPreset, MapLayer, QuickFilter, SpeedKeyframe, ZoomKeyframe } from '../lib/types'
+import type {
+  AspectRatio,
+  CompiledLeg,
+  ExportPreset,
+  MapLayer,
+  QuickFilter,
+  SpeedKeyframe,
+  ZoomKeyframe,
+} from '../lib/types'
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
@@ -171,7 +179,9 @@ export function ControlsBar({
       inert={cleanMode || undefined}
       className={cn(
         'z-[450] flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        fullScreen ? 'fixed bottom-4 left-1/2 w-[min(94vw,840px)] -translate-x-1/2' : 'w-[min(100%,840px)]',
+        fullScreen
+          ? 'fixed bottom-4 left-1/2 w-[min(94vw,840px)] -translate-x-1/2'
+          : 'w-[min(100%,840px)]',
         cleanMode ? 'pointer-events-none translate-y-4 opacity-0' : 'opacity-100',
       )}
     >
@@ -191,12 +201,17 @@ export function ControlsBar({
           aria-label="Timeline scrubber"
           aria-valuemin={0}
           aria-valuemax={Math.max(0, Math.round(totalDuration))}
-          aria-valuenow={Math.min(Math.max(0, Math.round(totalDuration)), Math.max(0, Math.round(sliderValue)))}
+          aria-valuenow={Math.min(
+            Math.max(0, Math.round(totalDuration)),
+            Math.max(0, Math.round(sliderValue)),
+          )}
           aria-disabled={totalDuration <= 0 || isRecording || undefined}
           className="relative flex-1 cursor-pointer touch-none rounded-sm py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
           onKeyDown={(e) => {
             if (totalDuration <= 0 || isRecording) return
-            const step = e.shiftKey ? Math.max(5, totalDuration * 0.1) : Math.max(1, totalDuration * 0.02)
+            const step = e.shiftKey
+              ? Math.max(5, totalDuration * 0.1)
+              : Math.max(1, totalDuration * 0.02)
             let next: number | null = null
             if (e.key === 'ArrowRight') {
               next = Math.min(totalDuration, getCurrentSliderTime() + step)
@@ -394,7 +409,9 @@ export function ControlsBar({
                 onClick={() => onQuickFilterChange(qf.key)}
                 className={cn(
                   'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors duration-150',
-                  quickFilter === qf.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+                  quickFilter === qf.key
+                    ? 'bg-zinc-100 text-zinc-950'
+                    : 'text-zinc-400 hover:text-zinc-100',
                 )}
               >
                 {qf.label}
@@ -408,7 +425,11 @@ export function ControlsBar({
             variant={isRecording ? 'destructive' : 'outline'}
             size="xs"
             disabled={!isRecording && (preloadingAssets || isPlaying)}
-            title={isRecording ? 'Finish & save recording' : `Record & export ${exportShortLabel} Reel video`}
+            title={
+              isRecording
+                ? 'Finish & save recording'
+                : `Record & export ${exportShortLabel} Reel video`
+            }
             onClick={isRecording ? onCancelRecord : onStartRecord}
             className="min-w-[88px]"
           >
@@ -429,7 +450,9 @@ export function ControlsBar({
             className="w-[68px]"
           >
             <Maximize2 className="h-3 w-3 text-zinc-400" />
-            <span className="font-mono tabular-nums">{aspectRatio === 'full' ? 'Full' : aspectRatio}</span>
+            <span className="font-mono tabular-nums">
+              {aspectRatio === 'full' ? 'Full' : aspectRatio}
+            </span>
           </Button>
 
           {/* Kept mounted permanently with disabled state so toggling map themes causes 0 layout shift */}
@@ -455,11 +478,19 @@ export function ControlsBar({
             size="xs"
             disabled={isRecording}
             aria-pressed={freePan}
-            title={freePan ? 'Lock camera back to timeline' : 'Unlock camera to pan & zoom freely with mouse'}
+            title={
+              freePan
+                ? 'Lock camera back to timeline'
+                : 'Unlock camera to pan & zoom freely with mouse'
+            }
             onClick={onToggleFreePan}
             className="w-[82px]"
           >
-            {freePan ? <Unlock className="h-3 w-3 text-amber-300" /> : <Lock className="h-3 w-3 text-zinc-400" />}
+            {freePan ? (
+              <Unlock className="h-3 w-3 text-amber-300" />
+            ) : (
+              <Lock className="h-3 w-3 text-zinc-400" />
+            )}
             <span>{freePan ? 'Free' : 'Unlock'}</span>
           </Button>
 
@@ -468,10 +499,16 @@ export function ControlsBar({
             size="xs"
             disabled={isRecording}
             aria-pressed={overviewMode}
-            title={overviewMode ? 'Zoomed-Out Map View active — click for full dynamic zoom' : 'Zoomed-Out Map View — stays calm & never zooms in too deep'}
+            title={
+              overviewMode
+                ? 'Zoomed-Out Map View active — click for full dynamic zoom'
+                : 'Zoomed-Out Map View — stays calm & never zooms in too deep'
+            }
             onClick={onToggleOverviewMode}
           >
-            <Minimize2 className={cn('h-3 w-3', overviewMode ? 'text-cyan-300' : 'text-zinc-400')} />
+            <Minimize2
+              className={cn('h-3 w-3', overviewMode ? 'text-cyan-300' : 'text-zinc-400')}
+            />
             <span>{overviewMode ? 'Map View' : 'Zoom Out'}</span>
           </Button>
 
@@ -483,21 +520,43 @@ export function ControlsBar({
             title="Manual Zoom Keyframes — zoom with mouse, save key points, auto-stabilized"
             onClick={onToggleKeyframeMode}
           >
-            <KeyRound className={cn('h-3 w-3', keyframeMode || zoomKeyframes.length > 0 ? 'text-amber-300' : 'text-zinc-400')} />
+            <KeyRound
+              className={cn(
+                'h-3 w-3',
+                keyframeMode || zoomKeyframes.length > 0 ? 'text-amber-300' : 'text-zinc-400',
+              )}
+            />
             <span>{zoomKeyframes.length > 0 ? `KF (${zoomKeyframes.length})` : 'Keyframe'}</span>
           </Button>
 
           {onToggleSpeedRecMode ? (
             <Button
-              variant={speedRecMode ? 'destructive' : speedKeyframes.length > 0 ? 'secondary' : 'outline'}
+              variant={
+                speedRecMode ? 'destructive' : speedKeyframes.length > 0 ? 'secondary' : 'outline'
+              }
               size="xs"
               disabled={isRecording || visibleLegs.length === 0}
               aria-pressed={speedRecMode}
               title="Record Speed Keyframes — click any speed (0.25×–9×) while playing to record ramps for offline render"
               onClick={onToggleSpeedRecMode}
             >
-              <span className={cn('h-2 w-2 rounded-full', speedRecMode ? 'animate-pulse bg-white' : speedKeyframes.length > 0 ? 'bg-cyan-400' : 'bg-zinc-500')} />
-              <span>{speedRecMode ? 'Rec Spd' : speedKeyframes.length > 0 ? `Spd (${speedKeyframes.length})` : 'Rec Spd'}</span>
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  speedRecMode
+                    ? 'animate-pulse bg-white'
+                    : speedKeyframes.length > 0
+                      ? 'bg-cyan-400'
+                      : 'bg-zinc-500',
+                )}
+              />
+              <span>
+                {speedRecMode
+                  ? 'Rec Spd'
+                  : speedKeyframes.length > 0
+                    ? `Spd (${speedKeyframes.length})`
+                    : 'Rec Spd'}
+              </span>
             </Button>
           ) : null}
 
@@ -515,7 +574,11 @@ export function ControlsBar({
 
           <Link
             to="/explore"
-            title={isRecording ? 'Finish recording before opening Explore' : 'Open Full-Screen Free Explorer'}
+            title={
+              isRecording
+                ? 'Finish recording before opening Explore'
+                : 'Open Full-Screen Free Explorer'
+            }
             aria-disabled={isRecording || undefined}
             tabIndex={isRecording ? -1 : undefined}
             onClick={(e) => {
@@ -530,7 +593,13 @@ export function ControlsBar({
             <span>Explore</span>
           </Link>
 
-          <Button variant="outline" size="xs" title="Hide UI (H)" onClick={onToggleClean} className="w-[74px]">
+          <Button
+            variant="outline"
+            size="xs"
+            title="Hide UI (H)"
+            onClick={onToggleClean}
+            className="w-[74px]"
+          >
             <EyeOff className="h-3.5 w-3.5 text-zinc-400" />
             <span>Clean</span>
           </Button>
@@ -557,7 +626,12 @@ export function ControlsBar({
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
             {zoomKeyframes.length > 0 ? (
-              <Button variant="outline" size="xs" title="Clear all manual keyframes" onClick={onClearKeyframes}>
+              <Button
+                variant="outline"
+                size="xs"
+                title="Clear all manual keyframes"
+                onClick={onClearKeyframes}
+              >
                 <Trash2 className="h-3 w-3 text-red-300" />
                 <span>Clear</span>
               </Button>

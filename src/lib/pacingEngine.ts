@@ -202,15 +202,33 @@ export function computeSmartSuggestion(
   }
 
   const majorAnchors = allLegs
-    .filter((l) => l && (l.mode === 'FLYING' || safeKm(l.km) >= 120) && Array.isArray(l.coords) && l.coords.length >= 2)
+    .filter(
+      (l) =>
+        l &&
+        (l.mode === 'FLYING' || safeKm(l.km) >= 120) &&
+        Array.isArray(l.coords) &&
+        l.coords.length >= 2,
+    )
     .flatMap((l) => [l.coords[0], l.coords[l.coords.length - 1]])
     .filter((pt) => pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))
 
-  const candidates: Array<{ leg: TravelLeg; index: number; baseScore: number; corridorKey: string; isAirport: boolean }> = []
+  const candidates: Array<{
+    leg: TravelLeg
+    index: number
+    baseScore: number
+    corridorKey: string
+    isAirport: boolean
+  }> = []
 
   allLegs.forEach((leg, index) => {
     // Edge-case guard: skip null entries, duplicate IDs, or legs with invalid coordinates
-    if (!leg || !leg.id || mustKeepIds.has(leg.id) || !Array.isArray(leg.coords) || leg.coords.length === 0) {
+    if (
+      !leg ||
+      !leg.id ||
+      mustKeepIds.has(leg.id) ||
+      !Array.isArray(leg.coords) ||
+      leg.coords.length === 0
+    ) {
       return
     }
     const km = safeKm(leg.km)

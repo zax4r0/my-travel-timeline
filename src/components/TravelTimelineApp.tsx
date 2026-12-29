@@ -14,7 +14,12 @@ import { TravelMap, type TravelMapHandle } from './TravelMap'
 import { Button } from './ui/primitives'
 
 const RATIO_CYCLE: AspectRatio[] = ['9:16', '4:5', '1:1', 'full']
-const RATIO_CLASS_MAP: Record<AspectRatio, string> = { '9:16': 'ratio-9-16', '4:5': 'ratio-4-5', '1:1': 'ratio-1-1', full: '' }
+const RATIO_CLASS_MAP: Record<AspectRatio, string> = {
+  '9:16': 'ratio-9-16',
+  '4:5': 'ratio-4-5',
+  '1:1': 'ratio-1-1',
+  full: '',
+}
 
 /**
  * Top-level Travel Timeline & Reel Studio shell (shadcn/ui + WebGL2 GPU).
@@ -60,7 +65,10 @@ export function TravelTimelineApp() {
   }, [state.title])
 
   const handleToggleClean = useCallback(() => {
-    setCleanMode((prev) => { if (!prev) showToast('Clean mode · Press H or double-tap map to restore'); return !prev })
+    setCleanMode((prev) => {
+      if (!prev) showToast('Clean mode · Press H or double-tap map to restore')
+      return !prev
+    })
   }, [showToast])
 
   const playback = useTimelinePlayback({
@@ -104,11 +112,14 @@ export function TravelTimelineApp() {
   const activeFont = HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist
 
   const handleCycleAspect = useCallback(() => {
-    state.setAspectRatio(RATIO_CYCLE[(RATIO_CYCLE.indexOf(state.aspectRatio) + 1) % RATIO_CYCLE.length])
+    state.setAspectRatio(
+      RATIO_CYCLE[(RATIO_CYCLE.indexOf(state.aspectRatio) + 1) % RATIO_CYCLE.length],
+    )
   }, [state])
 
   const handleStageDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault(); setStageDragging(false)
+    e.preventDefault()
+    setStageDragging(false)
     if (isLocked) return
     const file = e.dataTransfer.files?.[0]
     if (file) state.importFile(file, 'replace', playback.resetPlaybackStart)
@@ -143,7 +154,10 @@ export function TravelTimelineApp() {
       >
         <div
           aria-label="Animated Travel Map Stage"
-          className={cn('reel-frame relative overflow-hidden bg-[#070d15]', RATIO_CLASS_MAP[state.aspectRatio])}
+          className={cn(
+            'reel-frame relative overflow-hidden bg-[#070d15]',
+            RATIO_CLASS_MAP[state.aspectRatio],
+          )}
           onDragOver={(e) => {
             e.preventDefault()
             if (!isLocked) setStageDragging(true)
@@ -208,7 +222,12 @@ export function TravelTimelineApp() {
                       : `${playback.renderProgress?.fps ?? 60}fps`}
                   </span>
                 </div>
-                <Button variant="destructive" size="xs" onClick={playback.handleCancelRecordReel} className="w-full">
+                <Button
+                  variant="destructive"
+                  size="xs"
+                  onClick={playback.handleCancelRecordReel}
+                  className="w-full"
+                >
                   <Square className="h-3 w-3 fill-current" />
                   <span>Cancel Render</span>
                 </Button>
@@ -225,7 +244,10 @@ export function TravelTimelineApp() {
               </div>
             ) : null}
 
-            {vectorFallback && state.mapLayer !== 'vector' && !cleanMode && !playback.isRecording ? (
+            {vectorFallback &&
+            state.mapLayer !== 'vector' &&
+            !cleanMode &&
+            !playback.isRecording ? (
               <Button
                 variant="outline"
                 size="xs"
@@ -339,7 +361,10 @@ export function TravelTimelineApp() {
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
-                  if (file) { state.importFile(file, 'replace', playback.resetPlaybackStart); e.target.value = '' }
+                  if (file) {
+                    state.importFile(file, 'replace', playback.resetPlaybackStart)
+                    e.target.value = ''
+                  }
                 }}
               />
             </div>
@@ -383,9 +408,22 @@ export function TravelTimelineApp() {
           speedRecMode={speedRecMode}
           zoomKeyframes={state.zoomKeyframes ?? []}
           speedKeyframes={state.speedKeyframes ?? []}
-          onTogglePlay={() => { setFreePan(false); setKeyframeMode(false); playback.handleTogglePlay() }}
-          onReplay={() => { setFreePan(false); setKeyframeMode(false); playback.handleReplay() }}
-          onStartRecord={() => { setFreePan(false); setKeyframeMode(false); setSpeedRecMode(false); playback.handleStartRecordReel() }}
+          onTogglePlay={() => {
+            setFreePan(false)
+            setKeyframeMode(false)
+            playback.handleTogglePlay()
+          }}
+          onReplay={() => {
+            setFreePan(false)
+            setKeyframeMode(false)
+            playback.handleReplay()
+          }}
+          onStartRecord={() => {
+            setFreePan(false)
+            setKeyframeMode(false)
+            setSpeedRecMode(false)
+            playback.handleStartRecordReel()
+          }}
           onCancelRecord={playback.handleCancelRecordReel}
           onSpeedChange={(nextSpeed) => {
             playback.setSpeed(nextSpeed)
@@ -401,7 +439,10 @@ export function TravelTimelineApp() {
           }}
           onMapLayerChange={state.setMapLayer}
           onCycleAspect={handleCycleAspect}
-          onQuickFilterChange={(qf) => { state.setQuickFilter(qf); playback.resetPlaybackStart() }}
+          onQuickFilterChange={(qf) => {
+            state.setQuickFilter(qf)
+            playback.resetPlaybackStart()
+          }}
           onToggleLabels={() => setLabelsOn((v) => !v)}
           onToggleClean={handleToggleClean}
           onToggleFreePan={() => {
@@ -409,14 +450,22 @@ export function TravelTimelineApp() {
             setFreePan((prev) => {
               const next = !prev
               if (next && playback.isPlaying) playback.handleTogglePlay()
-              showToast(next ? 'Camera unlocked — scroll to zoom, drag to pan' : 'Camera locked back to timeline')
+              showToast(
+                next
+                  ? 'Camera unlocked — scroll to zoom, drag to pan'
+                  : 'Camera locked back to timeline',
+              )
               return next
             })
           }}
           onToggleOverviewMode={() => {
             state.setOverviewMode((prev) => {
               const next = !prev
-              showToast(next ? 'Zoomed-Out Map View ON — gentle overview zoom' : 'Dynamic close-up zoom restored')
+              showToast(
+                next
+                  ? 'Zoomed-Out Map View ON — gentle overview zoom'
+                  : 'Dynamic close-up zoom restored',
+              )
               return next
             })
           }}
@@ -452,7 +501,9 @@ export function TravelTimelineApp() {
                 showToast('Speed recording ON — tap speeds while playing to record ramps')
               } else {
                 const count = (state.speedKeyframes ?? []).length
-                showToast(`Saved ${count} speed keyframe${count === 1 ? '' : 's'} for offline render`)
+                showToast(
+                  `Saved ${count} speed keyframe${count === 1 ? '' : 's'} for offline render`,
+                )
               }
               return next
             })
@@ -469,7 +520,9 @@ export function TravelTimelineApp() {
             const roundedZ = Math.round(z * 100) / 100
             const roundedU = Math.round(pos.u * 1000) / 1000
             state.setZoomKeyframes((prev) => {
-              const filtered = prev.filter((k) => !(k.legId === pos.legId && Math.abs(k.u - roundedU) < 0.12))
+              const filtered = prev.filter(
+                (k) => !(k.legId === pos.legId && Math.abs(k.u - roundedU) < 0.12),
+              )
               return [...filtered, { legId: pos.legId, u: roundedU, zoom: roundedZ }]
             })
             showToast(`Saved zoom z=${roundedZ.toFixed(1)} at ${pos.label}`)
@@ -550,7 +603,12 @@ export function TravelTimelineApp() {
         onImportFile={(file, mode) => state.importFile(file, mode, playback.resetPlaybackStart)}
         onExportTimeline={state.exportTimeline}
         uploadStatus={state.uploadStatus}
-        onResetSaved={() => state.resetSavedData((nextTitle) => { if (titleElRef.current) titleElRef.current.textContent = nextTitle; playback.stopPlayback() })}
+        onResetSaved={() =>
+          state.resetSavedData((nextTitle) => {
+            if (titleElRef.current) titleElRef.current.textContent = nextTitle
+            playback.stopPlayback()
+          })
+        }
         visibleCount={state.compiled.length}
         totalYearCount={state.totalYearCount}
         totalKm={state.totalKm}

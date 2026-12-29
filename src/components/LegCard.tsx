@@ -1,5 +1,18 @@
 import { memo, type CSSProperties } from 'react'
-import { Bike, Bus, Car, Clock, CloudSun, Compass, Footprints, Plane, Play, RotateCcw, Ship, TrainFront } from 'lucide-react'
+import {
+  Bike,
+  Bus,
+  Car,
+  Clock,
+  CloudSun,
+  Compass,
+  Footprints,
+  Plane,
+  Play,
+  RotateCcw,
+  Ship,
+  TrainFront,
+} from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { inferTransportType } from '../lib/transportTracker'
@@ -8,15 +21,22 @@ import { Badge, Switch } from './ui/primitives'
 
 function TransportIcon({ type }: { type: TransportType }) {
   switch (type) {
-    case 'flight': return <Plane className="h-3.5 w-3.5" />
-    case 'bus': return <Bus className="h-3.5 w-3.5" />
-    case 'train': return <TrainFront className="h-3.5 w-3.5" />
+    case 'flight':
+      return <Plane className="h-3.5 w-3.5" />
+    case 'bus':
+      return <Bus className="h-3.5 w-3.5" />
+    case 'train':
+      return <TrainFront className="h-3.5 w-3.5" />
     case 'bike':
-    case 'motorcycle': return <Bike className="h-3.5 w-3.5" />
-    case 'ferry': return <Ship className="h-3.5 w-3.5" />
+    case 'motorcycle':
+      return <Bike className="h-3.5 w-3.5" />
+    case 'ferry':
+      return <Ship className="h-3.5 w-3.5" />
     case 'walk':
-    case 'run': return <Footprints className="h-3.5 w-3.5" />
-    default: return <Car className="h-3.5 w-3.5" />
+    case 'run':
+      return <Footprints className="h-3.5 w-3.5" />
+    default:
+      return <Car className="h-3.5 w-3.5" />
   }
 }
 

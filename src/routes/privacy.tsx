@@ -66,12 +66,12 @@ function PrivacyRoute() {
           browser memory.
         </p>
         <p>
-          <strong>Important transparency notice:</strong> The Service is{' '}
-          <em>local-first</em>, <strong>not 100% offline</strong>. To display base maps, place
-          names, realistic driving roads, zoomed-in building footprints, and optional weather or
-          landmarks, your browser makes direct HTTPS requests to independent third-party APIs
-          listed in Section 4. Those requests go straight from your device to the third-party
-          provider and are governed by that provider&apos;s privacy policy.
+          <strong>Important transparency notice:</strong> The Service is <em>local-first</em>,{' '}
+          <strong>not 100% offline</strong>. To display base maps, place names, realistic driving
+          roads, zoomed-in building footprints, and optional weather or landmarks, your browser
+          makes direct HTTPS requests to independent third-party APIs listed in Section 4. Those
+          requests go straight from your device to the third-party provider and are governed by that
+          provider&apos;s privacy policy.
         </p>
       </section>
 
@@ -87,16 +87,16 @@ function PrivacyRoute() {
             selected coordinates are sent to third-party lookup services described in Section 4.
           </li>
           <li>
-            <strong>Technical &amp; Network Metadata:</strong> Whenever your browser loads the
-            site, self-hosted assets, or third-party APIs/tiles, the hosting server or third-party
+            <strong>Technical &amp; Network Metadata:</strong> Whenever your browser loads the site,
+            self-hosted assets, or third-party APIs/tiles, the hosting server or third-party
             provider automatically receives standard HTTP request data such as your IP address,
             browser/device type (<code>User-Agent</code>), timestamp, requested URL, and{' '}
             <code>Referer</code> header.
           </li>
           <li>
-            <strong>User Preferences &amp; Studio Inputs:</strong> Editable timeline title,
-            selected map theme, HUD font, aspect ratio, filter thresholds, manual trip overrides,
-            and feature toggles stored locally in <code>localStorage</code>.
+            <strong>User Preferences &amp; Studio Inputs:</strong> Editable timeline title, selected
+            map theme, HUD font, aspect ratio, filter thresholds, manual trip overrides, and feature
+            toggles stored locally in <code>localStorage</code>.
           </li>
           <li>
             <strong>No First-Party Selling, Profiling, or Ad Tracking:</strong> We do not sell,
@@ -218,8 +218,8 @@ function PrivacyRoute() {
         </p>
         <ul>
           <li>
-            Clicking <strong>Clear Data &amp; Preferences</strong> inside the Studio&apos;s Import
-            / Export panel (which removes the saved dataset from IndexedDB and clears preferences).
+            Clicking <strong>Clear Data &amp; Preferences</strong> inside the Studio&apos;s Import /
+            Export panel (which removes the saved dataset from IndexedDB and clears preferences).
           </li>
           <li>
             Clearing site data (<code>Cookies and site data</code> / <code>IndexedDB</code> /{' '}
@@ -249,9 +249,10 @@ function PrivacyRoute() {
         <p>
           Depending on where you live — including under the <strong>GDPR / UK GDPR</strong>, the{' '}
           <strong>California Consumer Privacy Act (CCPA/CPRA)</strong>, other U.S. state privacy
-          laws, or India&apos;s <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>{' '}
-          — you may have rights to access, rectify, export, restrict, or delete personal data, and
-          not to be discriminated against for exercising those rights.
+          laws, or India&apos;s{' '}
+          <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong> — you may have
+          rights to access, rectify, export, restrict, or delete personal data, and not to be
+          discriminated against for exercising those rights.
         </p>
         <p>
           Because we do not maintain a centralized database of user timelines, you can immediately
@@ -284,8 +285,8 @@ function PrivacyRoute() {
         <h2>11. Children’s Privacy</h2>
         <p>
           The Service is not directed to children under 13 (or 16 where required by local law), and
-          we do not knowingly collect personal information from children. If you believe a child
-          has submitted personal information to us, please contact us so we can address it.
+          we do not knowingly collect personal information from children. If you believe a child has
+          submitted personal information to us, please contact us so we can address it.
         </p>
       </section>
 

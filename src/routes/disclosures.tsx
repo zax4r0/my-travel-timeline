@@ -83,10 +83,10 @@ function DisclosuresRoute() {
         <h2>3. Bundled Fonts &amp; Open-Source Libraries</h2>
         <p>
           All display and interface fonts are <strong>self-hosted</strong> via{' '}
-          <code className="font-mono text-[12px]">@fontsource-variable/*</code> so no font
-          requests are sent to Google Fonts servers: Geist, Geist Mono, Syne, Space Grotesk,
-          Playfair Display, and Oswald (each distributed under its respective open font license,
-          primarily SIL Open Font License 1.1).
+          <code className="font-mono text-[12px]">@fontsource-variable/*</code> so no font requests
+          are sent to Google Fonts servers: Geist, Geist Mono, Syne, Space Grotesk, Playfair
+          Display, and Oswald (each distributed under its respective open font license, primarily
+          SIL Open Font License 1.1).
         </p>
         <p>
           Core frontend software includes React, TanStack Router / Start / Virtual, MapLibre GL,
@@ -103,8 +103,8 @@ function DisclosuresRoute() {
           usage, attribution, and rate-limit policies. Operators deploying this app publicly or
           commercially should review each provider&apos;s current Terms of Use, obtain commercial
           API keys or self-host routing/tile infrastructure where required, and preserve required
-          on-screen or video-description attributions (e.g., “© OpenStreetMap contributors,”
-          “Tiles © Esri,” “Weather by Open-Meteo.com”).
+          on-screen or video-description attributions (e.g., “© OpenStreetMap contributors,” “Tiles
+          © Esri,” “Weather by Open-Meteo.com”).
         </p>
       </section>
 

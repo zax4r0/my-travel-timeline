@@ -17,7 +17,7 @@ export interface SmartLegPlan {
 
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 
 function normalizeBBoxLng(box: [number, number, number, number]): [number, number] {
@@ -71,7 +71,7 @@ function aspectZoomAdjustment(
 
   if (bbox) {
     const latSpan = Math.max(0.02, Math.abs(bbox[2] - bbox[0]))
-    const cosLat = Math.max(0.25, Math.cos((((bbox[0] + bbox[2]) * 0.5) * Math.PI) / 180))
+    const cosLat = Math.max(0.25, Math.cos(((bbox[0] + bbox[2]) * 0.5 * Math.PI) / 180))
     const [bLo, bHi] = normalizeBBoxLng(bbox)
     const lngSpan = Math.max(0.02, Math.abs(bHi - bLo) * cosLat)
     const routeAspect = lngSpan / latSpan
@@ -105,15 +105,28 @@ export function distanceIdealZoom(
   const aspectAdj = aspectZoomAdjustment(viewportW, viewportH, bbox)
   const modeOffset = isFlight ? -0.25 : isTrain ? -0.25 : 0.35
   const spotBoost = hasTouristSpot ? 1.05 : 0
-  const raw = 14.85 - Math.log2(safeKm) * (isFlight ? 0.84 : isTrain ? 0.84 : 0.78) + modeOffset + spotBoost + aspectAdj
+  const raw =
+    14.85 -
+    Math.log2(safeKm) * (isFlight ? 0.84 : isTrain ? 0.84 : 0.78) +
+    modeOffset +
+    spotBoost +
+    aspectAdj
   const minZ = isFlight ? 3.0 : isTrain ? 4.4 : 5.2
-  const maxZ = isFlight ? 6.8 : isTrain ? (hasTouristSpot ? 16.0 : 12.6) : hasTouristSpot ? 17.2 : 16.4
+  const maxZ = isFlight
+    ? 6.8
+    : isTrain
+      ? hasTouristSpot
+        ? 16.0
+        : 12.6
+      : hasTouristSpot
+        ? 17.2
+        : 16.4
   return clamp(raw, minZ, maxZ)
 }
 
 function legCenter(leg: CompiledLeg): [number, number] {
   const [lo, hi] = normalizeBBoxLng(leg.bbox)
-  return [(leg.bbox[0] + leg.bbox[2]) * 0.5, ((((lo + hi) * 0.5 + 180) % 360) + 360) % 360 - 180]
+  return [(leg.bbox[0] + leg.bbox[2]) * 0.5, (((((lo + hi) * 0.5 + 180) % 360) + 360) % 360) - 180]
 }
 
 function mergeTwoBBoxes(
@@ -127,12 +140,7 @@ function mergeTwoBBoxes(
   const bHalf = (bHiRaw - bLoRaw) * 0.5
   const bLo = bMid - bHalf
   const bHi = bMid + bHalf
-  return [
-    Math.min(a[0], b[0]),
-    Math.min(aLo, bLo),
-    Math.max(a[2], b[2]),
-    Math.max(aHi, bHi),
-  ]
+  return [Math.min(a[0], b[0]), Math.min(aLo, bLo), Math.max(a[2], b[2]), Math.max(aHi, bHi)]
 }
 
 /**
@@ -141,11 +149,7 @@ function mergeTwoBBoxes(
  * (within 40–60 km) so the camera glides along a smooth, organic spline rail rather
  * than making rigid linear jumps across large distances.
  */
-function buildMidpointRail(
-  leg: CompiledLeg,
-  legs: CompiledLeg[],
-  legIdx: number,
-): LatLngTuple[] {
+function buildMidpointRail(leg: CompiledLeg, legs: CompiledLeg[], legIdx: number): LatLngTuple[] {
   const dense = leg.dense
   if (dense.length < 2) return dense
 
@@ -220,10 +224,7 @@ export function sampleMidpointRail(rail: LatLngTuple[], t: number): LatLngTuple 
     const s3 = s2 * s
     return (
       0.5 *
-      (2 * b +
-        (-a + c) * s +
-        (2 * a - 5 * b + 4 * c - d) * s2 +
-        (-a + 3 * b - 3 * c + d) * s3)
+      (2 * b + (-a + c) * s + (2 * a - 5 * b + 4 * c - d) * s2 + (-a + 3 * b - 3 * c + d) * s3)
     )
   }
 
@@ -256,7 +257,11 @@ function analyzeLocalCluster(
   }
 
   const [mLo, mHi] = normalizeBBoxLng(bbox)
-  return { count, spanKm: haversineKm([bbox[0], mLo], [bbox[2], mHi]), bbox: [bbox[0], mLo, bbox[2], mHi] }
+  return {
+    count,
+    spanKm: haversineKm([bbox[0], mLo], [bbox[2], mHi]),
+    bbox: [bbox[0], mLo, bbox[2], mHi],
+  }
 }
 
 /**
@@ -276,16 +281,37 @@ export function planSmartLegCamera(
 
   const cluster = analyzeLocalCluster(legs, legIdx)
   const aspect = viewportW / Math.max(1, viewportH)
-  let idealMaxZ = distanceIdealZoom(leg.km, isFlight, Boolean(leg.spot), viewportW, viewportH, leg.bbox, leg.transport)
+  let idealMaxZ = distanceIdealZoom(
+    leg.km,
+    isFlight,
+    Boolean(leg.spot),
+    viewportW,
+    viewportH,
+    leg.bbox,
+    leg.transport,
+  )
   let framingBox: [number, number, number, number] = leg.bbox
 
   if (!isFlight && cluster.count >= 2) {
     if (cluster.spanKm < 32) {
       framingBox = blendBBox(leg.bbox, cluster.bbox, 0.45)
-      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(Math.max(5, cluster.spanKm * 0.7), false, false, viewportW, viewportH, framingBox) + 0.45)
+      idealMaxZ = Math.min(
+        idealMaxZ,
+        distanceIdealZoom(
+          Math.max(5, cluster.spanKm * 0.7),
+          false,
+          false,
+          viewportW,
+          viewportH,
+          framingBox,
+        ) + 0.45,
+      )
     } else if (cluster.spanKm < 280 && leg.duration < 2.6) {
       framingBox = blendBBox(leg.bbox, cluster.bbox, 0.28)
-      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(cluster.spanKm * 0.62, false, false, viewportW, viewportH, framingBox))
+      idealMaxZ = Math.min(
+        idealMaxZ,
+        distanceIdealZoom(cluster.spanKm * 0.62, false, false, viewportW, viewportH, framingBox),
+      )
     }
   }
 
@@ -353,12 +379,20 @@ export function planSmartLegCamera(
   } else if (!isFlight && cluster.count >= 3 && cluster.spanKm < 120) {
     // Dense local clusters (3+ nearby stops) zoom in tighter for crisp streets & landmarks
     const densityBoost = clamp(0.35 + (cluster.count - 3) * 0.14, 0.35, 0.85)
-    const clusterMax = Math.min(exactLegSafeZoom, leg.spot ? 16.6 : cluster.spanKm < 25 ? 15.6 : 13.4)
+    const clusterMax = Math.min(
+      exactLegSafeZoom,
+      leg.spot ? 16.6 : cluster.spanKm < 25 ? 15.6 : 13.4,
+    )
     fit = { ...fit, zoom: clamp(fit.zoom + densityBoost, fit.zoom, Math.max(fit.zoom, clusterMax)) }
   }
 
   // Hard safe-bounds check: pre-calculated zoom never crops the leg's own endpoints
-  const maxSafeForLeg = fitBBoxTarget(leg.bbox, viewportW, viewportH, isLoopOrGoAround || isWalkOrBike || isSmallPlaceExplore ? 16.8 : exactLegSafeZoom).zoom
+  const maxSafeForLeg = fitBBoxTarget(
+    leg.bbox,
+    viewportW,
+    viewportH,
+    isLoopOrGoAround || isWalkOrBike || isSmallPlaceExplore ? 16.8 : exactLegSafeZoom,
+  ).zoom
   if (fit.zoom > maxSafeForLeg) {
     fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, maxSafeForLeg)
   }

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { legEaseProgress } from '../lib/cameraDirector'
 import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
-import { renderOfflineVideo, sampleSpeedAt, type OfflineRenderProgress } from '../lib/offlineVideoRenderer'
+import {
+  renderOfflineVideo,
+  sampleSpeedAt,
+  type OfflineRenderProgress,
+} from '../lib/offlineVideoRenderer'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import { EXPORT_PRESET_BY_ID, type ReelRecorderSession } from '../lib/reelRecorder'
 import type {
@@ -62,10 +66,26 @@ export function useTimelinePlayback({
   selectedOutroClusters,
   outroStyle,
   outroBackdrop,
-  hudFont, mapLayer, aspectRatio, exportPreset, exportFps = 60, view3D, overviewMode = false, zoomKeyframes = [], speedKeyframes = [], showWeather,
-  speed, onSpeedChange,
-  totalDuration, totalKm, grandTotalKm, title,
-  mapHandleRef, onToggleClean, showToast, onAutoShowLeg,
+  hudFont,
+  mapLayer,
+  aspectRatio,
+  exportPreset,
+  exportFps = 60,
+  view3D,
+  overviewMode = false,
+  zoomKeyframes = [],
+  speedKeyframes = [],
+  showWeather,
+  speed,
+  onSpeedChange,
+  totalDuration,
+  totalKm,
+  grandTotalKm,
+  title,
+  mapHandleRef,
+  onToggleClean,
+  showToast,
+  onAutoShowLeg,
 }: PlaybackOptions) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
@@ -73,7 +93,14 @@ export function useTimelinePlayback({
   const offlineAbortRef = useRef<AbortController | null>(null)
   const setSpeed = onSpeedChange
   const [activeLegId, setActiveLegId] = useState<string | null>(null)
-  const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef)
+  const preloadStatus = useTilePreloader(
+    compiled,
+    hiddenCompiled,
+    mapLayer,
+    view3D,
+    aspectRatio,
+    mapHandleRef,
+  )
   const preloadReadyRef = useRef(preloadStatus.ready)
   preloadReadyRef.current = preloadStatus.ready
 
@@ -172,25 +199,55 @@ export function useTimelinePlayback({
       const effOutroBackdrop = overrides?.outroBackdrop ?? outroBackdropRef.current
       const effSelectedClusters = overrides?.selectedOutroClusters ?? selectedClustersRef.current
 
-      const syncHud = (dist: string, month: string, caption: string, dotColor: string, counter: string, subText?: string) => {
+      const syncHud = (
+        dist: string,
+        month: string,
+        caption: string,
+        dotColor: string,
+        counter: string,
+        subText?: string,
+      ) => {
         if (hudDistRef.current) hudDistRef.current.textContent = dist
         if (hudMonthRef.current) hudMonthRef.current.textContent = month
         if (hudTextRef.current) hudTextRef.current.textContent = caption
         if (hudSubRef.current && subText !== undefined) hudSubRef.current.textContent = subText
         if (counterRef.current) counterRef.current.textContent = counter
         return isRecordingRef.current
-          ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor, hudFont: hudFontRef.current } satisfies CanvasHudSnapshot)
+          ? ({
+              distanceText: dist,
+              monthText: month,
+              titleText: titleRef.current,
+              captionText: caption,
+              captionColor: dotColor,
+              hudFont: hudFontRef.current,
+            } satisfies CanvasHudSnapshot)
           : null
       }
       if (count === 0 || dur <= 0) {
-        syncHud('0 km', 'Upload Timeline.json', 'Ready to import', '#22d3ee', '0/0', 'Upload Timeline.json to animate')
+        syncHud(
+          '0 km',
+          'Upload Timeline.json',
+          'Ready to import',
+          '#22d3ee',
+          '0/0',
+          'Upload Timeline.json to animate',
+        )
         if (fillRef.current) fillRef.current.style.width = '0%'
         if (thumbRef.current) thumbRef.current.style.left = '0%'
         if (frameFillRef.current) frameFillRef.current.style.width = '0%'
         mapHandleRef.current?.drawFrame({
-          legs: [], hiddenLegs: [], outroClusters: [], selectedOutroClusters: [],
-          activeIdx: -1, easedProgress: 0, isFinished: false, finaleAlpha: 0, pulsePhase: 0, dt,
-          allowCameraStep: false, hudOverlay: null,
+          legs: [],
+          hiddenLegs: [],
+          outroClusters: [],
+          selectedOutroClusters: [],
+          activeIdx: -1,
+          easedProgress: 0,
+          isFinished: false,
+          finaleAlpha: 0,
+          pulsePhase: 0,
+          dt,
+          allowCameraStep: false,
+          hudOverlay: null,
         })
         return
       }
@@ -203,7 +260,10 @@ export function useTimelinePlayback({
       if (t >= dur) {
         const finaleAlpha = smootherstep(Math.min(1, Math.max(0, t - dur) / 0.45))
         const displayKm = kmTotal + (grandKm - kmTotal) * finaleAlpha
-        const monthText = legs[0].month === legs[count - 1].month ? legs[0].month : `${legs[0].month} – ${legs[count - 1].month}`
+        const monthText =
+          legs[0].month === legs[count - 1].month
+            ? legs[0].month
+            : `${legs[0].month} – ${legs[count - 1].month}`
         const captionText =
           hidden.length > 0
             ? `Full Timeline · ${count + hidden.length} trips (incl. ${hidden.length} hidden) · ${formatKm(grandKm)}`
@@ -213,15 +273,34 @@ export function useTimelinePlayback({
           finaleRef.current = true
           activeIdxRef.current = -1
           setActiveLegId(null)
-          mapHandleRef.current?.choreographFinale(mergeBBoxes([...legs, ...hidden].map((l) => l.bbox)))
+          mapHandleRef.current?.choreographFinale(
+            mergeBBoxes([...legs, ...hidden].map((l) => l.bbox)),
+          )
         }
 
-        const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`, `${count} legs · ${formatKm(displayKm)}`)
+        const hudOverlay = syncHud(
+          formatKm(displayKm),
+          monthText,
+          captionText,
+          '#34d399',
+          `${count}/${count}`,
+          `${count} legs · ${formatKm(displayKm)}`,
+        )
         mapHandleRef.current?.drawFrame({
-          legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: effSelectedClusters,
-          outroStyle: effOutroStyle, outroBackdrop: effOutroBackdrop,
-          activeIdx: count, easedProgress: 1, isFinished: true, finaleAlpha,
-          pulsePhase: pulsePhaseRef.current, dt, allowCameraStep: true, hudOverlay,
+          legs,
+          hiddenLegs: hidden,
+          outroClusters: clustersRef.current,
+          selectedOutroClusters: effSelectedClusters,
+          outroStyle: effOutroStyle,
+          outroBackdrop: effOutroBackdrop,
+          activeIdx: count,
+          easedProgress: 1,
+          isFinished: true,
+          finaleAlpha,
+          pulsePhase: pulsePhaseRef.current,
+          dt,
+          allowCameraStep: true,
+          hudOverlay,
         })
         return
       }
@@ -263,14 +342,36 @@ export function useTimelinePlayback({
                       : leg.transport === 'bus'
                         ? 'Bus'
                         : 'Drive'
-      const routeTitle = leg.cityStart && leg.cityEnd ? `${modeLabel} · ${leg.cityStart} → ${leg.cityEnd}` : leg.label
-      const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, routeTitle, leg.color, `${idx + 1}/${count}`, `+${formatKm(leg.km)} · ${leg.month}`)
+      const routeTitle =
+        leg.cityStart && leg.cityEnd
+          ? `${modeLabel} · ${leg.cityStart} → ${leg.cityEnd}`
+          : leg.label
+      const hudOverlay = syncHud(
+        formatKm(leg.prevKm + leg.km * eased),
+        leg.month,
+        routeTitle,
+        leg.color,
+        `${idx + 1}/${count}`,
+        `+${formatKm(leg.km)} · ${leg.month}`,
+      )
       mapHandleRef.current?.drawFrame({
-        legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: effSelectedClusters,
-        outroStyle: effOutroStyle, outroBackdrop: effOutroBackdrop,
-        activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
-        pulsePhase: pulsePhaseRef.current, dt, speed: speedRef.current,
-        isPlaying: isPlayingRef.current, allowCameraStep: true, currentTimeSec: t, hudOverlay,
+        legs,
+        hiddenLegs: hidden,
+        outroClusters: clustersRef.current,
+        selectedOutroClusters: effSelectedClusters,
+        outroStyle: effOutroStyle,
+        outroBackdrop: effOutroBackdrop,
+        activeIdx: idx,
+        easedProgress: eased,
+        isFinished: false,
+        finaleAlpha: 0,
+        pulsePhase: pulsePhaseRef.current,
+        dt,
+        speed: speedRef.current,
+        isPlaying: isPlayingRef.current,
+        allowCameraStep: true,
+        currentTimeSec: t,
+        hudOverlay,
       })
     },
     [mapHandleRef],
@@ -323,9 +424,10 @@ export function useTimelinePlayback({
         // is ALWAYS a smooth constant 60fps or 120fps (zero dropped frames, zero 8.5 fps jitter!).
         const recFps = EXPORT_PRESET_BY_ID[exportPresetRef.current]?.fps ?? 60
         const stepDt = isRecordingRef.current ? 1 / recFps : dt
-        const liveRate = speedKeyframesRef.current.length > 0
-          ? sampleSpeedAt(speedKeyframesRef.current, speedRef.current, currentTimeRef.current)
-          : speedRef.current
+        const liveRate =
+          speedKeyframesRef.current.length > 0
+            ? sampleSpeedAt(speedKeyframesRef.current, speedRef.current, currentTimeRef.current)
+            : speedRef.current
         const stepRate = currentTimeRef.current >= dur ? 1 : liveRate
         currentTimeRef.current += stepDt * stepRate
         const endT = dur + FINALE_OUTRO_SEC
@@ -343,10 +445,7 @@ export function useTimelinePlayback({
           if (isRecordingRef.current) recorderRef.current?.captureFrame()
           keepRunning = true
         }
-      } else if (
-        compiledRef.current.length > 0 &&
-        mapHandleRef.current?.isCameraAnimating()
-      ) {
+      } else if (compiledRef.current.length > 0 && mapHandleRef.current?.isCameraAnimating()) {
         // Only paint while paused if camera is still smoothly settling (0 idle GPU/CPU spin!)
         renderFrame(currentTimeRef.current, dt)
         keepRunning = Boolean(mapHandleRef.current?.isCameraAnimating())
@@ -357,7 +456,11 @@ export function useTimelinePlayback({
       }
     }
 
-    if (isPlaying || isRecording || (compiled.length > 0 && mapHandleRef.current?.isCameraAnimating())) {
+    if (
+      isPlaying ||
+      isRecording ||
+      (compiled.length > 0 && mapHandleRef.current?.isCameraAnimating())
+    ) {
       kickLoop()
     }
     return () => {
@@ -366,7 +469,15 @@ export function useTimelinePlayback({
         rafIdRef.current = 0
       }
     }
-  }, [isPlaying, isRecording, compiled.length, renderFrame, mapHandleRef, finishRecording, kickLoop])
+  }, [
+    isPlaying,
+    isRecording,
+    compiled.length,
+    renderFrame,
+    mapHandleRef,
+    finishRecording,
+    kickLoop,
+  ])
 
   useEffect(() => {
     return () => {
@@ -377,9 +488,15 @@ export function useTimelinePlayback({
 
   const handleStartRecordReel = useCallback(() => {
     const legs = compiledRef.current
-    if (legs.length === 0) { showToast('Upload a Timeline.json first to export a video'); return }
+    if (legs.length === 0) {
+      showToast('Upload a Timeline.json first to export a video')
+      return
+    }
     const ctx = mapHandleRef.current?.getOfflineContext()
-    if (!ctx) { showToast('Map engine not ready yet'); return }
+    if (!ctx) {
+      showToast('Map engine not ready yet')
+      return
+    }
 
     // Pause live preview so Blender-style offline renderer gets 100% of the GPU cleanly
     isPlayingRef.current = false
@@ -394,7 +511,15 @@ export function useTimelinePlayback({
     const presetLabel = presetMeta?.label ?? 'IG 1080p'
     isRecordingRef.current = true
     setIsRecording(true)
-    setRenderProgress({ frame: 0, totalFrames: 1, pct: 0, etaSec: 0, width: 0, height: 0, fps: targetFps })
+    setRenderProgress({
+      frame: 0,
+      totalFrames: 1,
+      pct: 0,
+      etaSec: 0,
+      width: 0,
+      height: 0,
+      fps: targetFps,
+    })
     showToast(`Offline rendering ${presetLabel} @ ${targetFps}fps (FastStart · Rec.709)...`)
 
     void renderOfflineVideo({
@@ -542,7 +667,13 @@ export function useTimelinePlayback({
     setIsPlaying(false)
   }, [])
 
-  const getCurrentPosition = useCallback((): { legId: string; legIdx: number; u: number; tSec: number; label: string } | null => {
+  const getCurrentPosition = useCallback((): {
+    legId: string
+    legIdx: number
+    u: number
+    tSec: number
+    label: string
+  } | null => {
     const legs = compiledRef.current
     if (legs.length === 0) return null
     const t = Math.max(0, Math.min(totalDurRef.current, currentTimeRef.current))
@@ -556,17 +687,20 @@ export function useTimelinePlayback({
     return { legId: leg.id, legIdx: idx, u, tSec: t, label: leg.label }
   }, [])
 
-  const stepLeg = useCallback((delta: -1 | 1) => {
-    const legs = compiledRef.current
-    if (legs.length === 0 || isRecordingRef.current) return
-    const pos = getCurrentPosition()
-    const nextIdx = Math.max(0, Math.min(legs.length - 1, (pos?.legIdx ?? 0) + delta))
-    currentTimeRef.current = legs[nextIdx].startTime + 0.01
-    fittedIdxRef.current = -1
-    finaleRef.current = false
-    setIsPlaying(false)
-    renderFrame(currentTimeRef.current, 0, true)
-  }, [getCurrentPosition, renderFrame])
+  const stepLeg = useCallback(
+    (delta: -1 | 1) => {
+      const legs = compiledRef.current
+      if (legs.length === 0 || isRecordingRef.current) return
+      const pos = getCurrentPosition()
+      const nextIdx = Math.max(0, Math.min(legs.length - 1, (pos?.legIdx ?? 0) + delta))
+      currentTimeRef.current = legs[nextIdx].startTime + 0.01
+      fittedIdxRef.current = -1
+      finaleRef.current = false
+      setIsPlaying(false)
+      renderFrame(currentTimeRef.current, 0, true)
+    },
+    [getCurrentPosition, renderFrame],
+  )
 
   const stopPlayback = useCallback(() => {
     handleCancelRecordReel()
@@ -581,10 +715,31 @@ export function useTimelinePlayback({
   useTimelineShortcuts({ onTogglePlay: handleTogglePlay, onReplay: handleReplay, onToggleClean })
 
   return {
-    isPlaying, isRecording, renderProgress, preloadStatus, speed, setSpeed, activeLegId,
-    hudDistRef, hudMonthRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
-    handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
-    handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,
-    getCurrentPosition, stepLeg,
+    isPlaying,
+    isRecording,
+    renderProgress,
+    preloadStatus,
+    speed,
+    setSpeed,
+    activeLegId,
+    hudDistRef,
+    hudMonthRef,
+    hudTextRef,
+    hudSubRef,
+    frameFillRef,
+    counterRef,
+    fillRef,
+    thumbRef,
+    handleTogglePlay,
+    handleReplay,
+    handleSeek,
+    handleJumpToLeg,
+    handlePreviewOutro,
+    handleStartRecordReel,
+    handleCancelRecordReel,
+    resetPlaybackStart,
+    stopPlayback,
+    getCurrentPosition,
+    stepLeg,
   }
 }

@@ -16,4 +16,6 @@ if (!res.success) {
   process.exit(1)
 }
 
-console.log(`Built ${DIST_CLIENT}/sw.js (map tiles & weather/data caching only — no stale JS/CSS precache)`)
+console.log(
+  `Built ${DIST_CLIENT}/sw.js (map tiles & weather/data caching only — no stale JS/CSS precache)`,
+)

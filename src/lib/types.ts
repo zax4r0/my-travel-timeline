@@ -1,15 +1,7 @@
 export type TravelMode = 'FLYING' | 'GROUND'
 
 export type TransportType =
-  | 'flight'
-  | 'car'
-  | 'bus'
-  | 'train'
-  | 'bike'
-  | 'motorcycle'
-  | 'ferry'
-  | 'walk'
-  | 'run'
+  'flight' | 'car' | 'bus' | 'train' | 'bike' | 'motorcycle' | 'ferry' | 'walk' | 'run'
 
 export type MapLayer =
   | 'satellite'
@@ -38,8 +30,10 @@ export type OverrideValue = 'show' | 'hide'
 
 export type LatLngTuple = [number, number]
 
-export type WeatherIconKind = 'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog'
-export type SpotCategory = 'landmark' | 'beach' | 'museum' | 'castle' | 'park' | 'viewpoint' | 'spot'
+export type WeatherIconKind =
+  'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog'
+export type SpotCategory =
+  'landmark' | 'beach' | 'museum' | 'castle' | 'park' | 'viewpoint' | 'spot'
 
 export interface TouristSpot {
   name: string
@@ -132,11 +126,7 @@ export interface PreloadStatus {
 }
 
 export type VisibilityStatus =
-  | 'normal'
-  | 'auto-hidden'
-  | 'manual-hidden'
-  | 'keep1-hidden'
-  | 'pinned'
+  'normal' | 'auto-hidden' | 'manual-hidden' | 'keep1-hidden' | 'pinned'
 
 export interface LegVisibility {
   shown: boolean

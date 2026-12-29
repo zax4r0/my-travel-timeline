@@ -52,7 +52,7 @@ All external lookups run directly from the user's browser using free public serv
 - Weather data by Open-Meteo.com (CC BY 4.0)
 - Landmarks © Wikipedia / Wikimedia contributors (CC BY-SA 4.0)
 
-*Not affiliated with, endorsed by, or sponsored by Google LLC.*
+_Not affiliated with, endorsed by, or sponsored by Google LLC._
 
 ## License
 

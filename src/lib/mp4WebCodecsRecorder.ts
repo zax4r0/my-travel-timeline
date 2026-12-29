@@ -185,7 +185,11 @@ export function tryCreateWebCodecsMp4Session(
       for (const p of pendingFrames) p.frame.close()
       pendingFrames.length = 0
       if (!cancelled) {
-        console.warn('[mp4WebCodecsRecorder] No supported H.264 encoder for', { width, height, bitrate })
+        console.warn('[mp4WebCodecsRecorder] No supported H.264 encoder for', {
+          width,
+          height,
+          bitrate,
+        })
         onFatalFallback('WebCodecs H.264 encoder not supported for this resolution')
       }
       return

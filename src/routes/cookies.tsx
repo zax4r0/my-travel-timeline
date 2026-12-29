@@ -35,16 +35,16 @@ function CookiesRoute() {
       <section id="cookies" className="scroll-mt-24">
         <h2>1. Zero First-Party Tracking Cookies</h2>
         <p>
-          <strong>{LEGAL_OPERATOR.brandName}</strong> does <strong>not</strong> set first-party
-          HTTP cookies for advertising, remarketing, analytics, A/B testing, or cross-site
-          tracking. There are no Google Analytics tags, Meta Pixels, session replay scripts, or
-          behavioral ad trackers in this application.
+          <strong>{LEGAL_OPERATOR.brandName}</strong> does <strong>not</strong> set first-party HTTP
+          cookies for advertising, remarketing, analytics, A/B testing, or cross-site tracking.
+          There are no Google Analytics tags, Meta Pixels, session replay scripts, or behavioral ad
+          trackers in this application.
         </p>
         <p>
           Instead, we rely on strictly necessary and functional browser storage mechanisms —
           specifically <strong>IndexedDB</strong> and <strong>localStorage</strong> — so that your
-          imported travel history, Studio settings, and cached map lookups work smoothly across
-          page reloads without a server account.
+          imported travel history, Studio settings, and cached map lookups work smoothly across page
+          reloads without a server account.
         </p>
       </section>
 

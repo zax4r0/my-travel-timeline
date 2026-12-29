@@ -1,4 +1,9 @@
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { Search, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
 
@@ -8,8 +13,10 @@ export type ButtonSize = 'default' | 'sm' | 'xs' | 'icon'
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   default: 'bg-zinc-50 text-zinc-950 hover:bg-zinc-200 border border-transparent shadow-xs',
   secondary: 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700/90 border border-zinc-700/60',
-  outline: 'bg-zinc-950/70 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-50 border border-zinc-800',
-  ghost: 'bg-transparent text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 border border-transparent',
+  outline:
+    'bg-zinc-950/70 text-zinc-200 hover:bg-zinc-800/80 hover:text-zinc-50 border border-zinc-800',
+  ghost:
+    'bg-transparent text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 border border-transparent',
   destructive: 'bg-red-950/70 text-red-200 hover:bg-red-900/80 border border-red-800/60',
 }
 
@@ -177,13 +184,7 @@ export function Badge({
 }
 
 /** Clean shadcn/ui Card section container for sidebar blocks. */
-export function SectionCard({
-  children,
-  className,
-}: {
-  children: ReactNode
-  className?: string
-}) {
+export function SectionCard({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section
       className={cn(

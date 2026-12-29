@@ -120,14 +120,10 @@ export function mergeOverlappingSegments(raw: RawSegment[]): RawSegment[] {
   const activities = raw.filter((s) => !s.isPathOnly)
   const paths = raw.filter((s) => s.isPathOnly)
 
-  const timedActivities = activities
-    .filter(hasValidWindow)
-    .sort((a, b) => a.startMs - b.startMs)
+  const timedActivities = activities.filter(hasValidWindow).sort((a, b) => a.startMs - b.startMs)
   const untimedActivities = activities.filter((s) => !hasValidWindow(s))
 
-  const timedPaths = paths
-    .filter(hasValidWindow)
-    .sort((a, b) => a.startMs - b.startMs)
+  const timedPaths = paths.filter(hasValidWindow).sort((a, b) => a.startMs - b.startMs)
   const untimedPaths = paths.filter((s) => !hasValidWindow(s))
 
   const absorbedPaths = new Set<string>()
@@ -172,10 +168,7 @@ export function mergeOverlappingSegments(raw: RawSegment[]): RawSegment[] {
     }
   }
 
-  const remainingPaths = [
-    ...timedPaths.filter((p) => !absorbedPaths.has(p.id)),
-    ...untimedPaths,
-  ]
+  const remainingPaths = [...timedPaths.filter((p) => !absorbedPaths.has(p.id)), ...untimedPaths]
 
   const combined = [...mergedActivities, ...untimedActivities, ...remainingPaths].sort(
     compareSegments,
@@ -201,12 +194,11 @@ export function mergeOverlappingSegments(raw: RawSegment[]): RawSegment[] {
           : segFlying || (prev.isPathOnly && !seg.isPathOnly)
             ? seg
             : prev
-      const preferCoords =
-        preferMeta.rawType.toUpperCase().includes('FLY')
-          ? preferMeta.coords
-          : seg.coords.length > prev.coords.length
-            ? seg.coords
-            : prev.coords
+      const preferCoords = preferMeta.rawType.toUpperCase().includes('FLY')
+        ? preferMeta.coords
+        : seg.coords.length > prev.coords.length
+          ? seg.coords
+          : prev.coords
       const recomputedKm =
         preferCoords !== preferMeta.coords ? computePathKm(preferCoords) : preferMeta.km
       deduped[deduped.length - 1] = {
@@ -258,9 +250,7 @@ function inferHomeWorkAnchors(
 
   const eligible = Array.from(hubs.values()).filter((h) => h.count >= 4)
   if (!home && eligible.length > 0) {
-    const homeRanked = [...eligible].sort(
-      (a, b) => b.night * 2 + b.count - (a.night * 2 + a.count),
-    )
+    const homeRanked = [...eligible].sort((a, b) => b.night * 2 + b.count - (a.night * 2 + a.count))
     home = homeRanked[0].coord
   }
   if (!work && eligible.length > 0) {

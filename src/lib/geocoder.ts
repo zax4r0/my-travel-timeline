@@ -15,7 +15,11 @@ export interface ResolvedPlace {
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function getAcceptLanguage(): string {
-  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string' && navigator.language.trim()) {
+  if (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.language === 'string' &&
+    navigator.language.trim()
+  ) {
     return navigator.language.trim()
   }
   return 'en'
@@ -129,7 +133,10 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
     }
     const dateMs = Date.parse(header)
     if (Number.isFinite(dateMs)) {
-      return Math.min(NOMINATIM_MAX_BACKOFF_MS, Math.max(NOMINATIM_MIN_INTERVAL_MS, dateMs - Date.now()))
+      return Math.min(
+        NOMINATIM_MAX_BACKOFF_MS,
+        Math.max(NOMINATIM_MIN_INTERVAL_MS, dateMs - Date.now()),
+      )
     }
   }
   return Math.min(NOMINATIM_MAX_BACKOFF_MS, 2000 * Math.pow(2, Math.min(attempt, 4)))
@@ -144,7 +151,8 @@ function fetchNominatimSerial(
   const run = async (): Promise<ResolvedPlace | null> => {
     if (signal.aborted) return null
     const now = Date.now()
-    const waitMs = Math.max(lastNominatimAt + NOMINATIM_MIN_INTERVAL_MS, nominatimBackoffUntil) - now
+    const waitMs =
+      Math.max(lastNominatimAt + NOMINATIM_MIN_INTERVAL_MS, nominatimBackoffUntil) - now
     const ok = await waitWithAbort(waitMs, signal)
     if (!ok) return null
 
@@ -205,9 +213,7 @@ async function fetchPlaceName(
       const city = String(
         data.city || data.locality || data.principalSubdivision || data.countryName || '',
       ).trim()
-      const locality = String(
-        data.locality || data.city || data.principalSubdivision || '',
-      ).trim()
+      const locality = String(data.locality || data.city || data.principalSubdivision || '').trim()
       if (city || locality) return { city: city || locality, locality: locality || city }
     }
   } catch {
@@ -244,20 +250,20 @@ function applyResolvedPlaces(legs: TravelLeg[], cache: Map<string, ResolvedPlace
 
     const startName = hasResolvedName(leg.cityStart)
       ? leg.cityStart
-      : (sameCity ? pStart?.locality || pStart?.city : pStart?.city)
+      : sameCity
+        ? pStart?.locality || pStart?.city
+        : pStart?.city
     const endName = hasResolvedName(leg.cityEnd)
       ? leg.cityEnd
-      : (sameCity ? pEnd?.locality || pEnd?.city : pEnd?.city)
+      : sameCity
+        ? pEnd?.locality || pEnd?.city
+        : pEnd?.city
     const nextCityStart = startName || leg.cityStart
     const nextCityEnd = endName || leg.cityEnd
     const prefix = leg.activityPrefix || (leg.mode === 'FLYING' ? 'Flight' : 'Drive')
     const nextLabel = formatLegLabel(prefix, startName, endName)
 
-    if (
-      nextCityStart === leg.cityStart &&
-      nextCityEnd === leg.cityEnd &&
-      nextLabel === leg.label
-    ) {
+    if (nextCityStart === leg.cityStart && nextCityEnd === leg.cityEnd && nextLabel === leg.label) {
       return leg
     }
     changed = true

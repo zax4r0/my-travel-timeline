@@ -8,7 +8,8 @@ export const Route = createFileRoute('/explore')({
       { title: `Explore Map — ${LEGAL_OPERATOR.brandName}` },
       {
         name: 'description',
-        content: 'Pan and zoom interactively across your processed travel timeline routes and hidden legs.',
+        content:
+          'Pan and zoom interactively across your processed travel timeline routes and hidden legs.',
       },
     ],
   }),

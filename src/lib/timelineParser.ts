@@ -59,7 +59,11 @@ function deriveMonthFromDate(date: string): string {
   return monthIdx >= 0 && monthIdx < 12 ? `${MONTHS[monthIdx]} ${m[1]}` : 'Unknown'
 }
 
-function extractPlaceLabel(name: unknown, address: unknown, semanticType: unknown): string | undefined {
+function extractPlaceLabel(
+  name: unknown,
+  address: unknown,
+  semanticType: unknown,
+): string | undefined {
   if (typeof name === 'string' && name.trim()) return name.trim()
   const sem = String(semanticType || '').toUpperCase()
   if (sem.includes('HOME')) return 'Home'
@@ -181,8 +185,7 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
       }
     }
 
-    const date =
-      Number.isFinite(startMs) && startInfo.iso ? startInfo.iso.slice(0, 10) : 'Unknown'
+    const date = Number.isFinite(startMs) && startInfo.iso ? startInfo.iso.slice(0, 10) : 'Unknown'
     const month = deriveMonthFromDate(date)
 
     const sKey = geoBucketKey(clean[0])
@@ -272,17 +275,10 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
       if (!s || !e) return
 
       const pathPts = extractLegacyPathCoords(act)
-      const coords: LatLngTuple[] =
-        pathPts.length >= 2 ? [s, ...pathPts, e] : [s, e]
+      const coords: LatLngTuple[] = pathPts.length >= 2 ? [s, ...pathPts, e] : [s, e]
 
-      const startInfo = parseTimestamp(
-        act.duration?.startTimestamp,
-        act.duration?.startTimestampMs,
-      )
-      const endInfo = parseTimestamp(
-        act.duration?.endTimestamp,
-        act.duration?.endTimestampMs,
-      )
+      const startInfo = parseTimestamp(act.duration?.startTimestamp, act.duration?.startTimestampMs)
+      const endInfo = parseTimestamp(act.duration?.endTimestamp, act.duration?.endTimestampMs)
 
       const prevVisit = objs[i - 1]?.placeVisit?.location
       const nextVisit = objs[i + 1]?.placeVisit?.location
@@ -294,8 +290,12 @@ export function parseTimelineJSON(json: Record<string, unknown>): CuratedTimelin
         Number(act.distance || 0) / 1000,
         String(act.activityType || ''),
         false,
-        prevVisit ? extractPlaceLabel(prevVisit.name, prevVisit.address, prevVisit.semanticType) : undefined,
-        nextVisit ? extractPlaceLabel(nextVisit.name, nextVisit.address, nextVisit.semanticType) : undefined,
+        prevVisit
+          ? extractPlaceLabel(prevVisit.name, prevVisit.address, prevVisit.semanticType)
+          : undefined,
+        nextVisit
+          ? extractPlaceLabel(nextVisit.name, nextVisit.address, nextVisit.semanticType)
+          : undefined,
       )
     })
   } else if (Array.isArray(json.locations)) {

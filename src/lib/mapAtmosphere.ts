@@ -258,7 +258,10 @@ export class MapAtmosphereController {
         d.y += d.speed * 0.22 * safeDt
         d.x += (Math.sin(this.time * 1.8 + d.phase) * 0.05 + 0.03 * windFactor) * safeDt
       }
-      if (d.y > 1.05) { d.y = -0.05; d.x = Math.random() }
+      if (d.y > 1.05) {
+        d.y = -0.05
+        d.x = Math.random()
+      }
       if (d.x > 1.05) d.x -= 1.1
       if (d.x < -0.05) d.x += 1.1
     }
@@ -273,8 +276,18 @@ export class MapAtmosphereController {
     // 1. Warm clear-sky solar corner glint OR golden-hour sunset glow
     if (c.sun > 0.05 || c.goldenHour > 0.05) {
       const strength = Math.max(c.sun * 0.15, c.goldenHour * 0.22) * fade
-      const g = ctx.createRadialGradient(w * 0.86, h * 0.14, 8, w * 0.86, h * 0.14, Math.max(w, h) * 0.62)
-      g.addColorStop(0, c.goldenHour > 0.3 ? `rgba(251, 146, 60, ${strength})` : `rgba(255, 224, 150, ${strength})`)
+      const g = ctx.createRadialGradient(
+        w * 0.86,
+        h * 0.14,
+        8,
+        w * 0.86,
+        h * 0.14,
+        Math.max(w, h) * 0.62,
+      )
+      g.addColorStop(
+        0,
+        c.goldenHour > 0.3 ? `rgba(251, 146, 60, ${strength})` : `rgba(255, 224, 150, ${strength})`,
+      )
       g.addColorStop(0.5, `rgba(255, 192, 110, ${strength * 0.34})`)
       g.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = g
@@ -361,7 +374,14 @@ export class MapAtmosphereController {
         ctx.arc(d.x * w, d.y * h, 1.1 + d.size * 1.7, 0, Math.PI * 2)
         ctx.fill()
       }
-      const frost = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.72)
+      const frost = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.5,
+        Math.min(w, h) * 0.35,
+        w * 0.5,
+        h * 0.5,
+        Math.max(w, h) * 0.72,
+      )
       frost.addColorStop(0, 'rgba(0,0,0,0)')
       frost.addColorStop(1, `rgba(186, 230, 253, ${0.14 * c.snow * fade})`)
       ctx.fillStyle = frost

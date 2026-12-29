@@ -19,12 +19,36 @@ const NOISE_RE =
   /\b(municipality|constituency|district|canton|arrondissement|commune|suburb|census|election|postal|zip code|high school|university|hospital|clinic|company|limited|inc\.|metro station|subway station|railway station|bus station|airport|highway|expressway|list of|history of|demographics|ward \d|inscription|hero stone|plaque|bust of|statue of)\b/i
 
 const CATEGORY_RULES: Array<{ cat: SpotCategory; re: RegExp; weight: number }> = [
-  { cat: 'beach', re: /\b(beach|bay|cove|shore|coast|lagoon|island|cliff|promenade|boardwalk|marina|pier)\b/i, weight: 5 },
-  { cat: 'castle', re: /\b(castle|fort|fortress|palace|citadel|château|chateau|belfry|citadelle|keep|manor)\b/i, weight: 5 },
-  { cat: 'museum', re: /\b(museum|gallery|exhibition|aquarium|planetarium|observatory|science cent(?:er|re))\b/i, weight: 4 },
-  { cat: 'landmark', re: /\b(tower|cathedral|basilica|temple|church|abbey|mosque|synagogue|shrine|pagoda|monument|memorial|arch|square|plaza|piazza|windmill|bridge|lighthouse|opera|theatre|theater|market|bazaar|old town|quarter|canal|harbour|harbor|fountain|stadium|arena|amphitheat(?:er|re))\b/i, weight: 5 },
-  { cat: 'viewpoint', re: /\b(viewpoint|overlook|lookout|scenic|peak|summit|hill|mountain|falls|waterfall|canyon|gorge|valley|lake|glacier|volcano|crater|dam)\b/i, weight: 4 },
-  { cat: 'park', re: /\b(park|garden|botanical|arboretum|forest|reserve|sanctuary|national park|zoo)\b/i, weight: 3 },
+  {
+    cat: 'beach',
+    re: /\b(beach|bay|cove|shore|coast|lagoon|island|cliff|promenade|boardwalk|marina|pier)\b/i,
+    weight: 5,
+  },
+  {
+    cat: 'castle',
+    re: /\b(castle|fort|fortress|palace|citadel|château|chateau|belfry|citadelle|keep|manor)\b/i,
+    weight: 5,
+  },
+  {
+    cat: 'museum',
+    re: /\b(museum|gallery|exhibition|aquarium|planetarium|observatory|science cent(?:er|re))\b/i,
+    weight: 4,
+  },
+  {
+    cat: 'landmark',
+    re: /\b(tower|cathedral|basilica|temple|church|abbey|mosque|synagogue|shrine|pagoda|monument|memorial|arch|square|plaza|piazza|windmill|bridge|lighthouse|opera|theatre|theater|market|bazaar|old town|quarter|canal|harbour|harbor|fountain|stadium|arena|amphitheat(?:er|re))\b/i,
+    weight: 5,
+  },
+  {
+    cat: 'viewpoint',
+    re: /\b(viewpoint|overlook|lookout|scenic|peak|summit|hill|mountain|falls|waterfall|canyon|gorge|valley|lake|glacier|volcano|crater|dam)\b/i,
+    weight: 4,
+  },
+  {
+    cat: 'park',
+    re: /\b(park|garden|botanical|arboretum|forest|reserve|sanctuary|national park|zoo)\b/i,
+    weight: 3,
+  },
 ]
 
 function bucketCoords(lat: number, lng: number): { bLat: number; bLng: number; key: string } {
@@ -245,15 +269,52 @@ export function drawTouristSpotMarkers(
     const tw = ctx.measureText(label).width
     const lh = 13
     // 4-direction placement candidates (right, left, top, bottom)
-    const candidates: Array<{ x: number; y: number; align: CanvasTextAlign; box: { x1: number; y1: number; x2: number; y2: number } }> = [
-      { x: px + 8, y: py, align: 'left', box: { x1: px + 6, y1: py - lh * 0.5, x2: px + 10 + tw, y2: py + lh * 0.5 } },
-      { x: px - 8, y: py, align: 'right', box: { x1: px - 10 - tw, y1: py - lh * 0.5, x2: px - 6, y2: py + lh * 0.5 } },
-      { x: px, y: py - 11, align: 'center', box: { x1: px - tw * 0.5 - 2, y1: py - 11 - lh * 0.5, x2: px + tw * 0.5 + 2, y2: py - 11 + lh * 0.5 } },
-      { x: px, y: py + 12, align: 'center', box: { x1: px - tw * 0.5 - 2, y1: py + 12 - lh * 0.5, x2: px + tw * 0.5 + 2, y2: py + 12 + lh * 0.5 } },
+    const candidates: Array<{
+      x: number
+      y: number
+      align: CanvasTextAlign
+      box: { x1: number; y1: number; x2: number; y2: number }
+    }> = [
+      {
+        x: px + 8,
+        y: py,
+        align: 'left',
+        box: { x1: px + 6, y1: py - lh * 0.5, x2: px + 10 + tw, y2: py + lh * 0.5 },
+      },
+      {
+        x: px - 8,
+        y: py,
+        align: 'right',
+        box: { x1: px - 10 - tw, y1: py - lh * 0.5, x2: px - 6, y2: py + lh * 0.5 },
+      },
+      {
+        x: px,
+        y: py - 11,
+        align: 'center',
+        box: {
+          x1: px - tw * 0.5 - 2,
+          y1: py - 11 - lh * 0.5,
+          x2: px + tw * 0.5 + 2,
+          y2: py - 11 + lh * 0.5,
+        },
+      },
+      {
+        x: px,
+        y: py + 12,
+        align: 'center',
+        box: {
+          x1: px - tw * 0.5 - 2,
+          y1: py + 12 - lh * 0.5,
+          x2: px + tw * 0.5 + 2,
+          y2: py + 12 + lh * 0.5,
+        },
+      },
     ]
 
-    const collides = (a: { x1: number; y1: number; x2: number; y2: number }, b: { x1: number; y1: number; x2: number; y2: number }) =>
-      !(a.x2 < b.x1 || a.x1 > b.x2 || a.y2 < b.y1 || a.y1 > b.y2)
+    const collides = (
+      a: { x1: number; y1: number; x2: number; y2: number },
+      b: { x1: number; y1: number; x2: number; y2: number },
+    ) => !(a.x2 < b.x1 || a.x1 > b.x2 || a.y2 < b.y1 || a.y1 > b.y2)
 
     const picked = candidates.find(
       (c) =>
@@ -266,7 +327,12 @@ export function drawTouristSpotMarkers(
     )
     if (!picked) continue
 
-    boxes.push({ x1: picked.box.x1 - 3, y1: picked.box.y1 - 2, x2: picked.box.x2 + 3, y2: picked.box.y2 + 2 })
+    boxes.push({
+      x1: picked.box.x1 - 3,
+      y1: picked.box.y1 - 2,
+      x2: picked.box.x2 + 3,
+      y2: picked.box.y2 + 2,
+    })
 
     // Crisp dark halo stroke + clean off-white editorial text (matches city labels cleanly!)
     const drawX = Math.max(4, Math.min(width - 4, picked.x))

@@ -63,7 +63,12 @@ export const UploadSection = memo(function UploadSection({
           <FileJson className="h-4 w-4 text-zinc-400" />
           <span>Timeline Data</span>
         </span>
-        <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform duration-200', open ? '' : '-rotate-90')} />
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 text-zinc-500 transition-transform duration-200',
+            open ? '' : '-rotate-90',
+          )}
+        />
       </button>
 
       <CollapsibleBody open={open}>
@@ -78,7 +83,9 @@ export const UploadSection = memo(function UploadSection({
                   onClick={() => setImportMode(m)}
                   className={cn(
                     'min-h-[38px] cursor-pointer rounded-md px-3 py-2 text-[12.5px] leading-4 font-medium capitalize transition-colors',
-                    importMode === m ? 'bg-zinc-800 text-zinc-50 shadow-sm' : 'text-zinc-400 hover:text-zinc-200',
+                    importMode === m
+                      ? 'bg-zinc-800 text-zinc-50 shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200',
                   )}
                 >
                   {m} Dataset

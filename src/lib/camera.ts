@@ -11,12 +11,16 @@ export function clamp(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return v === Infinity ? max : min
   return v < min ? min : v > max ? max : v
 }
-export function clampLat(lat: number): number { return clamp(lat, -MAX_LAT, MAX_LAT) }
+export function clampLat(lat: number): number {
+  return clamp(lat, -MAX_LAT, MAX_LAT)
+}
 export function latToWorldY(lat: number, scale: number): number {
   const s = Math.sin((clampLat(lat) * Math.PI) / 180)
   return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale
 }
-export function lngToWorldX(lng: number, scale: number): number { return ((lng + 180) / 360) * scale }
+export function lngToWorldX(lng: number, scale: number): number {
+  return ((lng + 180) / 360) * scale
+}
 function latToNormY(lat: number): number {
   const s = Math.sin((clampLat(lat) * Math.PI) / 180)
   return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)
@@ -25,26 +29,35 @@ function normYToLat(ny: number): number {
   const n = Math.PI - 2 * Math.PI * clamp(ny, 0.005, 0.995)
   return clampLat((180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))))
 }
-function lngToNormX(lng: number): number { return (lng + 180) / 360 }
-function normXToLng(nx: number): number { return (((nx % 1) + 1) % 1) * 360 - 180 }
+function lngToNormX(lng: number): number {
+  return (lng + 180) / 360
+}
+function normXToLng(nx: number): number {
+  return (((nx % 1) + 1) % 1) * 360 - 180
+}
 function wrapLng180(lng: number): number {
   if (!Number.isFinite(lng)) return 0
-  return (((lng + 180) % 360) + 360) % 360 - 180
+  return ((((lng + 180) % 360) + 360) % 360) - 180
 }
 function wrapLngNear(lng: number, ref: number): number {
   if (!Number.isFinite(lng) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((lng - ref + 180) % 360) + 360) % 360 - 180)
+  return ref + (((((lng - ref + 180) % 360) + 360) % 360) - 180)
 }
 function wrapNormXNear(x: number, ref: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(ref)) return Number.isFinite(ref) ? ref : 0
-  return ref + ((((x - ref + 0.5) % 1) + 1) % 1 - 0.5)
+  return ref + (((((x - ref + 0.5) % 1) + 1) % 1) - 0.5)
 }
 
 /**
  * Exact analytical Critically-Damped Spring Damper (preserves C1 velocity, zero overshoot).
  */
 function smoothDamp(
-  current: number, target: number, velocity: number, smoothTime: number, maxSpeed: number, dt: number,
+  current: number,
+  target: number,
+  velocity: number,
+  smoothTime: number,
+  maxSpeed: number,
+  dt: number,
 ): [number, number] {
   const st = Math.max(0.08, smoothTime)
   const omega = 2 / st
@@ -54,8 +67,11 @@ function smoothDamp(
   const change = clamp(current - target, -maxChange, maxChange)
   const temp = (velocity + omega * change) * dt
   let nextVel = (velocity - omega * temp) * exp
-  let nextVal = (current - change) + (change + temp) * exp
-  if ((target - current > 0) === (nextVal > target)) { nextVal = target; nextVel = 0 }
+  let nextVal = current - change + (change + temp) * exp
+  if (target - current > 0 === nextVal > target) {
+    nextVal = target
+    nextVel = 0
+  }
   return [nextVal, nextVel]
 }
 
@@ -94,8 +110,8 @@ export function fitBBoxTarget(
   const centerLon = wrapLng180(midLng)
 
   const aspect = viewportW / Math.max(1, viewportH)
-  const availW = Math.max(120, viewportW * (aspect < 0.72 ? 0.80 : aspect > 1.15 ? 0.78 : 0.76))
-  const availH = Math.max(140, viewportH * (aspect < 0.72 ? 0.61 : aspect > 1.15 ? 0.65 : 0.60))
+  const availW = Math.max(120, viewportW * (aspect < 0.72 ? 0.8 : aspect > 1.15 ? 0.78 : 0.76))
+  const availH = Math.max(140, viewportH * (aspect < 0.72 ? 0.61 : aspect > 1.15 ? 0.65 : 0.6))
   const zLng = Math.log2((availW * 360) / (TILE_SIZE * lngSpan))
   const y1 = latToWorldY(maxLat, 1)
   const y2 = latToWorldY(minLat, 1)
@@ -183,9 +199,13 @@ export class NativeCameraController {
     this.ny = this.targetNY = this.baseTargetNY = latToNormY(initialLat)
   }
 
-  public isAnimating(): boolean { return this.autoMoving }
+  public isAnimating(): boolean {
+    return this.autoMoving
+  }
   public isFastZooming(): boolean {
-    return this.autoMoving && Math.abs(this.velZ) > 1.45 && Math.abs(this.targetZoom - this.zoom) > 0.6
+    return (
+      this.autoMoving && Math.abs(this.velZ) > 1.45 && Math.abs(this.targetZoom - this.zoom) > 0.6
+    )
   }
   public snapTo(target: CameraTarget): void {
     this.lat = clampLat(target.centerLat)
@@ -280,7 +300,8 @@ export class NativeCameraController {
 
     // Sample the ~40–60 km Catmull-Rom stepping-stone camera rail slightly ahead of the tip
     const leadT = clamp(easedProgress + Math.sin(Math.PI * easedProgress) * 0.08, 0, 1)
-    const railPt = plan && plan.midpointRail.length >= 2 ? sampleMidpointRail(plan.midpointRail, leadT) : tip
+    const railPt =
+      plan && plan.midpointRail.length >= 2 ? sampleMidpointRail(plan.midpointRail, leadT) : tip
     const railX = wrapNormXNear(lngToNormX(railPt[1]), this.nx)
     const railY = latToNormY(railPt[0])
 
@@ -292,8 +313,12 @@ export class NativeCameraController {
       const aShare = 1 - tipShare - railShare
       // Ramp drift gently from 0 once the line begins moving so zero step-jump happens on frame 1
       const driftScale = easedProgress > 0 ? Math.min(1, easedProgress * 4) : 0
-      this.targetNX = anchorX * (1 - driftScale * (1 - aShare)) + (railX * railShare + tipX * tipShare) * driftScale
-      this.targetNY = this.baseTargetNY * (1 - driftScale * (1 - aShare)) + (railY * railShare + tipY * tipShare) * driftScale
+      this.targetNX =
+        anchorX * (1 - driftScale * (1 - aShare)) +
+        (railX * railShare + tipX * tipShare) * driftScale
+      this.targetNY =
+        this.baseTargetNY * (1 - driftScale * (1 - aShare)) +
+        (railY * railShare + tipY * tipShare) * driftScale
       this.targetZoom = this.baseTargetZoom
       this.autoMoving = true
       return
@@ -333,13 +358,40 @@ export class NativeCameraController {
    * Zero reactive per-frame bounds nudging or zoom pumping — all safe framing is
    * pre-calculated once per leg inside `planSmartLegCamera()`.
    */
-  public step(dt: number, allowStep: boolean, _activeTip?: LatLngTuple | null, _viewportW = 0, _viewportH = 0): boolean {
+  public step(
+    dt: number,
+    allowStep: boolean,
+    _activeTip?: LatLngTuple | null,
+    _viewportW = 0,
+    _viewportH = 0,
+  ): boolean {
     if (!allowStep || !this.autoMoving || !(dt > 0) || !Number.isFinite(dt)) return false
     // Pure analytical critically-damped spring: zoom leads naturally on large zoom-outs
     // without reactive per-frame bounds nudging or artificial pan stalls.
-    const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, this.smoothTimePos, this.maxPosSpeed, dt)
-    const [nextNY, nextVY] = smoothDamp(this.ny, this.targetNY, this.velY, this.smoothTimePos, this.maxPosSpeed, dt)
-    const [nextZ, nextVZ] = smoothDamp(this.zoom, this.targetZoom, this.velZ, this.smoothTimeZoom, this.maxZoomSpeed, dt)
+    const [nextNX, nextVX] = smoothDamp(
+      this.nx,
+      this.targetNX,
+      this.velX,
+      this.smoothTimePos,
+      this.maxPosSpeed,
+      dt,
+    )
+    const [nextNY, nextVY] = smoothDamp(
+      this.ny,
+      this.targetNY,
+      this.velY,
+      this.smoothTimePos,
+      this.maxPosSpeed,
+      dt,
+    )
+    const [nextZ, nextVZ] = smoothDamp(
+      this.zoom,
+      this.targetZoom,
+      this.velZ,
+      this.smoothTimeZoom,
+      this.maxZoomSpeed,
+      dt,
+    )
     this.nx = nextNX
     this.ny = nextNY
     this.zoom = clamp(nextZ, MIN_ZOOM, MAX_ZOOM)

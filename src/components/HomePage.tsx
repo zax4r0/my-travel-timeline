@@ -42,19 +42,23 @@ const EXPORT_METHODS: ExportMethod[] = [
     steps: [
       {
         title: 'Open Settings → Location',
-        detail: 'Tap Location services → Timeline. On Samsung or older skins, check Settings → Google → All services → Timeline.',
+        detail:
+          'Tap Location services → Timeline. On Samsung or older skins, check Settings → Google → All services → Timeline.',
       },
       {
         title: 'Tap Export Timeline data',
-        detail: 'Pick the Google account you travel with, then confirm your screen lock if prompted.',
+        detail:
+          'Pick the Google account you travel with, then confirm your screen lock if prompted.',
       },
       {
         title: 'Save Timeline.json',
-        detail: 'Save it to Downloads or Google Drive. Keep the file private — it contains your Home and Work pins.',
+        detail:
+          'Save it to Downloads or Google Drive. Keep the file private — it contains your Home and Work pins.',
       },
       {
         title: 'Drop it into the Studio',
-        detail: 'Upload on your phone, or send it to a laptop (Quick Share, Drive, or USB) for smoother 2K video recording.',
+        detail:
+          'Upload on your phone, or send it to a laptop (Quick Share, Drive, or USB) for smoother 2K video recording.',
       },
     ],
     tip: 'If you have multiple years of history, a desktop browser handles large files and 2K MP4 export much faster than mobile.',
@@ -71,11 +75,13 @@ const EXPORT_METHODS: ExportMethod[] = [
     steps: [
       {
         title: 'Open Google Maps → Your Timeline',
-        detail: 'Tap your profile photo in the top-right corner, confirm the right account, and choose Your Timeline.',
+        detail:
+          'Tap your profile photo in the top-right corner, confirm the right account, and choose Your Timeline.',
       },
       {
         title: 'Open Location & privacy settings',
-        detail: 'Tap the three dots (•••) in the top-right corner, then open Location & privacy settings (or Personal content).',
+        detail:
+          'Tap the three dots (•••) in the top-right corner, then open Location & privacy settings (or Personal content).',
       },
       {
         title: 'Export Timeline data',
@@ -83,11 +89,13 @@ const EXPORT_METHODS: ExportMethod[] = [
       },
       {
         title: 'Upload or AirDrop to Mac',
-        detail: 'Import directly from Files on iPhone/iPad, or AirDrop it to a desktop browser for full-speed rendering.',
+        detail:
+          'Import directly from Files on iPhone/iPad, or AirDrop it to a desktop browser for full-speed rendering.',
       },
     ],
     tip: 'Don’t see the export option? Update Google Maps in the App Store and verify Timeline recording is turned on.',
-    caveat: 'iOS Safari can cap video recorder codecs and bitrates; desktop Chrome, Edge, or Safari produces cleaner 2K exports.',
+    caveat:
+      'iOS Safari can cap video recorder codecs and bitrates; desktop Chrome, Edge, or Safari produces cleaner 2K exports.',
   },
   {
     id: 'desktop',
@@ -100,15 +108,18 @@ const EXPORT_METHODS: ExportMethod[] = [
     steps: [
       {
         title: 'Go to takeout.google.com',
-        detail: 'Click “Deselect all” first so you only download location data instead of your whole Google account.',
+        detail:
+          'Click “Deselect all” first so you only download location data instead of your whole Google account.',
       },
       {
         title: 'Check Location History (Timeline)',
-        detail: 'Make sure the format is set to JSON (not KML). Click Next step → Export once → .zip.',
+        detail:
+          'Make sure the format is set to JSON (not KML). Click Next step → Export once → .zip.',
       },
       {
         title: 'Unzip the downloaded archive',
-        detail: 'Open the extracted Location History folder and look for Timeline.json or a Semantic Location History monthly JSON.',
+        detail:
+          'Open the extracted Location History folder and look for Timeline.json or a Semantic Location History monthly JSON.',
       },
       {
         title: 'Load the file in /app',
@@ -116,7 +127,8 @@ const EXPORT_METHODS: ExportMethod[] = [
       },
     ],
     tip: 'Save a local copy of old Takeout zips — Google removes cloud archives after account migration deadlines.',
-    caveat: 'If Takeout gives you an empty or README-only folder, your account has already migrated. Use the Android or iPhone tabs instead.',
+    caveat:
+      'If Takeout gives you an empty or README-only folder, your account has already migrated. Use the Android or iPhone tabs instead.',
   },
   {
     id: 'bundle',
@@ -129,15 +141,18 @@ const EXPORT_METHODS: ExportMethod[] = [
     steps: [
       {
         title: 'Export from the Studio',
-        detail: 'Inside /app, open Import / Export and download either the Full Processed Bundle or just the Visible Timeline.',
+        detail:
+          'Inside /app, open Import / Export and download either the Full Processed Bundle or just the Visible Timeline.',
       },
       {
         title: 'Keep it backed up locally',
-        detail: 'Bundles keep your edited legs, traced road lines, weather tags, landmarks, and preferences in one .json file.',
+        detail:
+          'Bundles keep your edited legs, traced road lines, weather tags, landmarks, and preferences in one .json file.',
       },
       {
         title: 'Drop it back in on any device',
-        detail: 'Open the Studio on another laptop or browser and drag the bundle in — no need to re-fetch roads or city names.',
+        detail:
+          'Open the Studio on another laptop or browser and drag the bundle in — no need to re-fetch roads or city names.',
       },
     ],
     tip: 'A saved bundle still contains coordinates and trip timestamps, so treat it with the same care as your original export.',
@@ -187,7 +202,8 @@ export function HomePage() {
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex = index
     if (e.key === 'ArrowRight') nextIndex = (index + 1) % EXPORT_METHODS.length
-    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + EXPORT_METHODS.length) % EXPORT_METHODS.length
+    else if (e.key === 'ArrowLeft')
+      nextIndex = (index - 1 + EXPORT_METHODS.length) % EXPORT_METHODS.length
     else if (e.key === 'Home') nextIndex = 0
     else if (e.key === 'End') nextIndex = EXPORT_METHODS.length - 1
     else return
@@ -366,8 +382,15 @@ export function HomePage() {
                           : 'border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-900',
                       )}
                     >
-                      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-zinc-950' : 'text-cyan-300')} />
-                      <span className="truncate text-[13.5px] font-semibold sm:text-[14.5px]">{method.label}</span>
+                      <Icon
+                        className={cn(
+                          'h-4 w-4 shrink-0',
+                          active ? 'text-zinc-950' : 'text-cyan-300',
+                        )}
+                      />
+                      <span className="truncate text-[13.5px] font-semibold sm:text-[14.5px]">
+                        {method.label}
+                      </span>
                     </button>
                   )
                 })}
@@ -395,7 +418,9 @@ export function HomePage() {
                     >
                       {current.label} — {current.sublabel}
                     </h3>
-                    <p className="text-[13.5px] text-zinc-400 sm:text-[14px]">{current.noteTitle}</p>
+                    <p className="text-[13.5px] text-zinc-400 sm:text-[14px]">
+                      {current.noteTitle}
+                    </p>
                   </div>
                 </div>
               </div>

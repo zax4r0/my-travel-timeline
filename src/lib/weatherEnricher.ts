@@ -56,7 +56,12 @@ function isValidIsoDate(dateStr: string): boolean {
 }
 
 function inferTripHour(leg: TravelLeg): number {
-  if (typeof leg.startHour === 'number' && Number.isFinite(leg.startHour) && leg.startHour >= 0 && leg.startHour <= 23) {
+  if (
+    typeof leg.startHour === 'number' &&
+    Number.isFinite(leg.startHour) &&
+    leg.startHour >= 0 &&
+    leg.startHour <= 23
+  ) {
     return leg.startHour
   }
   const lower = `${leg.activityPrefix || ''} ${leg.label}`.toLowerCase()
@@ -160,7 +165,8 @@ async function queryOpenMeteo(
     const rawCode = h?.weather_code?.[idx]
     const code = typeof rawCode === 'number' && Number.isFinite(rawCode) ? rawCode : -1
     const rawWind = h?.wind_speed_10m?.[idx]
-    const windKmh = typeof rawWind === 'number' && Number.isFinite(rawWind) ? Math.round(rawWind) : 0
+    const windKmh =
+      typeof rawWind === 'number' && Number.isFinite(rawWind) ? Math.round(rawWind) : 0
     const rawPrecip = h?.precipitation?.[idx]
     const precipMm =
       typeof rawPrecip === 'number' && Number.isFinite(rawPrecip)
@@ -173,9 +179,7 @@ async function queryOpenMeteo(
         : undefined
     const rawIsDay = h?.is_day?.[idx]
     const isDay =
-      typeof rawIsDay === 'number' && Number.isFinite(rawIsDay)
-        ? rawIsDay === 1
-        : undefined
+      typeof rawIsDay === 'number' && Number.isFinite(rawIsDay) ? rawIsDay === 1 : undefined
     const decoded = decodeWmoWeather(code >= 0 ? code : undefined)
 
     const weather: TripWeather = {
@@ -228,7 +232,11 @@ async function fetchHourlyWeatherPoint(
       return primary.weather
     }
     // Archive API lags ~5–10 days; fall back to forecast API for recent dates
-    if (ageDays <= 14 && (primary.kind === 'empty' || primary.kind === 'bad-request') && !signal?.aborted) {
+    if (
+      ageDays <= 14 &&
+      (primary.kind === 'empty' || primary.kind === 'bad-request') &&
+      !signal?.aborted
+    ) {
       const fb = await queryOpenMeteo(forecastUrl, pt.rLat, pt.rLng, date, clampedHr, signal)
       if (fb.kind === 'ok') {
         cacheSet(key, fb.weather)
@@ -271,12 +279,16 @@ export async function enrichLegsWithWeather(
 
   const uniqueTasks = new Map<string, { lat: number; lng: number; date: string; hour: number }>()
   for (const leg of candidates) {
-    const rawPt = leg.mode === 'FLYING' ? leg.coords[leg.coords.length - 1] : leg.coords[Math.floor(leg.coords.length / 2)]
+    const rawPt =
+      leg.mode === 'FLYING'
+        ? leg.coords[leg.coords.length - 1]
+        : leg.coords[Math.floor(leg.coords.length / 2)]
     const pt = bucketPoint(rawPt[0], rawPt[1])
     if (!pt) continue
     const hour = inferTripHour(leg)
     const key = `${pt.rLat},${pt.rLng},${leg.date},h${hour}`
-    if (!uniqueTasks.has(key)) uniqueTasks.set(key, { lat: pt.rLat, lng: pt.rLng, date: leg.date, hour })
+    if (!uniqueTasks.has(key))
+      uniqueTasks.set(key, { lat: pt.rLat, lng: pt.rLng, date: leg.date, hour })
   }
 
   const tasks = Array.from(uniqueTasks.entries()).slice(0, 72)
@@ -303,7 +315,10 @@ export async function enrichLegsWithWeather(
   let updatedCount = 0
   const nextLegs = legs.map((leg) => {
     if ((leg.weather && leg.weather.cloudCover !== undefined) || leg.coords.length < 2) return leg
-    const rawPt = leg.mode === 'FLYING' ? leg.coords[leg.coords.length - 1] : leg.coords[Math.floor(leg.coords.length / 2)]
+    const rawPt =
+      leg.mode === 'FLYING'
+        ? leg.coords[leg.coords.length - 1]
+        : leg.coords[Math.floor(leg.coords.length / 2)]
     const pt = bucketPoint(rawPt[0], rawPt[1])
     if (!pt) return leg
     const hour = inferTripHour(leg)

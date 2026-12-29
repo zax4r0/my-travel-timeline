@@ -186,9 +186,10 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
   const fps = job.exportFps ?? presetMeta.fps
   const bitrate = presetMeta.bitrate
   const safeSpeed = Math.max(0.25, Math.min(9, job.speed || 1))
-  const speedKfs = Array.isArray(job.speedKeyframes) && job.speedKeyframes.length > 0
-    ? [...job.speedKeyframes].sort((a, b) => a.tSec - b.tSec)
-    : []
+  const speedKfs =
+    Array.isArray(job.speedKeyframes) && job.speedKeyframes.length > 0
+      ? [...job.speedKeyframes].sort((a, b) => a.tSec - b.tSec)
+      : []
 
   // Dedicated offscreen canvas — live preview is NEVER resized or frozen
   const offCanvas = document.createElement('canvas')
@@ -215,7 +216,9 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
   const encoderCfg = await pickEncoderConfig(pw, ph, bitrate, fps)
   if (!encoderCfg) {
     glRenderer?.dispose()
-    throw new Error(`Your browser GPU does not support H.264 ${pw}×${ph} @ ${fps}fps encoding. Try Edits 2K or IG 1080p.`)
+    throw new Error(
+      `Your browser GPU does not support H.264 ${pw}×${ph} @ ${fps}fps encoding. Try Edits 2K or IG 1080p.`,
+    )
   }
 
   // Pre-integrate the exact saved speed curve so totalFrames, ETA & MP4 duration are 100% mathematically exact!
@@ -320,7 +323,10 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
           captionColor: '#34d399',
           hudFont: job.hudFont,
         }
-        atmosphere.step(computeTargetAtmosphere(undefined, finalePose.centerLat, null, job.showWeather), 1 / fps)
+        atmosphere.step(
+          computeTargetAtmosphere(undefined, finalePose.centerLat, null, job.showWeather),
+          1 / fps,
+        )
       } else {
         const t = Math.min(job.totalDuration, curTimelineT)
         curTimelineT += stepDt * sampleSpeedAt(speedKfs, safeSpeed, curTimelineT)
@@ -331,7 +337,8 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
         }
         activeIdx = idx
         const leg = job.legs[idx]
-        const rawProg = leg.duration > 0 ? Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)) : 1
+        const rawProg =
+          leg.duration > 0 ? Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)) : 1
         eased = legEaseProgress(job.legs, idx, rawProg)
         const pose = samplePredictiveCamera(track, t)
         if (pose) {
@@ -341,10 +348,21 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
         }
         if (idx !== lastLegIdx) {
           lastLegIdx = idx
-          await warmTilesForPose(job.tileCache, job.mapLayer, camLat, camLng, camZoom, job.logicalW, job.logicalH, dpr)
+          await warmTilesForPose(
+            job.tileCache,
+            job.mapLayer,
+            camLat,
+            camLng,
+            camZoom,
+            job.logicalW,
+            job.logicalH,
+            dpr,
+          )
         }
         const routeTitle =
-          leg.cityStart && leg.cityEnd ? `${getModeLabel(leg)} · ${leg.cityStart} → ${leg.cityEnd}` : leg.label
+          leg.cityStart && leg.cityEnd
+            ? `${getModeLabel(leg)} · ${leg.cityStart} → ${leg.cityEnd}`
+            : leg.label
         hudOverlay = {
           distanceText: formatKm(leg.prevKm + leg.km * eased),
           monthText: leg.month,
@@ -353,7 +371,10 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
           captionColor: leg.color,
           hudFont: job.hudFont,
         }
-        atmosphere.step(computeTargetAtmosphere(leg.date, camLat, leg.weather, job.showWeather, leg.startHour), 1 / fps)
+        atmosphere.step(
+          computeTargetAtmosphere(leg.date, camLat, leg.weather, job.showWeather, leg.startHour),
+          1 / fps,
+        )
       }
 
       const renderParams = {

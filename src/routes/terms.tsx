@@ -75,9 +75,9 @@ function TermsRoute() {
       <section id="license" className="scroll-mt-24">
         <h2>3. License &amp; Acceptable Use</h2>
         <p>
-          Subject to these Terms, we grant you a limited, revocable, non-exclusive,
-          non-transferable license to use the Service for lawful personal or authorized purposes.
-          You agree that you will <strong>not</strong>:
+          Subject to these Terms, we grant you a limited, revocable, non-exclusive, non-transferable
+          license to use the Service for lawful personal or authorized purposes. You agree that you
+          will <strong>not</strong>:
         </p>
         <ul>
           <li>
@@ -143,11 +143,11 @@ function TermsRoute() {
         <p>
           The Service&apos;s interface, code, visual design, and branding are owned by{' '}
           {LEGAL_OPERATOR.legalEntity} or its licensors and protected by applicable intellectual
-          property laws. Map tiles, vector data, road networks, weather values, landmark titles,
-          and fonts remain the property of their respective providers under their applicable
-          licenses (such as Esri Terms of Use, ODbL, CC BY 4.0, and CC BY-SA 4.0). If you publish
-          exported reels or screenshots publicly or commercially, you must comply with all
-          applicable provider terms and include required attributions listed on our{' '}
+          property laws. Map tiles, vector data, road networks, weather values, landmark titles, and
+          fonts remain the property of their respective providers under their applicable licenses
+          (such as Esri Terms of Use, ODbL, CC BY 4.0, and CC BY-SA 4.0). If you publish exported
+          reels or screenshots publicly or commercially, you must comply with all applicable
+          provider terms and include required attributions listed on our{' '}
           <Link to="/disclosures" className="text-cyan-300 underline underline-offset-2">
             Third-Party Disclosures
           </Link>{' '}
@@ -197,9 +197,9 @@ function TermsRoute() {
           {LEGAL_OPERATOR.legalEntity}, its operators, contributors, and licensors from and against
           any third-party claims, damages, liabilities, costs, and expenses (including reasonable
           attorneys&apos; fees) arising from: (a) your unauthorized upload or processing of another
-          person&apos;s location data; (b) content or reels you publish or share; (c) your breach
-          of these Terms or applicable law; or (d) your violation of any third-party rights or
-          provider license terms.
+          person&apos;s location data; (b) content or reels you publish or share; (c) your breach of
+          these Terms or applicable law; or (d) your violation of any third-party rights or provider
+          license terms.
         </p>
       </section>
 
@@ -218,9 +218,8 @@ function TermsRoute() {
         <p>
           These Terms are governed by the laws of <strong>{LEGAL_OPERATOR.governingLaw}</strong>,
           without regard to conflict-of-laws principles. Except where prohibited by mandatory
-          consumer protection laws in your jurisdiction, any dispute arising under these Terms
-          shall be resolved exclusively in the courts located in{' '}
-          <strong>{LEGAL_OPERATOR.venue}</strong>.
+          consumer protection laws in your jurisdiction, any dispute arising under these Terms shall
+          be resolved exclusively in the courts located in <strong>{LEGAL_OPERATOR.venue}</strong>.
         </p>
       </section>
 
@@ -228,8 +227,8 @@ function TermsRoute() {
         <h2>12. General Provisions &amp; Contact</h2>
         <p>
           If any provision of these Terms is held unenforceable, the remaining provisions stay in
-          full force. Failure to enforce a provision is not a waiver. These Terms, together with
-          the referenced policies, constitute the entire agreement between you and us regarding the
+          full force. Failure to enforce a provision is not a waiver. These Terms, together with the
+          referenced policies, constitute the entire agreement between you and us regarding the
           Service. We may revise these Terms by posting an updated version with a new effective
           date; continued use constitutes acceptance.
         </p>

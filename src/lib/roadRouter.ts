@@ -309,8 +309,7 @@ function applyCachedRoads(legs: TravelLeg[], cache: Map<string, RoadCacheEntry>)
       nextCoords.length === leg.coords.length &&
       nextCoords.every(
         (p, idx) =>
-          Math.abs(p[0] - leg.coords[idx][0]) < 1e-5 &&
-          Math.abs(p[1] - leg.coords[idx][1]) < 1e-5,
+          Math.abs(p[0] - leg.coords[idx][0]) < 1e-5 && Math.abs(p[1] - leg.coords[idx][1]) < 1e-5,
       )
     ) {
       return leg

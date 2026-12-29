@@ -127,13 +127,38 @@ const LIST_FILTERS: Array<{ key: ListFilter; label: string }> = [
  */
 export function SidePanel(props: SidePanelProps) {
   const {
-    mobileOpen, cleanMode, fullScreen, isLocked, lockReason, onCloseMobile,
-    minDistanceKm, onMinDistanceChange, visibleCount, totalYearCount, totalKm,
-    availableYears, yearFilter, searchQuery, listFilter, filteredLegs,
-    compiledDurationMap, legDurationOverrides, getVisibility, manualOverrides, activeLegId,
-    onYearChange, onSearchChange, onListFilterChange,
-    onSelectAll, onUnselectAll, onInvert, onResetAuto,
-    onToggleLeg, onResetLegOverride, onSetLegCustomDuration, onJumpToLeg,
+    mobileOpen,
+    cleanMode,
+    fullScreen,
+    isLocked,
+    lockReason,
+    onCloseMobile,
+    minDistanceKm,
+    onMinDistanceChange,
+    visibleCount,
+    totalYearCount,
+    totalKm,
+    availableYears,
+    yearFilter,
+    searchQuery,
+    listFilter,
+    filteredLegs,
+    compiledDurationMap,
+    legDurationOverrides,
+    getVisibility,
+    manualOverrides,
+    activeLegId,
+    onYearChange,
+    onSearchChange,
+    onListFilterChange,
+    onSelectAll,
+    onUnselectAll,
+    onInvert,
+    onResetAuto,
+    onToggleLeg,
+    onResetLegOverride,
+    onSetLegCustomDuration,
+    onJumpToLeg,
   } = props
 
   const [isMobile, setIsMobile] = useState(false)
@@ -212,7 +237,10 @@ export function SidePanel(props: SidePanelProps) {
 
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-3.5 px-4 pt-3.5 pb-6">
-          <div inert={isLocked || undefined} className={isLocked ? 'pointer-events-none opacity-50' : ''}>
+          <div
+            inert={isLocked || undefined}
+            className={isLocked ? 'pointer-events-none opacity-50' : ''}
+          >
             <UploadSection
               onImportFile={props.onImportFile}
               onExportTimeline={props.onExportTimeline}
@@ -262,7 +290,10 @@ export function SidePanel(props: SidePanelProps) {
             onCancelRecordReel={props.onCancelRecordReel}
           />
 
-          <div inert={isLocked || undefined} className={isLocked ? 'pointer-events-none opacity-50' : ''}>
+          <div
+            inert={isLocked || undefined}
+            className={isLocked ? 'pointer-events-none opacity-50' : ''}
+          >
             <PatternsSection
               patterns={props.patterns}
               patternAutoHide={props.patternAutoHide}
@@ -277,7 +308,12 @@ export function SidePanel(props: SidePanelProps) {
           </div>
 
           {/* Min Distance Slider */}
-          <SectionCard className={cn('px-3.5 py-3 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}>
+          <SectionCard
+            className={cn(
+              'px-3.5 py-3 transition-opacity duration-200',
+              isLocked ? 'pointer-events-none opacity-50' : '',
+            )}
+          >
             <div inert={isLocked || undefined} className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2 text-[13px] leading-5">
                 <label
@@ -326,7 +362,9 @@ export function SidePanel(props: SidePanelProps) {
 
           {/* Trip Breakdown Header + Search */}
           <div className="flex items-baseline justify-between gap-2 pt-1">
-            <span className="text-[13px] leading-5 font-semibold text-zinc-100">Trip Breakdown</span>
+            <span className="text-[13px] leading-5 font-semibold text-zinc-100">
+              Trip Breakdown
+            </span>
             <span className="font-mono text-[12px] leading-4 font-medium text-zinc-400 tabular-nums">
               {visibleCount}/{totalYearCount} · {formatKm(totalKm)}
             </span>
@@ -334,7 +372,10 @@ export function SidePanel(props: SidePanelProps) {
 
           <div
             inert={isLocked || undefined}
-            className={cn('flex items-center gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}
+            className={cn(
+              'flex items-center gap-2 transition-opacity duration-200',
+              isLocked ? 'pointer-events-none opacity-50' : '',
+            )}
           >
             <select
               aria-label="Year Filter"
@@ -380,7 +421,9 @@ export function SidePanel(props: SidePanelProps) {
                   onClick={() => onListFilterChange(lf.key)}
                   className={cn(
                     'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
-                    listFilter === lf.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+                    listFilter === lf.key
+                      ? 'bg-zinc-100 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-100',
                   )}
                 >
                   {lf.label}
@@ -394,7 +437,10 @@ export function SidePanel(props: SidePanelProps) {
 
           <div
             inert={isLocked || undefined}
-            className={cn('grid grid-cols-4 gap-2 transition-opacity duration-200', isLocked ? 'pointer-events-none opacity-50' : '')}
+            className={cn(
+              'grid grid-cols-4 gap-2 transition-opacity duration-200',
+              isLocked ? 'pointer-events-none opacity-50' : '',
+            )}
           >
             <Button variant="outline" size="xs" disabled={isLocked} onClick={onSelectAll}>
               All On

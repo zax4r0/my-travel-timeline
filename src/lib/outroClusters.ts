@@ -128,10 +128,7 @@ export function detectAllOutroClusters(
         const legs = g.items.map((x) => x.leg)
         const bbox = mergeBBoxes(legs.map((l) => l.bbox))
         const span = bbox[3] >= bbox[1] ? bbox[3] - bbox[1] : bbox[3] + 360 - bbox[1]
-        const center: LatLngTuple = [
-          (bbox[0] + bbox[2]) * 0.5,
-          normalizeLng(bbox[1] + span * 0.5),
-        ]
+        const center: LatLngTuple = [(bbox[0] + bbox[2]) * 0.5, normalizeLng(bbox[1] + span * 0.5)]
         const id = uniqueClusterId(`cl-${radiusKm}-${center[0].toFixed(3)}-${center[1].toFixed(3)}`)
         const totalKm = legs.reduce((acc, l) => acc + l.km, 0)
         return {
@@ -196,8 +193,14 @@ function clampVal(v: number, min: number, max: number): number {
 }
 
 function segmentsCross(
-  ax: number, ay: number, bx: number, by: number,
-  cx: number, cy: number, dx: number, dy: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
 ): boolean {
   const ccw = (p1x: number, p1y: number, p2x: number, p2y: number, p3x: number, p3y: number) =>
     (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x)
@@ -218,7 +221,9 @@ export function cardAttachPoint(
   const dx = ax - cx
   const dy = ay - cy
   if (Math.abs(dy) >= Math.abs(dx) * 0.72) {
-    return dy < 0 ? { x: cx, y: slot.y, nx: 0, ny: -1 } : { x: cx, y: slot.y + slot.h, nx: 0, ny: 1 }
+    return dy < 0
+      ? { x: cx, y: slot.y, nx: 0, ny: -1 }
+      : { x: cx, y: slot.y + slot.h, nx: 0, ny: 1 }
   }
   return dx < 0 ? { x: slot.x, y: cy, nx: -1, ny: 0 } : { x: slot.x + slot.w, y: cy, nx: 1, ny: 0 }
 }
@@ -263,7 +268,8 @@ export function pickDistributedSlots(
     let hits = 0
     for (let i = 0; i < routePts.length; i++) {
       const [px, py] = routePts[i]
-      if (px >= s.x - pad && px <= s.x + s.w + pad && py >= s.y - pad && py <= s.y + s.h + pad) hits++
+      if (px >= s.x - pad && px <= s.x + s.w + pad && py >= s.y - pad && py <= s.y + s.h + pad)
+        hits++
     }
     return hits * 90
   })

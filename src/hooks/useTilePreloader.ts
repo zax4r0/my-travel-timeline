@@ -8,9 +8,9 @@ function buildLegsSignature(legs: CompiledLeg[]): string {
   for (let i = 0; i < legs.length; i++) {
     const l = legs[i]
     const b = l.bbox
-    hash = ((hash * 31) + l.dense.length) | 0
-    hash = ((hash * 31) + Math.round((b[0] + b[2]) * 100)) | 0
-    hash = ((hash * 31) + Math.round((b[1] + b[3]) * 100)) | 0
+    hash = (hash * 31 + l.dense.length) | 0
+    hash = (hash * 31 + Math.round((b[0] + b[2]) * 100)) | 0
+    hash = (hash * 31 + Math.round((b[1] + b[3]) * 100)) | 0
   }
   const first = legs[0]
   const last = legs[legs.length - 1]
@@ -43,7 +43,8 @@ export function useTilePreloader(
   hiddenRef.current = hiddenCompiled
 
   const signature = useMemo(
-    () => `${buildLegsSignature(compiled)}|${buildLegsSignature(hiddenCompiled)}|${mapLayer}|${view3D ? 1 : 0}|${aspectRatio}`,
+    () =>
+      `${buildLegsSignature(compiled)}|${buildLegsSignature(hiddenCompiled)}|${mapLayer}|${view3D ? 1 : 0}|${aspectRatio}`,
     [compiled, hiddenCompiled, mapLayer, view3D, aspectRatio],
   )
 

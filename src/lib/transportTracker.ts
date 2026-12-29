@@ -13,7 +13,8 @@ export function inferTransportType(
   const label = (leg.label || '').trim().toLowerCase()
   const text = `${prefix} ${label}`.trim()
   if (/\b(bus|buses|coach)\b/.test(text)) return 'bus'
-  if (/\b(train|trains|rail|railway|metro|tram|subway|shinkansen|tgv|eurostar)\b/.test(text)) return 'train'
+  if (/\b(train|trains|rail|railway|metro|tram|subway|shinkansen|tgv|eurostar)\b/.test(text))
+    return 'train'
   if (/\b(ferry|ferries|boat|ship)\b/.test(text)) return 'ferry'
   if (
     /\b(motor|motorcycle|motorbike|scooter|moped)\b/.test(text) ||
@@ -28,7 +29,14 @@ export function inferTransportType(
   return 'car'
 }
 
-function drawAura(ctx: CanvasRenderingContext2D, tx: number, ty: number, color: string, pulse: number, rBase: number): void {
+function drawAura(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  color: string,
+  pulse: number,
+  rBase: number,
+): void {
   const outerR = rBase + pulse * 8
   if (!Number.isFinite(outerR) || outerR <= 2) return
   ctx.save()
@@ -43,7 +51,12 @@ function drawAura(ctx: CanvasRenderingContext2D, tx: number, ty: number, color: 
   ctx.restore()
 }
 
-function drawHeadlightBeam(ctx: CanvasRenderingContext2D, x: number, halfSpread: number, reach: number): void {
+function drawHeadlightBeam(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  halfSpread: number,
+  reach: number,
+): void {
   const grad = ctx.createLinearGradient(x, 0, x + reach, 0)
   grad.addColorStop(0, 'rgba(255, 252, 230, 0.55)')
   grad.addColorStop(1, 'rgba(255, 252, 230, 0)')
@@ -57,7 +70,14 @@ function drawHeadlightBeam(ctx: CanvasRenderingContext2D, x: number, halfSpread:
   ctx.fill()
 }
 
-function drawRoundBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function drawRoundBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   const rad = Math.min(r, w / 2, h / 2)
   ctx.beginPath()
   ctx.moveTo(x + rad, y)

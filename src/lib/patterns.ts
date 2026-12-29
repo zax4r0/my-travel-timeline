@@ -24,7 +24,12 @@ const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
 const VALID_EXPORT_PRESETS = new Set<ExportPreset>(['ig-1080', 'edits-2k', 'master-4k'])
 const VALID_EXPORT_FPS = new Set<ExportFps>([24, 30, 60, 120])
 const VALID_COLOR_GRADES = new Set<ColorGradePreset>(['natural', 'cinematic', 'vibrant', 'film'])
-const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
+const VALID_OUTRO_STYLES = new Set<OutroStyle>([
+  'constellation',
+  'blueprint',
+  'cinematic',
+  'minimal',
+])
 const VALID_OUTRO_BACKDROPS = new Set<OutroBackdrop>(['map', 'vector', 'black'])
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -141,7 +146,10 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (parsed.exportPreset && VALID_EXPORT_PRESETS.has(parsed.exportPreset)) {
       out.exportPreset = parsed.exportPreset
     }
-    if (typeof parsed.exportFps === 'number' && VALID_EXPORT_FPS.has(parsed.exportFps as ExportFps)) {
+    if (
+      typeof parsed.exportFps === 'number' &&
+      VALID_EXPORT_FPS.has(parsed.exportFps as ExportFps)
+    ) {
       out.exportFps = parsed.exportFps as ExportFps
     }
     if (parsed.colorGrade && VALID_COLOR_GRADES.has(parsed.colorGrade)) {
@@ -162,10 +170,7 @@ export function loadPrefs(): Partial<PersistedPrefs> {
       out.targetDurationSec = parsed.targetDurationSec
     }
 
-    const legDurationOverrides = sanitizeRecord(
-      parsed.legDurationOverrides,
-      isPositiveFiniteNumber,
-    )
+    const legDurationOverrides = sanitizeRecord(parsed.legDurationOverrides, isPositiveFiniteNumber)
     if (legDurationOverrides) out.legDurationOverrides = legDurationOverrides
 
     const zoomKeyframes = sanitizeZoomKeyframes(parsed.zoomKeyframes)
@@ -273,10 +278,7 @@ export function detectRepeatedPatterns(legs: TravelLeg[]): {
   annotatedLegs: TravelLeg[]
   patterns: DetectedPattern[]
 } {
-  const groups = new Map<
-    string,
-    Omit<DetectedPattern, 'firstLegId'> & { isCuratedHint: boolean }
-  >()
+  const groups = new Map<string, Omit<DetectedPattern, 'firstLegId'> & { isCuratedHint: boolean }>()
 
   const annotatedLegs = legs.map((leg) => {
     const info = getPatternBucket(leg)
@@ -343,8 +345,7 @@ export function getLegVisibility(
     const hiddenByDistance = minDistanceKm > 0 && leg.km < minDistanceKm && !flightProtected
     const hiddenByKeepOne =
       Boolean(pat && patternKeepOne[pat.key] && leg.id !== pat.firstLegId) && !flightProtected
-    const hiddenByAutoHide =
-      Boolean(pat && patternAutoHide[pat.key]) && !flightProtected
+    const hiddenByAutoHide = Boolean(pat && patternAutoHide[pat.key]) && !flightProtected
     const hiddenByThreshold =
       Boolean(
         pat &&

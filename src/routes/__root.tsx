@@ -45,11 +45,13 @@ function RootComponent() {
     if (!import.meta.env.PROD || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
       return
     }
-    void import('virtual:pwa-register').then(({ registerSW }) => {
-      registerSW({ immediate: true })
-    }).catch((err) => {
-      if (import.meta.env.DEV) console.warn('Service worker registration failed:', err)
-    })
+    void import('virtual:pwa-register')
+      .then(({ registerSW }) => {
+        registerSW({ immediate: true })
+      })
+      .catch((err) => {
+        if (import.meta.env.DEV) console.warn('Service worker registration failed:', err)
+      })
   }, [])
 
   return (
@@ -65,7 +67,11 @@ function RootDocument({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
         <noscript>
-          <style>{'.animate-hero-rise,[data-reveal]{opacity:1!important;transform:none!important;animation:none!important;}'}</style>
+          <style>
+            {
+              '.animate-hero-rise,[data-reveal]{opacity:1!important;transform:none!important;animation:none!important;}'
+            }
+          </style>
         </noscript>
       </head>
       <body>

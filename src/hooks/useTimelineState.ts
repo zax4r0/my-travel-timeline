@@ -116,8 +116,25 @@ export function useTimelineState(showToast: (msg: string) => void) {
 
   const getVisibility = useCallback(
     (leg: TravelLeg) =>
-      getLegVisibility(leg, patternsMap, manualOverrides, patternAutoHide, patternKeepOne, threshold, protectFlights, minDistanceKm),
-    [patternsMap, manualOverrides, patternAutoHide, patternKeepOne, threshold, protectFlights, minDistanceKm],
+      getLegVisibility(
+        leg,
+        patternsMap,
+        manualOverrides,
+        patternAutoHide,
+        patternKeepOne,
+        threshold,
+        protectFlights,
+        minDistanceKm,
+      ),
+    [
+      patternsMap,
+      manualOverrides,
+      patternAutoHide,
+      patternKeepOne,
+      threshold,
+      protectFlights,
+      minDistanceKm,
+    ],
   )
 
   const availableYears = useMemo(() => {
@@ -212,7 +229,9 @@ export function useTimelineState(showToast: (msg: string) => void) {
       return
     }
     const candidates = visibleRaw.filter(
-      (l) => (!l.weather || l.weather.cloudCover === undefined) && !attemptedWeatherIdsRef.current.has(l.id),
+      (l) =>
+        (!l.weather || l.weather.cloudCover === undefined) &&
+        !attemptedWeatherIdsRef.current.has(l.id),
     )
     if (candidates.length === 0) {
       setWeatherLoading(false)
@@ -235,7 +254,9 @@ export function useTimelineState(showToast: (msg: string) => void) {
           )
         }
       })
-      .finally(() => { if (!ac.signal.aborted) setWeatherLoading(false) })
+      .finally(() => {
+        if (!ac.signal.aborted) setWeatherLoading(false)
+      })
     return () => ac.abort()
   }, [showWeather, visibleRaw, setAllLegs])
 
@@ -253,7 +274,9 @@ export function useTimelineState(showToast: (msg: string) => void) {
         for (const l of geoCandidates) attemptedGeoIdsRef.current.add(l.id)
         void enrichLegsWithPlaceNames(
           allLegsRef.current,
-          (updater) => { if (!ac.signal.aborted) setAllLegs(updater) },
+          (updater) => {
+            if (!ac.signal.aborted) setAllLegs(updater)
+          },
           ac.signal,
         )
       }
@@ -267,22 +290,27 @@ export function useTimelineState(showToast: (msg: string) => void) {
         if (tourismCandidates.length > 0) {
           for (const l of tourismCandidates) attemptedTourismIdsRef.current.add(l.id)
           const priorityIds = new Set(tourismCandidates.map((l) => l.id))
-          void enrichLegsWithTouristSpots(allLegsRef.current, priorityIds, ac.signal).then(({ legs: next, updatedCount }) => {
-            if (!ac.signal.aborted && updatedCount > 0) {
-              const byId = new Map(next.map((l) => [l.id, l]))
-              setAllLegs((curr) =>
-                curr.map((leg) => {
-                  const e = byId.get(leg.id)
-                  return e && e.spot ? { ...leg, spot: e.spot } : leg
-                }),
-              )
-              void prefetchMonumentBuildings(next, ac.signal)
-            }
-          })
+          void enrichLegsWithTouristSpots(allLegsRef.current, priorityIds, ac.signal).then(
+            ({ legs: next, updatedCount }) => {
+              if (!ac.signal.aborted && updatedCount > 0) {
+                const byId = new Map(next.map((l) => [l.id, l]))
+                setAllLegs((curr) =>
+                  curr.map((leg) => {
+                    const e = byId.get(leg.id)
+                    return e && e.spot ? { ...leg, spot: e.spot } : leg
+                  }),
+                )
+                void prefetchMonumentBuildings(next, ac.signal)
+              }
+            },
+          )
         }
       }
     }, 600)
-    return () => { clearTimeout(timer); ac.abort() }
+    return () => {
+      clearTimeout(timer)
+      ac.abort()
+    }
   }, [showTourism, visibleRaw, setAllLegs])
 
   const smartSuggestion = useMemo(() => {
@@ -308,28 +336,39 @@ export function useTimelineState(showToast: (msg: string) => void) {
     })
   }, [annotatedLegs, yearFilter, listFilter, deferredSearch, getVisibility])
 
-  const toggleLeg = useCallback((leg: TravelLeg) => {
-    const shown = getVisibility(leg).shown
-    setManualOverrides((prev) => ({ ...prev, [leg.id]: shown ? 'hide' : 'show' }))
-  }, [getVisibility, setManualOverrides])
+  const toggleLeg = useCallback(
+    (leg: TravelLeg) => {
+      const shown = getVisibility(leg).shown
+      setManualOverrides((prev) => ({ ...prev, [leg.id]: shown ? 'hide' : 'show' }))
+    },
+    [getVisibility, setManualOverrides],
+  )
 
-  const resetLegOverride = useCallback((legId: string) => {
-    setManualOverrides((prev) => {
-      const next = { ...prev }
-      delete next[legId]
-      return next
-    })
-  }, [setManualOverrides])
+  const resetLegOverride = useCallback(
+    (legId: string) => {
+      setManualOverrides((prev) => {
+        const next = { ...prev }
+        delete next[legId]
+        return next
+      })
+    },
+    [setManualOverrides],
+  )
 
-  const setLegCustomDuration = useCallback((legId: string, sec: number | null) => {
-    setLegDurationOverrides((prev) => {
-      const next = { ...prev }
-      if (sec === null) delete next[legId]
-      else next[legId] = Math.max(MIN_CUSTOM_LEG_SEC, Math.min(MAX_CUSTOM_LEG_SEC, sec))
-      return next
-    })
-    showToast(sec === null ? 'Leg timing reset to Auto' : `Highlight time set to ${sec.toFixed(1)}s`)
-  }, [setLegDurationOverrides, showToast])
+  const setLegCustomDuration = useCallback(
+    (legId: string, sec: number | null) => {
+      setLegDurationOverrides((prev) => {
+        const next = { ...prev }
+        if (sec === null) delete next[legId]
+        else next[legId] = Math.max(MIN_CUSTOM_LEG_SEC, Math.min(MAX_CUSTOM_LEG_SEC, sec))
+        return next
+      })
+      showToast(
+        sec === null ? 'Leg timing reset to Auto' : `Highlight time set to ${sec.toFixed(1)}s`,
+      )
+    },
+    [setLegDurationOverrides, showToast],
+  )
 
   const toggleOutroCluster = useCallback(
     (clusterId: string): string[] => {
@@ -367,46 +406,60 @@ export function useTimelineState(showToast: (msg: string) => void) {
     })
     if (targetDurationSec <= 0) setTargetDurationSec(smartSuggestion.targetSec)
     showToast(`Applied Smart Pick: ${smartSuggestion.recommendedIds.length} trips`)
-  }, [annotatedLegs, yearFilter, smartSuggestion, targetDurationSec, setManualOverrides, setTargetDurationSec, showToast])
+  }, [
+    annotatedLegs,
+    yearFilter,
+    smartSuggestion,
+    targetDurationSec,
+    setManualOverrides,
+    setTargetDurationSec,
+    showToast,
+  ])
 
-  const togglePattern = useCallback((key: string) => {
-    const pat = patternsMap.get(key)
-    // Single source of truth: clear per-leg manual overrides inside this pattern so the switch always wins
-    if (pat) {
-      setManualOverrides((prev) => {
-        const next = { ...prev }
-        for (const l of pat.legs) delete next[l.id]
-        return next
-      })
-    }
-    const prevHide = patternAutoHideRef.current
-    const currentlyHidden =
-      prevHide[key] !== undefined
-        ? prevHide[key]
-        : Boolean(pat && threshold > 0 && pat.legs.length >= threshold)
-    const nextHide = !currentlyHidden
-    setPatternAutoHide((prev) => ({ ...prev, [key]: nextHide }))
-    if (nextHide) {
-      setPatternKeepOne((k) => ({ ...k, [key]: false }))
-    }
-  }, [patternsMap, threshold, setManualOverrides, setPatternAutoHide, setPatternKeepOne])
+  const togglePattern = useCallback(
+    (key: string) => {
+      const pat = patternsMap.get(key)
+      // Single source of truth: clear per-leg manual overrides inside this pattern so the switch always wins
+      if (pat) {
+        setManualOverrides((prev) => {
+          const next = { ...prev }
+          for (const l of pat.legs) delete next[l.id]
+          return next
+        })
+      }
+      const prevHide = patternAutoHideRef.current
+      const currentlyHidden =
+        prevHide[key] !== undefined
+          ? prevHide[key]
+          : Boolean(pat && threshold > 0 && pat.legs.length >= threshold)
+      const nextHide = !currentlyHidden
+      setPatternAutoHide((prev) => ({ ...prev, [key]: nextHide }))
+      if (nextHide) {
+        setPatternKeepOne((k) => ({ ...k, [key]: false }))
+      }
+    },
+    [patternsMap, threshold, setManualOverrides, setPatternAutoHide, setPatternKeepOne],
+  )
 
-  const toggleKeepOne = useCallback((key: string) => {
-    const pat = patternsMap.get(key)
-    if (pat) {
-      setManualOverrides((prev) => {
-        const next = { ...prev }
-        for (const l of pat.legs) delete next[l.id]
-        return next
-      })
-    }
-    const next = !patternKeepOneRef.current[key]
-    setPatternKeepOne((prev) => ({ ...prev, [key]: next }))
-    if (next) {
-      setPatternAutoHide((h) => ({ ...h, [key]: false }))
-    }
-    showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
-  }, [patternsMap, setManualOverrides, setPatternKeepOne, setPatternAutoHide, showToast])
+  const toggleKeepOne = useCallback(
+    (key: string) => {
+      const pat = patternsMap.get(key)
+      if (pat) {
+        setManualOverrides((prev) => {
+          const next = { ...prev }
+          for (const l of pat.legs) delete next[l.id]
+          return next
+        })
+      }
+      const next = !patternKeepOneRef.current[key]
+      setPatternKeepOne((prev) => ({ ...prev, [key]: next }))
+      if (next) {
+        setPatternAutoHide((h) => ({ ...h, [key]: false }))
+      }
+      showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
+    },
+    [patternsMap, setManualOverrides, setPatternKeepOne, setPatternAutoHide, showToast],
+  )
 
   const selectAllFiltered = useCallback(() => {
     // Single source of truth: turn OFF conflicting auto-hide filters so switches match reality
@@ -425,7 +478,14 @@ export function useTimelineState(showToast: (msg: string) => void) {
     setPatternKeepOne({})
     setMinDistanceKm(0)
     showToast('All filtered trips turned ON')
-  }, [filteredLegs, setManualOverrides, setPatternAutoHide, setPatternKeepOne, setMinDistanceKm, showToast])
+  }, [
+    filteredLegs,
+    setManualOverrides,
+    setPatternAutoHide,
+    setPatternKeepOne,
+    setMinDistanceKm,
+    showToast,
+  ])
 
   const unselectAllFiltered = useCallback(() => {
     setManualOverrides((prev) => {
@@ -452,7 +512,15 @@ export function useTimelineState(showToast: (msg: string) => void) {
     setMinDistanceKm(0)
     setLegDurationOverrides({})
     showToast('Reset to smart auto-selection defaults')
-  }, [defaultAutoHideRef, setManualOverrides, setPatternAutoHide, setPatternKeepOne, setMinDistanceKm, setLegDurationOverrides, showToast])
+  }, [
+    defaultAutoHideRef,
+    setManualOverrides,
+    setPatternAutoHide,
+    setPatternKeepOne,
+    setMinDistanceKm,
+    setLegDurationOverrides,
+    showToast,
+  ])
 
   const importFile = useCallback(
     (file: File, mode: 'replace' | 'merge', onLoaded: () => void) => {
@@ -507,9 +575,20 @@ export function useTimelineState(showToast: (msg: string) => void) {
       })
       const filename = buildExportFilename(title, scope)
       downloadJsonBundle(bundle, filename)
-      showToast(`Exported ${bundle.stats.totalLegs} ${scope === 'visible' ? 'visible' : 'processed'} legs`)
+      showToast(
+        `Exported ${bundle.stats.totalLegs} ${scope === 'visible' ? 'visible' : 'processed'} legs`,
+      )
     },
-    [annotatedLegs, allLegs.length, defaultAutoHideRef, uploadStatus, prefsSnapshot, title, showToast, visibleRaw],
+    [
+      annotatedLegs,
+      allLegs.length,
+      defaultAutoHideRef,
+      uploadStatus,
+      prefsSnapshot,
+      title,
+      showToast,
+      visibleRaw,
+    ],
   )
 
   const resetSavedData = useCallback(
@@ -531,43 +610,80 @@ export function useTimelineState(showToast: (msg: string) => void) {
     [clearAttemptedRefs, clearDataset, resetAllPrefsState, showToast],
   )
 
-  const setMinDistanceKmSynced = useCallback((km: number) => {
-    setMinDistanceKm(km)
-    if (km > 0) {
-      setManualOverrides((prev) => {
-        const next = { ...prev }
-        for (const l of annotatedLegs) {
-          if (l.km < km && next[l.id] === 'show') delete next[l.id]
-        }
-        return next
-      })
-    }
-  }, [annotatedLegs, setMinDistanceKm, setManualOverrides])
+  const setMinDistanceKmSynced = useCallback(
+    (km: number) => {
+      setMinDistanceKm(km)
+      if (km > 0) {
+        setManualOverrides((prev) => {
+          const next = { ...prev }
+          for (const l of annotatedLegs) {
+            if (l.km < km && next[l.id] === 'show') delete next[l.id]
+          }
+          return next
+        })
+      }
+    },
+    [annotatedLegs, setMinDistanceKm, setManualOverrides],
+  )
 
-  const setThresholdSynced = useCallback((val: number) => {
-    setThreshold(val)
-    if (val > 0) {
-      setPatternAutoHide((prev) => {
-        const next = { ...prev }
-        for (const p of patterns) {
-          if (p.legs.length >= val) delete next[p.key]
-        }
-        return next
-      })
-    }
-  }, [patterns, setThreshold, setPatternAutoHide])
+  const setThresholdSynced = useCallback(
+    (val: number) => {
+      setThreshold(val)
+      if (val > 0) {
+        setPatternAutoHide((prev) => {
+          const next = { ...prev }
+          for (const p of patterns) {
+            if (p.legs.length >= val) delete next[p.key]
+          }
+          return next
+        })
+      }
+    },
+    [patterns, setThreshold, setPatternAutoHide],
+  )
 
   return {
     ...prefs,
     setMinDistanceKm: setMinDistanceKmSynced,
     setThreshold: setThresholdSynced,
-    hasData: allLegs.length > 0, isProcessing, weatherLoading,
-    uploadStatus, setLegCustomDuration, outroClusters, toggleOutroCluster,
-    smartSuggestion, applySmartSuggestion, quickFilter, setQuickFilter, yearFilter, setYearFilter,
-    listFilter, setListFilter, searchQuery, setSearchQuery, patterns, availableYears,
-    compiled, hiddenCompiled, compiledDurationMap, totalDuration, totalKm, grandTotalKm,
-    totalYearCount, filteredLegs, getVisibility, toggleLeg, resetLegOverride, togglePattern,
-    toggleKeepOne, selectAllFiltered, unselectAllFiltered, invertFiltered, resetAutoDefaults,
-    importFile, exportTimeline, resetSavedData,
+    hasData: allLegs.length > 0,
+    isProcessing,
+    weatherLoading,
+    uploadStatus,
+    setLegCustomDuration,
+    outroClusters,
+    toggleOutroCluster,
+    smartSuggestion,
+    applySmartSuggestion,
+    quickFilter,
+    setQuickFilter,
+    yearFilter,
+    setYearFilter,
+    listFilter,
+    setListFilter,
+    searchQuery,
+    setSearchQuery,
+    patterns,
+    availableYears,
+    compiled,
+    hiddenCompiled,
+    compiledDurationMap,
+    totalDuration,
+    totalKm,
+    grandTotalKm,
+    totalYearCount,
+    filteredLegs,
+    getVisibility,
+    toggleLeg,
+    resetLegOverride,
+    togglePattern,
+    toggleKeepOne,
+    selectAllFiltered,
+    unselectAllFiltered,
+    invertFiltered,
+    resetAutoDefaults,
+    importFile,
+    exportTimeline,
+    resetSavedData,
   }
 }

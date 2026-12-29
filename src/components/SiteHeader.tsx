@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, MapPin, Menu, X } from 'lucide-react'
+import { ArrowRight, Github, MapPin, Menu, X } from 'lucide-react'
 import { LEGAL_OPERATOR } from '../lib/legalConfig'
 
 const MOBILE_LINKS = [
@@ -59,6 +59,17 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <a
+            href={LEGAL_OPERATOR.repoUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="View source on GitHub"
+            title="GitHub Repository"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+          >
+            <Github className="h-4 w-4" />
+          </a>
+
           <Link
             to="/app"
             onClick={() => setMenuOpen(false)}

@@ -5,12 +5,14 @@ import type {
   AspectRatio,
   ColorGradePreset,
   DetectedPattern,
+  ExportFps,
   ExportPreset,
   LegVisibility,
   OutroBackdrop,
   OutroStyle,
   OverrideValue,
   PersistedPrefs,
+  SpeedKeyframe,
   TravelLeg,
   ZoomKeyframe,
 } from './types'
@@ -20,6 +22,7 @@ export const DEFAULT_TITLE = 'My Travel Timeline'
 
 const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
 const VALID_EXPORT_PRESETS = new Set<ExportPreset>(['ig-1080', 'edits-2k', 'master-4k'])
+const VALID_EXPORT_FPS = new Set<ExportFps>([24, 30, 60, 120])
 const VALID_COLOR_GRADES = new Set<ColorGradePreset>(['natural', 'cinematic', 'vibrant', 'film'])
 const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
 const VALID_OUTRO_BACKDROPS = new Set<OutroBackdrop>(['map', 'vector', 'black'])
@@ -74,6 +77,27 @@ function sanitizeZoomKeyframes(input: unknown): ZoomKeyframe[] | undefined {
   return out
 }
 
+function sanitizeSpeedKeyframes(input: unknown): SpeedKeyframe[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const out: SpeedKeyframe[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    if (
+      typeof rec.tSec === 'number' &&
+      Number.isFinite(rec.tSec) &&
+      rec.tSec >= 0 &&
+      typeof rec.speed === 'number' &&
+      Number.isFinite(rec.speed) &&
+      rec.speed >= 0.25 &&
+      rec.speed <= 9
+    ) {
+      out.push({ tSec: rec.tSec, speed: rec.speed })
+    }
+  }
+  return out.sort((a, b) => a.tSec - b.tSec)
+}
+
 export function loadPrefs(): Partial<PersistedPrefs> {
   if (typeof window === 'undefined') return {}
   try {
@@ -117,6 +141,9 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (parsed.exportPreset && VALID_EXPORT_PRESETS.has(parsed.exportPreset)) {
       out.exportPreset = parsed.exportPreset
     }
+    if (typeof parsed.exportFps === 'number' && VALID_EXPORT_FPS.has(parsed.exportFps as ExportFps)) {
+      out.exportFps = parsed.exportFps as ExportFps
+    }
     if (parsed.colorGrade && VALID_COLOR_GRADES.has(parsed.colorGrade)) {
       out.colorGrade = parsed.colorGrade
     }
@@ -143,6 +170,9 @@ export function loadPrefs(): Partial<PersistedPrefs> {
 
     const zoomKeyframes = sanitizeZoomKeyframes(parsed.zoomKeyframes)
     if (zoomKeyframes) out.zoomKeyframes = zoomKeyframes
+
+    const speedKeyframes = sanitizeSpeedKeyframes(parsed.speedKeyframes)
+    if (speedKeyframes) out.speedKeyframes = speedKeyframes
 
     if (typeof parsed.overviewMode === 'boolean') out.overviewMode = parsed.overviewMode
     if (

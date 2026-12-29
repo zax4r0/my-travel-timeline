@@ -22,7 +22,7 @@ import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
 import { EXPORT_PRESET_BY_ID } from '../lib/reelRecorder'
-import type { AspectRatio, CompiledLeg, ExportPreset, MapLayer, QuickFilter, ZoomKeyframe } from '../lib/types'
+import type { AspectRatio, CompiledLeg, ExportPreset, MapLayer, QuickFilter, SpeedKeyframe, ZoomKeyframe } from '../lib/types'
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
@@ -53,7 +53,9 @@ interface ControlsBarProps {
   freePan: boolean
   overviewMode: boolean
   keyframeMode: boolean
+  speedRecMode?: boolean
   zoomKeyframes: ZoomKeyframe[]
+  speedKeyframes?: SpeedKeyframe[]
   onTogglePlay: () => void
   onReplay: () => void
   onStartRecord: () => void
@@ -67,6 +69,8 @@ interface ControlsBarProps {
   onToggleFreePan: () => void
   onToggleOverviewMode: () => void
   onToggleKeyframeMode: () => void
+  onToggleSpeedRecMode?: () => void
+  onClearSpeedKeyframes?: () => void
   onRecordKeyframe: () => void
   onStepLeg: (delta: -1 | 1) => void
   onClearKeyframes: () => void
@@ -97,7 +101,9 @@ export function ControlsBar({
   freePan,
   overviewMode,
   keyframeMode,
+  speedRecMode = false,
   zoomKeyframes = [],
+  speedKeyframes = [],
   onTogglePlay,
   onReplay,
   onStartRecord,
@@ -111,6 +117,8 @@ export function ControlsBar({
   onToggleFreePan,
   onToggleOverviewMode,
   onToggleKeyframeMode,
+  onToggleSpeedRecMode,
+  onClearSpeedKeyframes,
   onRecordKeyframe,
   onStepLeg,
   onClearKeyframes,
@@ -272,6 +280,19 @@ export function ControlsBar({
                         style={{ left: `${pct}%` }}
                         title={`Zoom keyframe z=${kf.zoom.toFixed(1)}`}
                         className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-950 bg-amber-400 shadow"
+                      />
+                    )
+                  })
+                : null}
+              {totalDuration > 0 && speedKeyframes.length > 0
+                ? speedKeyframes.map((kf, i) => {
+                    const pct = Math.min(100, Math.max(0, (kf.tSec / totalDuration) * 100))
+                    return (
+                      <span
+                        key={`skf-${i}-${kf.tSec}`}
+                        style={{ left: `${pct}%` }}
+                        title={`Speed keyframe ${kf.speed}× @ ${kf.tSec.toFixed(1)}s`}
+                        className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-950 bg-cyan-400 shadow"
                       />
                     )
                   })
@@ -465,6 +486,32 @@ export function ControlsBar({
             <KeyRound className={cn('h-3 w-3', keyframeMode || zoomKeyframes.length > 0 ? 'text-amber-300' : 'text-zinc-400')} />
             <span>{zoomKeyframes.length > 0 ? `KF (${zoomKeyframes.length})` : 'Keyframe'}</span>
           </Button>
+
+          {onToggleSpeedRecMode ? (
+            <Button
+              variant={speedRecMode ? 'destructive' : speedKeyframes.length > 0 ? 'secondary' : 'outline'}
+              size="xs"
+              disabled={isRecording || visibleLegs.length === 0}
+              aria-pressed={speedRecMode}
+              title="Record Speed Keyframes — click any speed (0.25×–9×) while playing to record ramps for offline render"
+              onClick={onToggleSpeedRecMode}
+            >
+              <span className={cn('h-2 w-2 rounded-full', speedRecMode ? 'animate-pulse bg-white' : speedKeyframes.length > 0 ? 'bg-cyan-400' : 'bg-zinc-500')} />
+              <span>{speedRecMode ? 'Rec Spd' : speedKeyframes.length > 0 ? `Spd (${speedKeyframes.length})` : 'Rec Spd'}</span>
+            </Button>
+          ) : null}
+
+          {speedKeyframes.length > 0 && onClearSpeedKeyframes && !isRecording ? (
+            <Button
+              variant="outline"
+              size="xs"
+              title="Clear recorded speed keyframes"
+              onClick={onClearSpeedKeyframes}
+              className="w-7 px-0"
+            >
+              <Trash2 className="h-3 w-3 text-cyan-300" />
+            </Button>
+          ) : null}
 
           <Link
             to="/explore"

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, ColorGradePreset, ExportPreset, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, ZoomKeyframe } from '../lib/types'
+import type { AspectRatio, ColorGradePreset, ExportFps, ExportPreset, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, SpeedKeyframe, ZoomKeyframe } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -15,6 +15,7 @@ export function usePersistedPrefs() {
   const [mapLayer, setMapLayer] = useState<MapLayer>('satellite')
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16')
   const [exportPreset, setExportPreset] = useState<ExportPreset>('ig-1080')
+  const [exportFps, setExportFps] = useState<ExportFps>(60)
   const [colorGrade, setColorGrade] = useState<ColorGradePreset>('cinematic')
   const [outroStyle, setOutroStyle] = useState<OutroStyle>('constellation')
   const [outroBackdrop, setOutroBackdrop] = useState<OutroBackdrop>('map')
@@ -22,6 +23,7 @@ export function usePersistedPrefs() {
   const [targetDurationSec, setTargetDurationSec] = useState(0)
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [zoomKeyframes, setZoomKeyframes] = useState<ZoomKeyframe[]>([])
+  const [speedKeyframes, setSpeedKeyframes] = useState<SpeedKeyframe[]>([])
   const [overviewMode, setOverviewMode] = useState(true)
   const [playbackSpeed, setPlaybackSpeed] = useState(0.75)
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
@@ -41,6 +43,7 @@ export function usePersistedPrefs() {
     if (saved.mapLayer) setMapLayer(saved.mapLayer)
     if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
     if (saved.exportPreset) setExportPreset(saved.exportPreset)
+    if (saved.exportFps) setExportFps(saved.exportFps)
     if (saved.colorGrade) setColorGrade(saved.colorGrade)
     if (saved.outroStyle) setOutroStyle(saved.outroStyle)
     if (saved.outroBackdrop) setOutroBackdrop(saved.outroBackdrop)
@@ -48,6 +51,7 @@ export function usePersistedPrefs() {
     if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
     if (Array.isArray(saved.zoomKeyframes)) setZoomKeyframes(saved.zoomKeyframes)
+    if (Array.isArray(saved.speedKeyframes)) setSpeedKeyframes(saved.speedKeyframes)
     if (typeof saved.overviewMode === 'boolean') setOverviewMode(saved.overviewMode)
     if (typeof saved.playbackSpeed === 'number' && Number.isFinite(saved.playbackSpeed)) {
       setPlaybackSpeed(Math.max(0.25, Math.min(9, saved.playbackSpeed)))
@@ -75,6 +79,7 @@ export function usePersistedPrefs() {
       mapLayer,
       aspectRatio,
       exportPreset,
+      exportFps,
       colorGrade,
       outroStyle,
       outroBackdrop,
@@ -82,6 +87,7 @@ export function usePersistedPrefs() {
       targetDurationSec,
       legDurationOverrides,
       zoomKeyframes,
+      speedKeyframes,
       overviewMode,
       playbackSpeed,
       selectedOutroClusters,
@@ -100,6 +106,7 @@ export function usePersistedPrefs() {
       mapLayer,
       aspectRatio,
       exportPreset,
+      exportFps,
       colorGrade,
       outroStyle,
       outroBackdrop,
@@ -107,6 +114,7 @@ export function usePersistedPrefs() {
       targetDurationSec,
       legDurationOverrides,
       zoomKeyframes,
+      speedKeyframes,
       overviewMode,
       playbackSpeed,
       selectedOutroClusters,
@@ -132,6 +140,7 @@ export function usePersistedPrefs() {
     setMapLayer('satellite')
     setAspectRatio('9:16')
     setExportPreset('ig-1080')
+    setExportFps(60)
     setColorGrade('cinematic')
     setOutroStyle('constellation')
     setOutroBackdrop('map')
@@ -139,6 +148,7 @@ export function usePersistedPrefs() {
     setTargetDurationSec(0)
     setLegDurationOverrides({})
     setZoomKeyframes([])
+    setSpeedKeyframes([])
     setOverviewMode(true)
     setPlaybackSpeed(0.75)
     setSelectedOutroClusters([])
@@ -161,6 +171,7 @@ export function usePersistedPrefs() {
       setMapLayer,
       setAspectRatio,
       setExportPreset,
+      setExportFps,
       setColorGrade,
       setOutroStyle,
       setOutroBackdrop,
@@ -168,6 +179,7 @@ export function usePersistedPrefs() {
       setTargetDurationSec,
       setLegDurationOverrides,
       setZoomKeyframes,
+      setSpeedKeyframes,
       setOverviewMode,
       setPlaybackSpeed,
       setSelectedOutroClusters,

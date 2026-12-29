@@ -23,6 +23,7 @@ export function TravelTimelineApp() {
   const [labelsOn, setLabelsOn] = useState(false)
   const [freePan, setFreePan] = useState(false)
   const [keyframeMode, setKeyframeMode] = useState(false)
+  const [speedRecMode, setSpeedRecMode] = useState(false)
   const [cleanMode, setCleanMode] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [stageDragging, setStageDragging] = useState(false)
@@ -73,9 +74,11 @@ export function TravelTimelineApp() {
     mapLayer: state.mapLayer,
     aspectRatio: state.aspectRatio,
     exportPreset: state.exportPreset ?? 'ig-1080',
+    exportFps: state.exportFps ?? 60,
     view3D: state.view3D,
     overviewMode: Boolean(state.overviewMode),
     zoomKeyframes: state.zoomKeyframes ?? [],
+    speedKeyframes: state.speedKeyframes ?? [],
     showWeather: state.showWeather,
     speed: state.playbackSpeed ?? 1,
     onSpeedChange: state.setPlaybackSpeed,
@@ -377,12 +380,25 @@ export function TravelTimelineApp() {
           freePan={freePan || keyframeMode}
           overviewMode={Boolean(state.overviewMode)}
           keyframeMode={keyframeMode}
+          speedRecMode={speedRecMode}
           zoomKeyframes={state.zoomKeyframes ?? []}
+          speedKeyframes={state.speedKeyframes ?? []}
           onTogglePlay={() => { setFreePan(false); setKeyframeMode(false); playback.handleTogglePlay() }}
           onReplay={() => { setFreePan(false); setKeyframeMode(false); playback.handleReplay() }}
-          onStartRecord={() => { setFreePan(false); setKeyframeMode(false); playback.handleStartRecordReel() }}
+          onStartRecord={() => { setFreePan(false); setKeyframeMode(false); setSpeedRecMode(false); playback.handleStartRecordReel() }}
           onCancelRecord={playback.handleCancelRecordReel}
-          onSpeedChange={playback.setSpeed}
+          onSpeedChange={(nextSpeed) => {
+            playback.setSpeed(nextSpeed)
+            if (speedRecMode) {
+              const pos = playback.getCurrentPosition()
+              const tSec = Math.round((pos?.tSec ?? 0) * 100) / 100
+              state.setSpeedKeyframes((prev) => {
+                const filtered = prev.filter((k) => Math.abs(k.tSec - tSec) >= 0.15)
+                return [...filtered, { tSec, speed: nextSpeed }].sort((a, b) => a.tSec - b.tSec)
+              })
+              showToast(`Speed KF: ${nextSpeed}× @ ${tSec.toFixed(1)}s`)
+            }
+          }}
           onMapLayerChange={state.setMapLayer}
           onCycleAspect={handleCycleAspect}
           onQuickFilterChange={(qf) => { state.setQuickFilter(qf); playback.resetPlaybackStart() }}
@@ -422,6 +438,29 @@ export function TravelTimelineApp() {
               }
               return next
             })
+          }}
+          onToggleSpeedRecMode={() => {
+            setSpeedRecMode((prev) => {
+              const next = !prev
+              if (next) {
+                const pos = playback.getCurrentPosition()
+                const tSec = Math.round((pos?.tSec ?? 0) * 100) / 100
+                state.setSpeedKeyframes((list) => {
+                  if (list.length > 0) return list
+                  return [{ tSec, speed: playback.speed }]
+                })
+                showToast('Speed recording ON — tap speeds while playing to record ramps')
+              } else {
+                const count = (state.speedKeyframes ?? []).length
+                showToast(`Saved ${count} speed keyframe${count === 1 ? '' : 's'} for offline render`)
+              }
+              return next
+            })
+          }}
+          onClearSpeedKeyframes={() => {
+            state.setSpeedKeyframes([])
+            setSpeedRecMode(false)
+            showToast('Cleared all recorded speed keyframes')
           }}
           onRecordKeyframe={() => {
             const pos = playback.getCurrentPosition()
@@ -465,6 +504,8 @@ export function TravelTimelineApp() {
         onAspectRatioChange={state.setAspectRatio}
         exportPreset={state.exportPreset ?? 'ig-1080'}
         onExportPresetChange={state.setExportPreset}
+        exportFps={state.exportFps ?? 60}
+        onExportFpsChange={state.setExportFps}
         colorGrade={state.colorGrade ?? 'cinematic'}
         onColorGradeChange={state.setColorGrade}
         outroStyle={state.outroStyle}

@@ -13,12 +13,14 @@ import type {
   CanvasHudSnapshot,
   ColorGradePreset,
   CompiledLeg,
+  ExportFps,
   ExportPreset,
   HudFontId,
   MapLayer,
   OutroBackdrop,
   OutroCluster,
   OutroStyle,
+  SpeedKeyframe,
   ZoomKeyframe,
 } from './types'
 import { WebGLMapRenderer } from './webglRenderer'
@@ -44,12 +46,14 @@ export interface OfflineRenderJob {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
   exportPreset: ExportPreset
+  exportFps?: ExportFps
   colorGrade: ColorGradePreset
   labelsOn: boolean
   showWeather: boolean
   showTourism: boolean
   overviewMode: boolean
   zoomKeyframes: ZoomKeyframe[]
+  speedKeyframes?: SpeedKeyframe[]
   speed: number
   totalDuration: number
   totalKm: number
@@ -67,6 +71,22 @@ const BT709_COLOR_SPACE: VideoColorSpaceInit = {
   transfer: 'bt709',
   matrix: 'bt709',
   fullRange: false,
+}
+
+/** Sample the recorded piecewise-constant speed curve at timeline position `tSec`. */
+export function sampleSpeedAt(
+  keyframes: SpeedKeyframe[] | undefined,
+  fallbackSpeed: number,
+  tSec: number,
+): number {
+  const safeFallback = Math.max(0.25, Math.min(9, fallbackSpeed || 1))
+  if (!keyframes || keyframes.length === 0) return safeFallback
+  let active = safeFallback
+  for (let i = 0; i < keyframes.length; i++) {
+    if (tSec >= keyframes[i].tSec) active = keyframes[i].speed
+    else break
+  }
+  return Math.max(0.25, Math.min(9, active))
 }
 
 async function pickEncoderConfig(
@@ -163,9 +183,12 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
   }
 
   const presetMeta = EXPORT_PRESET_BY_ID[job.exportPreset] ?? EXPORT_PRESETS[0]
-  const fps = presetMeta.fps
+  const fps = job.exportFps ?? presetMeta.fps
   const bitrate = presetMeta.bitrate
   const safeSpeed = Math.max(0.25, Math.min(9, job.speed || 1))
+  const speedKfs = Array.isArray(job.speedKeyframes) && job.speedKeyframes.length > 0
+    ? [...job.speedKeyframes].sort((a, b) => a.tSec - b.tSec)
+    : []
 
   // Dedicated offscreen canvas — live preview is NEVER resized or frozen
   const offCanvas = document.createElement('canvas')
@@ -195,9 +218,17 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
     throw new Error(`Your browser GPU does not support H.264 ${pw}×${ph} @ ${fps}fps encoding. Try Edits 2K or IG 1080p.`)
   }
 
-  const timelinePlaySec = job.totalDuration / safeSpeed
-  const totalOutSec = timelinePlaySec + FINALE_OUTRO_SEC
-  const totalFrames = Math.max(1, Math.ceil(totalOutSec * fps))
+  // Pre-integrate the exact saved speed curve so totalFrames, ETA & MP4 duration are 100% mathematically exact!
+  const stepDt = 1 / fps
+  let simT = 0
+  let timelineFrames = 0
+  const maxSafetyFrames = Math.ceil((job.totalDuration / 0.25) * fps) + fps * 2
+  while (simT < job.totalDuration && timelineFrames < maxSafetyFrames) {
+    simT += stepDt * sampleSpeedAt(speedKfs, safeSpeed, simT)
+    timelineFrames++
+  }
+  const outroFrames = Math.ceil(FINALE_OUTRO_SEC * fps)
+  const totalFrames = Math.max(1, timelineFrames + outroFrames)
   const frameDurationUs = Math.round(1_000_000 / fps)
 
   const target = new ArrayBufferTarget()
@@ -244,6 +275,7 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
   const count = job.legs.length
   const startWallMs = performance.now()
   let lastLegIdx = -1
+  let curTimelineT = 0
 
   try {
     for (let f = 0; f < totalFrames; f++) {
@@ -251,7 +283,7 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
       if (encodeError) throw encodeError
 
       const outSec = f / fps
-      const isFinale = outSec >= timelinePlaySec
+      const isFinale = f >= timelineFrames
       const pulsePhase = outSec * 0.9
 
       let camLat = finalePose.centerLat
@@ -263,7 +295,7 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
       let hudOverlay: CanvasHudSnapshot
 
       if (isFinale) {
-        const finaleElapsed = outSec - timelinePlaySec
+        const finaleElapsed = (f - timelineFrames) / fps
         finaleAlpha = smootherstep(Math.min(1, Math.max(0, finaleElapsed) / 0.45))
         // Smooth camera pull-back from end of last leg to full-timeline overview
         const lastPose = samplePredictiveCamera(track, job.totalDuration) ?? finalePose
@@ -290,7 +322,8 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
         }
         atmosphere.step(computeTargetAtmosphere(undefined, finalePose.centerLat, null, job.showWeather), 1 / fps)
       } else {
-        const t = Math.min(job.totalDuration, outSec * safeSpeed)
+        const t = Math.min(job.totalDuration, curTimelineT)
+        curTimelineT += stepDt * sampleSpeedAt(speedKfs, safeSpeed, curTimelineT)
         let idx = 0
         for (let i = 0; i < count; i++) {
           if (t >= job.legs[i].startTime) idx = i
@@ -400,7 +433,7 @@ export async function renderOfflineVideo(job: OfflineRenderJob): Promise<string>
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'travel-timeline'
-    const fileName = `${safeName}-${presetMeta.tag}-${pw}x${ph}.mp4`
+    const fileName = `${safeName}-${job.exportPreset}-${fps}fps-${pw}x${ph}.mp4`
     const a = document.createElement('a')
     a.href = url
     a.download = fileName

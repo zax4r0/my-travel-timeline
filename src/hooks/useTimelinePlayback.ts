@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { legEaseProgress } from '../lib/cameraDirector'
 import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
-import { renderOfflineVideo, type OfflineRenderProgress } from '../lib/offlineVideoRenderer'
+import { renderOfflineVideo, sampleSpeedAt, type OfflineRenderProgress } from '../lib/offlineVideoRenderer'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import { EXPORT_PRESET_BY_ID, type ReelRecorderSession } from '../lib/reelRecorder'
 import type {
   AspectRatio,
   CanvasHudSnapshot,
   CompiledLeg,
+  ExportFps,
   ExportPreset,
   HudFontId,
   MapLayer,
   OutroBackdrop,
   OutroCluster,
   OutroStyle,
+  SpeedKeyframe,
   ZoomKeyframe,
 } from '../lib/types'
 import type { TravelMapHandle } from '../components/TravelMap'
@@ -31,9 +33,11 @@ interface PlaybackOptions {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
   exportPreset: ExportPreset
+  exportFps?: ExportFps
   view3D: boolean
   overviewMode?: boolean
   zoomKeyframes?: ZoomKeyframe[]
+  speedKeyframes?: SpeedKeyframe[]
   showWeather: boolean
   speed: number
   onSpeedChange: (speed: number) => void
@@ -58,7 +62,7 @@ export function useTimelinePlayback({
   selectedOutroClusters,
   outroStyle,
   outroBackdrop,
-  hudFont, mapLayer, aspectRatio, exportPreset, view3D, overviewMode = false, zoomKeyframes = [], showWeather,
+  hudFont, mapLayer, aspectRatio, exportPreset, exportFps = 60, view3D, overviewMode = false, zoomKeyframes = [], speedKeyframes = [], showWeather,
   speed, onSpeedChange,
   totalDuration, totalKm, grandTotalKm, title,
   mapHandleRef, onToggleClean, showToast, onAutoShowLeg,
@@ -103,6 +107,8 @@ export function useTimelinePlayback({
   const outroBackdropRef = useRef(outroBackdrop)
   const hudFontRef = useRef(hudFont)
   const exportPresetRef = useRef<ExportPreset>(exportPreset)
+  const exportFpsRef = useRef<ExportFps>(exportFps)
+  const speedKeyframesRef = useRef<SpeedKeyframe[]>(speedKeyframes)
   const showWeatherRef = useRef(showWeather)
   const totalDurRef = useRef(totalDuration)
   const totalKmRef = useRef(totalKm)
@@ -117,6 +123,8 @@ export function useTimelinePlayback({
   outroBackdropRef.current = outroBackdrop
   hudFontRef.current = hudFont
   exportPresetRef.current = exportPreset
+  exportFpsRef.current = exportFps
+  speedKeyframesRef.current = speedKeyframes
   showWeatherRef.current = showWeather
   totalDurRef.current = totalDuration
   totalKmRef.current = totalKm
@@ -315,7 +323,10 @@ export function useTimelinePlayback({
         // is ALWAYS a smooth constant 60fps or 120fps (zero dropped frames, zero 8.5 fps jitter!).
         const recFps = EXPORT_PRESET_BY_ID[exportPresetRef.current]?.fps ?? 60
         const stepDt = isRecordingRef.current ? 1 / recFps : dt
-        const stepRate = currentTimeRef.current >= dur ? 1 : speedRef.current
+        const liveRate = speedKeyframesRef.current.length > 0
+          ? sampleSpeedAt(speedKeyframesRef.current, speedRef.current, currentTimeRef.current)
+          : speedRef.current
+        const stepRate = currentTimeRef.current >= dur ? 1 : liveRate
         currentTimeRef.current += stepDt * stepRate
         const endT = dur + FINALE_OUTRO_SEC
         if (currentTimeRef.current >= endT) {
@@ -379,11 +390,12 @@ export function useTimelinePlayback({
 
     const preset = exportPresetRef.current
     const presetMeta = EXPORT_PRESET_BY_ID[preset]
+    const targetFps = exportFpsRef.current ?? presetMeta?.fps ?? 60
     const presetLabel = presetMeta?.label ?? 'IG 1080p'
     isRecordingRef.current = true
     setIsRecording(true)
-    setRenderProgress({ frame: 0, totalFrames: 1, pct: 0, etaSec: 0, width: 0, height: 0, fps: presetMeta?.fps ?? 60 })
-    showToast(`Offline rendering ${presetLabel} MP4 (FastStart · Rec.709)...`)
+    setRenderProgress({ frame: 0, totalFrames: 1, pct: 0, etaSec: 0, width: 0, height: 0, fps: targetFps })
+    showToast(`Offline rendering ${presetLabel} @ ${targetFps}fps (FastStart · Rec.709)...`)
 
     void renderOfflineVideo({
       legs,
@@ -396,12 +408,14 @@ export function useTimelinePlayback({
       mapLayer,
       aspectRatio,
       exportPreset: preset,
+      exportFps: targetFps,
       colorGrade: ctx.colorGrade,
       labelsOn: ctx.labelsOn,
       showWeather: ctx.showWeather,
       showTourism: ctx.showTourism,
       overviewMode: ctx.overviewMode,
       zoomKeyframes: ctx.zoomKeyframes,
+      speedKeyframes: speedKeyframesRef.current,
       speed: speedRef.current,
       totalDuration: totalDurRef.current,
       totalKm: totalKmRef.current,
@@ -528,7 +542,7 @@ export function useTimelinePlayback({
     setIsPlaying(false)
   }, [])
 
-  const getCurrentPosition = useCallback((): { legId: string; legIdx: number; u: number; label: string } | null => {
+  const getCurrentPosition = useCallback((): { legId: string; legIdx: number; u: number; tSec: number; label: string } | null => {
     const legs = compiledRef.current
     if (legs.length === 0) return null
     const t = Math.max(0, Math.min(totalDurRef.current, currentTimeRef.current))
@@ -539,7 +553,7 @@ export function useTimelinePlayback({
     }
     const leg = legs[idx]
     const u = leg.duration > 0 ? Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)) : 0
-    return { legId: leg.id, legIdx: idx, u, label: leg.label }
+    return { legId: leg.id, legIdx: idx, u, tSec: t, label: leg.label }
   }, [])
 
   const stepLeg = useCallback((delta: -1 | 1) => {

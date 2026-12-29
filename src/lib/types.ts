@@ -27,6 +27,7 @@ export type MapLayer =
 
 export type AspectRatio = '9:16' | '4:5' | '1:1' | 'full'
 export type ExportPreset = 'ig-1080' | 'edits-2k' | 'master-4k'
+export type ExportFps = 24 | 30 | 60 | 120
 export type ColorGradePreset = 'natural' | 'cinematic' | 'vibrant' | 'film'
 export type OutroStyle = 'constellation' | 'blueprint' | 'cinematic' | 'minimal'
 export type OutroBackdrop = 'map' | 'vector' | 'black'
@@ -150,6 +151,12 @@ export interface ZoomKeyframe {
   zoom: number
 }
 
+export interface SpeedKeyframe {
+  /** Timeline position in seconds (0..totalDuration) where this speed ramp takes effect. */
+  tSec: number
+  speed: number
+}
+
 export interface PersistedPrefs {
   manualOverrides: Record<string, OverrideValue>
   patternAutoHide: Record<string, boolean>
@@ -160,6 +167,7 @@ export interface PersistedPrefs {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
   exportPreset?: ExportPreset
+  exportFps?: ExportFps
   colorGrade?: ColorGradePreset
   outroStyle: OutroStyle
   outroBackdrop: OutroBackdrop
@@ -167,6 +175,7 @@ export interface PersistedPrefs {
   targetDurationSec: number
   legDurationOverrides: Record<string, number>
   zoomKeyframes?: ZoomKeyframe[]
+  speedKeyframes?: SpeedKeyframe[]
   overviewMode?: boolean
   playbackSpeed?: number
   selectedOutroClusters: string[]

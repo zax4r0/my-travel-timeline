@@ -9,6 +9,7 @@ import type {
   AspectRatio,
   ColorGradePreset,
   DetectedPattern,
+  ExportFps,
   ExportPreset,
   HudFontId,
   LegVisibility,
@@ -52,6 +53,8 @@ interface SidePanelProps {
   onAspectRatioChange: (ratio: AspectRatio) => void
   exportPreset: ExportPreset
   onExportPresetChange: (preset: ExportPreset) => void
+  exportFps: ExportFps
+  onExportFpsChange: (fps: ExportFps) => void
   colorGrade: ColorGradePreset
   onColorGradeChange: (grade: ColorGradePreset) => void
   outroStyle: OutroStyle
@@ -226,6 +229,8 @@ export function SidePanel(props: SidePanelProps) {
             onAspectRatioChange={props.onAspectRatioChange}
             exportPreset={props.exportPreset}
             onExportPresetChange={props.onExportPresetChange}
+            exportFps={props.exportFps}
+            onExportFpsChange={props.onExportFpsChange}
             colorGrade={props.colorGrade}
             onColorGradeChange={props.onColorGradeChange}
             outroStyle={props.outroStyle}

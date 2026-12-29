@@ -84,6 +84,17 @@ export function SiteFooter() {
                   How Data Flows
                 </Link>
               </li>
+              <li>
+                <a
+                  href={LEGAL_OPERATOR.repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-zinc-50"
+                >
+                  GitHub Repository
+                  <ArrowUpRight className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -269,8 +280,16 @@ export function SiteFooter() {
         {/* Bottom bar */}
         <div className="mt-8 flex flex-col gap-3 border-t border-zinc-900 pt-6 text-[13px] text-zinc-400 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {year} {LEGAL_OPERATOR.brandName}. All rights reserved. Last updated{' '}
-            {LEGAL_OPERATOR.lastUpdated}.
+            © {year} {LEGAL_OPERATOR.brandName} ·{' '}
+            <a
+              href={`${LEGAL_OPERATOR.repoUrl}/blob/main/LICENSE`}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2 hover:text-zinc-200"
+            >
+              {LEGAL_OPERATOR.licenseName}
+            </a>
+            . Last updated {LEGAL_OPERATOR.lastUpdated}.
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-zinc-300">

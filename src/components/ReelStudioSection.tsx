@@ -22,6 +22,7 @@ import { EXPORT_PRESET_BY_ID, EXPORT_PRESETS } from '../lib/reelRecorder'
 import type {
   AspectRatio,
   ColorGradePreset,
+  ExportFps,
   ExportPreset,
   HudFontId,
   OutroBackdrop,
@@ -39,6 +40,8 @@ interface ReelStudioSectionProps {
   onAspectRatioChange: (ratio: AspectRatio) => void
   exportPreset: ExportPreset
   onExportPresetChange: (preset: ExportPreset) => void
+  exportFps: ExportFps
+  onExportFpsChange: (fps: ExportFps) => void
   colorGrade: ColorGradePreset
   onColorGradeChange: (grade: ColorGradePreset) => void
   outroStyle: OutroStyle
@@ -74,6 +77,8 @@ interface ReelStudioSectionProps {
   onCancelRecordReel: () => void
 }
 
+const FPS_OPTIONS: ExportFps[] = [24, 30, 60, 120]
+
 const DURATION_PRESETS = [
   { label: 'Auto', sec: 0 }, { label: '15s', sec: 15 }, { label: '30s', sec: 30 }, { label: '35s', sec: 35 }, { label: '45s', sec: 45 }, { label: '60s', sec: 60 },
 ] as const
@@ -94,7 +99,7 @@ const OUTRO_BACKDROP_OPTIONS: Array<{ key: OutroBackdrop; label: string }> = [
  * shadcn/ui Reel Studio, Optional Historical Weather, Searchable Outro Cluster Picker & 2K Exporter.
  */
 export const ReelStudioSection = memo(function ReelStudioSection({
-  hasData, locked, aspectRatio, onAspectRatioChange, exportPreset, onExportPresetChange, colorGrade, onColorGradeChange, outroStyle, onOutroStyleChange,
+  hasData, locked, aspectRatio, onAspectRatioChange, exportPreset, onExportPresetChange, exportFps, onExportFpsChange, colorGrade, onColorGradeChange, outroStyle, onOutroStyleChange,
   outroBackdrop, onOutroBackdropChange, hudFont, onHudFontChange, showWeather, weatherLoading, onToggleWeather,
   showTourism, onToggleTourism, view3D, onToggleView3D, targetDurationSec, actualTotalSec, onTargetDurationChange, smartSuggestion, onApplySmartSuggestion,
   outroClusters, selectedOutroClusters, onToggleOutroCluster, onPreviewOutro,
@@ -180,6 +185,26 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                 ))}
               </div>
               <div className="text-[11px] leading-4 text-zinc-500">{activeExportMeta.description}</div>
+            </div>
+
+            {/* Manual Export FPS Selector */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px] leading-4">
+                <span className="font-medium text-zinc-400">Export Frame Rate (CFR)</span>
+                <span className="font-mono text-[11px] text-zinc-300 tabular-nums">{exportFps} fps</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+                {FPS_OPTIONS.map((f) => (
+                  <button
+                    key={f} type="button" disabled={locked} aria-pressed={exportFps === f}
+                    onClick={() => onExportFpsChange(f)}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 font-mono text-[11.5px] leading-4 font-semibold transition-colors',
+                      exportFps === f ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >{f} fps</button>
+                ))}
+              </div>
             </div>
 
             {/* Broadcast-Safe Color Grading Presets */}

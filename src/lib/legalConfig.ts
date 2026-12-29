@@ -12,14 +12,17 @@
 export const LEGAL_OPERATOR = {
   brandName: 'My Travel Timeline',
   shortMark: 'MY TIMELINE',
-  legalEntity: '[Your Name or Legal Entity Name]',
+  siteUrl: 'https://mytimeline.zax4r0.dev',
+  repoUrl: 'https://github.com/zax4r0/my-travel-timeline',
+  licenseName: 'MIT License',
+  legalEntity: 'zax4r0',
   contactEmail: '[privacy@yourdomain.com]',
   postalAddress: '[Your Street Address, City, State/Region, Postal Code, Country]',
   governingLaw: '[Your Country / State Jurisdiction]',
   venue: '[Your City / Courts of Competent Jurisdiction]',
   liabilityCap: 'USD $0 (for free use) or the amount you paid us in the 12 months preceding the claim, whichever is greater',
   effectiveDate: 'December 29, 2026',
-  lastUpdated: 'December 29, 2026',
+  lastUpdated: 'December 30, 2026',
 } as const
 
 export interface ThirdPartyService {

@@ -1,18 +1,17 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { LegalPageLayout, type LegalSection } from '../components/LegalPageLayout'
 import { BROWSER_STORAGE_ITEMS, LEGAL_OPERATOR } from '../lib/legalConfig'
+import { buildSeoHead } from '../lib/seo'
 
 export const Route = createFileRoute('/cookies')({
-  head: () => ({
-    meta: [
-      { title: `Cookie & Storage Policy — ${LEGAL_OPERATOR.brandName}` },
-      {
-        name: 'description',
-        content:
-          'Exact inventory of browser localStorage and IndexedDB keys used by My Travel Timeline. Zero first-party advertising or tracking cookies.',
-      },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: `Cookie & Storage Policy — ${LEGAL_OPERATOR.brandName}`,
+      description:
+        'Exact inventory of browser localStorage, IndexedDB, and Service Worker caches used by My Travel Timeline. Zero first-party advertising or tracking cookies.',
+      path: '/cookies',
+      ogType: 'article',
+    }),
   component: CookiesRoute,
 })
 

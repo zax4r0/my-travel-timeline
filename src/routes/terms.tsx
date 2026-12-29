@@ -1,18 +1,17 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { LegalPageLayout, type LegalSection } from '../components/LegalPageLayout'
 import { LEGAL_OPERATOR } from '../lib/legalConfig'
+import { buildSeoHead } from '../lib/seo'
 
 export const Route = createFileRoute('/terms')({
-  head: () => ({
-    meta: [
-      { title: `Terms & Conditions — ${LEGAL_OPERATOR.brandName}` },
-      {
-        name: 'description',
-        content:
-          'Terms and conditions governing use of My Travel Timeline, acceptable use, warranty disclaimers, liability limits, and attribution duties.',
-      },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: `Terms & Conditions — ${LEGAL_OPERATOR.brandName}`,
+      description:
+        'Terms and conditions governing use of My Travel Timeline, acceptable use, warranty disclaimers, liability limits, and attribution duties.',
+      path: '/terms',
+      ogType: 'article',
+    }),
   component: TermsRoute,
 })
 

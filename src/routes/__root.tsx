@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
-import { LEGAL_OPERATOR } from '../lib/legalConfig'
 import appCss from '../styles/app.css?url'
 
 export const Route = createRootRoute({
@@ -12,12 +11,14 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1.0',
       },
       { name: 'theme-color', content: '#09090b' },
-      { title: LEGAL_OPERATOR.brandName },
+      { name: 'color-scheme', content: 'dark' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
       { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
+      { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
     ],
   }),
   component: RootComponent,

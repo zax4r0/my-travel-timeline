@@ -2,18 +2,17 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { LegalPageLayout, type LegalSection } from '../components/LegalPageLayout'
 import { LEGAL_OPERATOR, THIRD_PARTY_SERVICES } from '../lib/legalConfig'
+import { buildSeoHead } from '../lib/seo'
 
 export const Route = createFileRoute('/disclosures')({
-  head: () => ({
-    meta: [
-      { title: `Third-Party Disclosures & Attributions — ${LEGAL_OPERATOR.brandName}` },
-      {
-        name: 'description',
-        content:
-          'Complete third-party API disclosures, required map/open-data attributions, font licenses, and trademark notices.',
-      },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: `Third-Party Disclosures & Attributions — ${LEGAL_OPERATOR.brandName}`,
+      description:
+        'Complete third-party API disclosures, required map/open-data attributions, font licenses, and trademark notices.',
+      path: '/disclosures',
+      ogType: 'article',
+    }),
   component: DisclosuresRoute,
 })
 

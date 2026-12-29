@@ -2,18 +2,17 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { LegalPageLayout, type LegalSection } from '../components/LegalPageLayout'
 import { LEGAL_OPERATOR, THIRD_PARTY_SERVICES } from '../lib/legalConfig'
+import { buildSeoHead } from '../lib/seo'
 
 export const Route = createFileRoute('/privacy')({
-  head: () => ({
-    meta: [
-      { title: `Privacy Policy — ${LEGAL_OPERATOR.brandName}` },
-      {
-        name: 'description',
-        content:
-          'Comprehensive privacy policy detailing local-first processing, sensitive location data handling, and exact third-party API disclosures.',
-      },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: `Privacy Policy — ${LEGAL_OPERATOR.brandName}`,
+      description:
+        'Comprehensive privacy policy detailing local-first processing, sensitive location data handling, and exact third-party API disclosures.',
+      path: '/privacy',
+      ogType: 'article',
+    }),
   component: PrivacyRoute,
 })
 

@@ -10,8 +10,10 @@ import {
   inferTransportType,
 } from './mapMarkersRenderer'
 import { MAP_THEME_BY_ID } from './mapThemes'
+import { drawMonumentBuildings2D } from './monumentBuildings'
 import { drawOutroClusterInsets } from './outroRenderer'
 import type { RasterTileCache } from './tileCache'
+import { drawTouristSpotMarkers } from './tourismDetector'
 import type {
   CanvasHudSnapshot,
   CompiledLeg,
@@ -20,6 +22,7 @@ import type {
   OutroBackdrop,
   OutroCluster,
   OutroStyle,
+  TouristSpot,
 } from './types'
 
 export interface NativeRenderParams {
@@ -47,6 +50,10 @@ export interface NativeRenderParams {
   pulsePhase: number
   hudOverlay?: CanvasHudSnapshot | null
   atmosphere?: MapAtmosphereController
+  showTourism?: boolean
+  /** Optional 3D Globe background canvas + projection callback when MapLibre 3D mode is active. */
+  bgCanvas3D?: HTMLCanvasElement | null
+  project3D?: ((lat: number, lng: number) => [number, number] | null) | null
 }
 
 let scratchCoords = new Float32Array(2048)
@@ -110,6 +117,9 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     pulsePhase,
     hudOverlay = null,
     atmosphere,
+    showTourism = true,
+    bgCanvas3D = null,
+    project3D = null,
   } = params
 
   if (width <= 0 || height <= 0) return
@@ -130,26 +140,68 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
   const centerWY = latToWorldY(camLat, scale)
   const theme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
 
+  let using3D = false
   const skipBase = outroBackdrop === 'black' && finaleAlpha >= 0.999
   if (!skipBase) {
-    drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
-    const drawRaster = theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35)
-    if (drawRaster) {
-      drawRasterLayer(ctx, theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming)
-      if (theme.canvasTint) {
-        ctx.fillStyle = theme.canvasTint
-        ctx.fillRect(0, 0, width, height)
+    if (bgCanvas3D && bgCanvas3D.width > 0 && bgCanvas3D.height > 0 && project3D) {
+      // Composite live 3D Globe + 3D Buildings + 3D Mountains directly onto the 2K export canvas!
+      try {
+        ctx.drawImage(bgCanvas3D, 0, 0, width, height)
+        using3D = true
+      } catch {
+        drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
       }
-      if (mapLayer === 'satellite' && atmosphere) {
+      if (using3D && atmosphere) {
         const [sp, su, au, wi] = atmosphere.current.season
-        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.22})`; ctx.fillRect(0, 0, width, height) }
-        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.16})`; ctx.fillRect(0, 0, width, height) }
-        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.1})`; ctx.fillRect(0, 0, width, height) }
-        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.1})`; ctx.fillRect(0, 0, width, height) }
+        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.16})`; ctx.fillRect(0, 0, width, height) }
+        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.12})`; ctx.fillRect(0, 0, width, height) }
+        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        if (atmosphere.current.goldenHour > 0.2) {
+          ctx.fillStyle = `rgba(251, 146, 60, ${atmosphere.current.goldenHour * 0.12})`
+          ctx.fillRect(0, 0, width, height)
+        }
+        if (atmosphere.current.daylight < 0.7) {
+          ctx.fillStyle = `rgba(6, 12, 28, ${clamp((0.7 - atmosphere.current.daylight) / 0.5, 0, 0.56)})`
+          ctx.fillRect(0, 0, width, height)
+        }
       }
-    }
-    if (labelsOn && theme.supportsLabelsOverlay && drawRaster && finaleAlpha < 0.5) {
-      drawRasterLayer(ctx, 'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 0.65 * (1 - finaleAlpha), isFastZooming)
+    } else {
+      drawVectorBase(ctx, width, height, camZoom, scale, cx, cy, centerWX, centerWY)
+      const drawRaster = theme.tileSource && !(outroBackdrop === 'vector' && finaleAlpha > 0.35)
+      if (drawRaster) {
+        drawRasterLayer(ctx, theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming, dpr)
+        if (theme.canvasTint) {
+          ctx.fillStyle = theme.canvasTint
+          ctx.fillRect(0, 0, width, height)
+        }
+      }
+      // Universal seasonal tint, storm wetness & exact-UTC day/golden-hour/night illumination for EVERY map type!
+      if (atmosphere) {
+        const [sp, su, au, wi] = atmosphere.current.season
+        if (wi > 0.25) { ctx.fillStyle = `rgba(195, 222, 248, ${wi * 0.18})`; ctx.fillRect(0, 0, width, height) }
+        else if (au > 0.25) { ctx.fillStyle = `rgba(210, 125, 45, ${au * 0.14})`; ctx.fillRect(0, 0, width, height) }
+        else if (sp > 0.35) { ctx.fillStyle = `rgba(52, 180, 110, ${sp * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        else if (su > 0.35) { ctx.fillStyle = `rgba(245, 190, 90, ${su * 0.08})`; ctx.fillRect(0, 0, width, height) }
+        if (atmosphere.current.wetness > 0.08) {
+          ctx.fillStyle = `rgba(15, 23, 42, ${atmosphere.current.wetness * 0.22})`
+          ctx.fillRect(0, 0, width, height)
+        }
+        if (atmosphere.current.goldenHour > 0.2) {
+          ctx.fillStyle = `rgba(251, 146, 60, ${atmosphere.current.goldenHour * 0.13})`
+          ctx.fillRect(0, 0, width, height)
+        }
+        if (atmosphere.current.daylight < 0.7) {
+          ctx.fillStyle = `rgba(6, 12, 28, ${clamp((0.7 - atmosphere.current.daylight) / 0.5, 0, 0.56)})`
+          ctx.fillRect(0, 0, width, height)
+        }
+      }
+      if (labelsOn && theme.supportsLabelsOverlay && drawRaster && finaleAlpha < 0.5) {
+        drawRasterLayer(ctx, 'esri-labels', tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 0.65 * (1 - finaleAlpha), isFastZooming, dpr)
+      }
+      if (finaleAlpha < 0.45) {
+        drawMonumentBuildings2D(ctx, camLat, camLng, camZoom, scale, cx, cy, centerWX, centerWY, width, height, mapLayer, 1 - finaleAlpha)
+      }
     }
     if (atmosphere && finaleAlpha < 0.9) {
       atmosphere.drawOverlay(ctx, width, height, 1 - finaleAlpha)
@@ -175,6 +227,8 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     return
   }
 
+  const activeProject3D = using3D && project3D ? project3D : null
+
   const projectSliceToBuffer = (
     dense: LatLngTuple[],
     endIdx: number,
@@ -183,35 +237,33 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     const maxPts = Math.min(endIdx + 1, dense.length) + (extraTip ? 1 : 0)
     const buf = ensureScratch(maxPts)
     let count = 0
-    for (let i = 0; i <= endIdx && i < dense.length; i++) {
-      let lng = dense[i][1]
+    const pushProj = (pt: LatLngTuple) => {
+      if (activeProject3D) {
+        const p = activeProject3D(pt[0], pt[1])
+        if (p) { buf[count * 2] = p[0]; buf[count * 2 + 1] = p[1]; count++ }
+        return
+      }
+      let lng = pt[1]
       while (lng - camLng > 180) lng -= 360
       while (lng - camLng < -180) lng += 360
       const px = cx + (lngToWorldX(lng, scale) - centerWX)
-      const py = cy + (latToWorldY(dense[i][0], scale) - centerWY)
-      if (Number.isFinite(px) && Number.isFinite(py)) {
-        buf[count * 2] = px
-        buf[count * 2 + 1] = py
-        count++
-      }
+      const py = cy + (latToWorldY(pt[0], scale) - centerWY)
+      if (Number.isFinite(px) && Number.isFinite(py)) { buf[count * 2] = px; buf[count * 2 + 1] = py; count++ }
     }
-    if (extraTip) {
-      let lng = extraTip[1]
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
-      const px = cx + (lngToWorldX(lng, scale) - centerWX)
-      const py = cy + (latToWorldY(extraTip[0], scale) - centerWY)
-      if (Number.isFinite(px) && Number.isFinite(py)) {
-        buf[count * 2] = px
-        buf[count * 2 + 1] = py
-        count++
-      }
-    }
+    for (let i = 0; i <= endIdx && i < dense.length; i++) pushProj(dense[i])
+    if (extraTip) pushProj(extraTip)
     return { buf, count }
   }
 
   const completedCount = isFinished ? legs.length : Math.max(0, activeIdx)
-  const visited = new Map<string, LatLngTuple>()
+  const visited = new Map<string, { coord: LatLngTuple; weight: number }>()
+  const spotsMap = new Map<string, TouristSpot>()
+  const addCity = (name: string | undefined, coord: LatLngTuple, weight: number) => {
+    if (!name || name.includes('°')) return
+    const existing = visited.get(name)
+    if (existing) existing.weight += weight
+    else visited.set(name, { coord, weight })
+  }
 
   if (isFinished && finaleAlpha > 0 && hiddenLegs.length > 0) {
     const a = clamp(finaleAlpha, 0, 1)
@@ -233,9 +285,7 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
           ctx.fill()
         }
       }
-      if (leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) {
-        visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
-      }
+      if (leg.km >= 15) addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], 1)
     }
   }
 
@@ -247,12 +297,10 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
     strokeBuffer(ctx, buf, count, leg.color, 5, 0.28)
     strokeBuffer(ctx, buf, count, leg.color, 2.1, 0.72)
 
-    if (i === 0 && leg.cityStart && !visited.has(leg.cityStart)) {
-      visited.set(leg.cityStart, leg.dense[0])
-    }
-    if (leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) {
-      visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
-    }
+    const w = leg.mode === 'FLYING' ? 5 : Math.min(4, 1 + leg.km / 100)
+    addCity(leg.cityStart, leg.dense[0], w)
+    addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], w + 0.5)
+    if (leg.spot && !spotsMap.has(leg.spot.name)) spotsMap.set(leg.spot.name, leg.spot)
   }
 
   if (!isFinished && activeIdx >= 0 && activeIdx < legs.length) {
@@ -282,33 +330,23 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
         drawDistanceBadge(ctx, tx, ty, leg.km, transport === 'flight', width, height)
       }
 
-      if (leg.cityStart && leg.km >= 20 && !visited.has(leg.cityStart)) {
-        visited.set(leg.cityStart, leg.dense[0])
-      }
-      if (easedProgress > 0.85 && leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) {
-        visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
+      addCity(leg.cityStart, leg.dense[0], 6)
+      if (easedProgress > 0.72) {
+        addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], 8)
+        if (leg.spot && !spotsMap.has(leg.spot.name)) spotsMap.set(leg.spot.name, leg.spot)
       }
     }
   }
 
-  drawVisitedCityLabels(ctx, visited, camLng, scale, cx, cy, centerWX, centerWY, width, height)
+  drawVisitedCityLabels(ctx, visited, camLng, scale, cx, cy, centerWX, centerWY, width, height, activeProject3D)
+  if (showTourism && spotsMap.size > 0 && finaleAlpha < 0.4) {
+    drawTouristSpotMarkers(ctx, Array.from(spotsMap.values()), camLng, scale, cx, cy, centerWX, centerWY, width, height, activeProject3D)
+  }
 
   if (isFinished && finaleAlpha > 0.05) {
     drawOutroClusterInsets(
-      ctx,
-      outroClusters,
-      selectedOutroClusters,
-      outroStyle,
-      camLng,
-      scale,
-      cx,
-      cy,
-      centerWX,
-      centerWY,
-      width,
-      height,
-      finaleAlpha,
-      legs,
+      ctx, outroClusters, selectedOutroClusters, outroStyle,
+      camLng, scale, cx, cy, centerWX, centerWY, width, height, finaleAlpha, legs, tileCache,
     )
   }
 

@@ -15,7 +15,7 @@ export type MapLayer =
   | 'satellite'
   | 'natgeo'
   | 'streets'
-  | 'osm'
+  | 'ocean'
   | 'strava'
   | 'terrain'
   | 'light'
@@ -36,6 +36,15 @@ export type OverrideValue = 'show' | 'hide'
 export type LatLngTuple = [number, number]
 
 export type WeatherIconKind = 'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog'
+export type SpotCategory = 'landmark' | 'beach' | 'museum' | 'castle' | 'park' | 'viewpoint' | 'spot'
+
+export interface TouristSpot {
+  name: string
+  category: SpotCategory
+  lat: number
+  lng: number
+  dwellMin?: number
+}
 
 export interface TripWeather {
   tempC: number
@@ -44,12 +53,19 @@ export interface TripWeather {
   code: number
   condition: string
   icon: WeatherIconKind
+  precipMm?: number
+  cloudCover?: number
+  isDay?: boolean
+  localHour?: number
 }
 
 export interface TravelLeg {
   id: string
   date: string
   month: string
+  startMs?: number
+  endMs?: number
+  startHour?: number
   label: string
   activityPrefix?: string
   coords: LatLngTuple[]
@@ -64,6 +80,7 @@ export interface TravelLeg {
   patternHint?: string
   patternLabel?: string
   weather?: TripWeather
+  spot?: TouristSpot
 }
 
 export interface CompiledLeg extends TravelLeg {
@@ -141,6 +158,8 @@ export interface PersistedPrefs {
   legDurationOverrides: Record<string, number>
   selectedOutroClusters: string[]
   showWeather: boolean
+  showTourism: boolean
+  view3D: boolean
   title: string
 }
 

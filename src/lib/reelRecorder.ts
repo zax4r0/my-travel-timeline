@@ -1,8 +1,8 @@
 /**
- * Client-side 60 FPS Canvas Video Recorder (`canvas.captureStream` + `MediaRecorder`).
+ * Client-side True-2K 60 FPS Canvas Video Recorder (`canvas.captureStream` + `MediaRecorder`).
  *
- * Records the live native HiDPI canvas directly (with HUD odometer + 3-cluster black
- * finale composited right onto the canvas) and auto-downloads the video file on finish.
+ * Uses High-Profile H.264 (Level 5.1) or VP9 at 32 Mbps with 1s GOP chunks so 2K
+ * (1440×2560 / 2560×1440) neon trails, satellite imagery, and HUD text stay razor sharp.
  */
 export interface ReelRecorderSession {
   stop: () => void
@@ -13,10 +13,13 @@ function pickSupportedMime(): { mimeType: string; ext: string } {
   if (typeof MediaRecorder === 'undefined') {
     return { mimeType: '', ext: 'webm' }
   }
+  // Prefer High-Profile 2K-capable codecs first (NEVER Constrained Baseline avc1.42E01E!)
   const candidates = [
-    { mimeType: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+    { mimeType: 'video/mp4;codecs=avc1.640033', ext: 'mp4' }, // H.264 High Profile L5.1 (4K/2K)
+    { mimeType: 'video/mp4;codecs=avc1.64002a', ext: 'mp4' }, // H.264 High Profile L4.2 (1080p60/2K)
+    { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },       // VP9 (crisp high-bitrate 2K)
+    { mimeType: 'video/mp4;codecs=avc1.4d4033', ext: 'mp4' }, // H.264 Main Profile L5.1
     { mimeType: 'video/mp4', ext: 'mp4' },
-    { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
     { mimeType: 'video/webm;codecs=vp8', ext: 'webm' },
     { mimeType: 'video/webm', ext: 'webm' },
   ]
@@ -40,8 +43,8 @@ export function startCanvasReelRecording(
   try {
     const stream = canvas.captureStream(60)
     const { mimeType, ext } = pickSupportedMime()
-    // 18 Mbps bitrate for crisp 2K (1440x2560 / 2560x1440) neon trails without compression banding
-    const options: MediaRecorderOptions = { videoBitsPerSecond: 18_000_000 }
+    // 32 Mbps target bitrate eliminates compression artifacts & macroblock blur on 2K neon trails
+    const options: MediaRecorderOptions = { videoBitsPerSecond: 32_000_000 }
     if (mimeType) options.mimeType = mimeType
 
     const recorder = new MediaRecorder(stream, options)
@@ -78,7 +81,8 @@ export function startCanvasReelRecording(
       onComplete(fullName)
     }
 
-    recorder.start(250)
+    // 1000ms timeslice gives the encoder clean bitrate allocation without frequent keyframe pumping
+    recorder.start(1000)
 
     return {
       stop: () => {

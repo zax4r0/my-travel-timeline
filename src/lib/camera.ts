@@ -5,7 +5,7 @@ import type { CameraTarget, CompiledLeg, LatLngTuple } from './types'
 export const TILE_SIZE = 256
 const MAX_LAT = 82
 export const MIN_ZOOM = 1.8
-export const MAX_ZOOM = 15.5
+export const MAX_ZOOM = 17.2
 
 export function clamp(v: number, min: number, max: number): number { return v < min ? min : v > max ? max : v }
 export function clampLat(lat: number): number { return clamp(lat, -MAX_LAT, MAX_LAT) }
@@ -26,39 +26,21 @@ function lngToNormX(lng: number): number { return (lng + 180) / 360 }
 function normXToLng(nx: number): number { return (((nx % 1) + 1) % 1) * 360 - 180 }
 
 /**
- * Exact analytical Critically-Damped Spring Damper (Game Programming Gems 4).
- *
- * Unlike 1st-order `exp` lerp (which starts with infinite acceleration = jarring jump),
- * a critically-damped spring preserves continuous C1 velocity across every leg transition,
- * accelerates smoothly from rest, and settles cleanly with ZERO overshoot at 60/120/144 Hz.
+ * Exact analytical Critically-Damped Spring Damper (preserves C1 velocity, zero overshoot).
  */
 function smoothDamp(
-  current: number,
-  target: number,
-  velocity: number,
-  smoothTime: number,
-  maxSpeed: number,
-  dt: number,
+  current: number, target: number, velocity: number, smoothTime: number, maxSpeed: number, dt: number,
 ): [number, number] {
   const st = Math.max(0.08, smoothTime)
   const omega = 2 / st
   const x = omega * dt
   const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
-
-  let change = current - target
   const maxChange = maxSpeed * st
-  change = clamp(change, -maxChange, maxChange)
-  const clampedTarget = current - change
-
+  const change = clamp(current - target, -maxChange, maxChange)
   const temp = (velocity + omega * change) * dt
   let nextVel = (velocity - omega * temp) * exp
-  let nextVal = clampedTarget + (change + temp) * exp
-
-  // Prevent numerical overshoot past target
-  if ((target - current > 0) === (nextVal > target)) {
-    nextVal = target
-    nextVel = 0
-  }
+  let nextVal = (current - change) + (change + temp) * exp
+  if ((target - current > 0) === (nextVal > target)) { nextVal = target; nextVel = 0 }
   return [nextVal, nextVel]
 }
 
@@ -78,8 +60,9 @@ export function fitBBoxTarget(
   const centerLat = clampLat((minLat + maxLat) * 0.5)
   const centerLon = clamp((minLng + maxLng) * 0.5, -180, 180)
 
-  const availW = Math.max(120, viewportW * 0.76)
-  const availH = Math.max(140, viewportH * 0.58)
+  const aspect = viewportW / Math.max(1, viewportH)
+  const availW = Math.max(120, viewportW * (aspect < 0.72 ? 0.80 : aspect > 1.15 ? 0.78 : 0.76))
+  const availH = Math.max(140, viewportH * (aspect < 0.72 ? 0.61 : aspect > 1.15 ? 0.65 : 0.60))
   const zLng = Math.log2((availW * 360) / (TILE_SIZE * lngSpan))
   const y1 = latToWorldY(maxLat, 1)
   const y2 = latToWorldY(minLat, 1)
@@ -228,18 +211,18 @@ export class NativeCameraController {
       return null
     }
 
-    const isLongFlight = leg.mode === 'FLYING' && leg.km > 1200
-    // Scale camera pan & zoom dynamics directly hand-in-hand with playback speed (0.5x..4x)
-    const posTime = clamp((plan.isLongTrack ? 0.48 : 0.68) / spd, 0.14, 1.35)
-    const zoomTime = clamp((isLongFlight ? 0.88 : 0.94) / spd, 0.22, 1.75)
-    const maxZSpd = clamp((isLongFlight ? 2.1 : 1.55) * spd, 0.75, 5.2)
-    const maxPSpd = clamp((plan.isLongTrack ? 1.85 : 1.05) * spd, 0.45, 5.5)
+    const isFlight = leg.mode === 'FLYING'
+    const target = plan.initialTarget
+    const posTime = clamp((isFlight ? 0.85 : plan.isLongTrack ? 0.78 : 0.72) / spd, 0.34, 1.5)
+    const zoomTime = clamp((isFlight ? 0.92 : plan.isLongTrack ? 0.92 : 0.85) / spd, 0.36, 1.65)
+    const maxZSpd = clamp((isFlight ? 1.8 : 1.4) * spd, 0.55, 2.4)
+    const maxPSpd = clamp((isFlight ? 1.35 : plan.isLongTrack ? 1.2 : 0.95) * spd, 0.45, 2.2)
 
-    this.setSmoothTarget(plan.initialTarget, posTime, zoomTime, maxZSpd, maxPSpd)
+    this.setSmoothTarget(target, posTime, zoomTime, maxZSpd, maxPSpd)
     this.baseTargetNX = lngToNormX(plan.anchorLng)
     this.baseTargetNY = latToNormY(plan.anchorLat)
     this.baseTargetZoom = plan.cruiseZoom
-    return plan.initialTarget
+    return target
   }
 
   /**
@@ -266,42 +249,38 @@ export class NativeCameraController {
     const railY = latToNormY(railPt[0])
 
     if (isLong) {
-      // Blend 62% smooth ~50 km midpoint spline rail + 38% live tip for ultra-clean long pans
-      this.targetNX = railX * 0.62 + tipX * 0.38
-      this.targetNY = railY * 0.62 + tipY * 0.38
-
-      // Dynamic takeoff -> cruise altitude pullback -> smooth descent into arrival city zoom
-      const baseZ = plan ? plan.cruiseZoom : this.baseTargetZoom
-      const pull = plan ? plan.cruisePull : leg.mode === 'FLYING' && leg.km > 900 ? 0.65 : 0
-      const landZ = plan ? plan.landingZoom : baseZ
-      const archZoom = baseZ - Math.sin(Math.PI * easedProgress) * pull
-      const approachBlend = clamp((easedProgress - 0.62) / 0.38, 0, 1)
-      const smoothApproach = approachBlend * approachBlend * (3 - 2 * approachBlend)
-      this.targetZoom = clamp(archZoom * (1 - smoothApproach) + landZ * smoothApproach, MIN_ZOOM, MAX_ZOOM)
-
-      this.smoothTimePos = clamp(0.36 / spd, 0.11, 0.72)
-      this.smoothTimeZoom = clamp(0.82 / spd, 0.2, 1.55)
-      this.maxPosSpeed = clamp(2.1 * spd, 0.8, 6.2)
-      this.maxZoomSpeed = clamp(2.0 * spd, 0.8, 5.2)
+      // Keep zoom locked strictly to the exact node-to-node bbox fit — zero zoom-out/zoom-in whips
+      let anchorX = this.baseTargetNX
+      if (anchorX - this.nx > 0.5) anchorX -= 1
+      else if (anchorX - this.nx < -0.5) anchorX += 1
+      const tipShare = leg.mode === 'FLYING' ? 0.14 : 0.24
+      const railShare = leg.mode === 'FLYING' ? 0.1 : 0.18
+      const aShare = 1 - tipShare - railShare
+      this.targetNX = anchorX * aShare + railX * railShare + tipX * tipShare
+      this.targetNY = this.baseTargetNY * aShare + railY * railShare + tipY * tipShare
+      this.targetZoom = this.baseTargetZoom
+      this.smoothTimePos = clamp((leg.mode === 'FLYING' ? 0.85 : 0.65) / spd, 0.28, 1.45)
+      this.smoothTimeZoom = clamp(0.92 / spd, 0.36, 1.65)
+      this.maxPosSpeed = clamp((leg.mode === 'FLYING' ? 1.25 : 1.4) * spd, 0.5, 2.6)
+      this.maxZoomSpeed = clamp(1.4 * spd, 0.5, 2.2)
       this.autoMoving = true
       return
     }
 
-    // Shorter ground legs & tight clusters: blend midpoint rail + live tip + cluster anchor
+    // Short/medium ground legs: steady constant zoom (zero in/out breathing wobble while moving)
     let baseX = this.baseTargetNX
     if (baseX - tipX > 0.5) baseX -= 1
     else if (baseX - tipX < -0.5) baseX += 1
-    const tipWeight = plan && plan.clusterCount >= 3 ? 0.48 : 0.62
+    const tipWeight = plan && plan.clusterCount >= 3 ? 0.42 : 0.55
     const followX = railX * 0.45 + tipX * 0.55
     const followY = railY * 0.45 + tipY * 0.55
     const desiredX = baseX * (1 - tipWeight) + followX * tipWeight
     const desiredY = this.baseTargetNY * (1 - tipWeight) + followY * tipWeight
-    const zoomBreath = Math.sin(Math.PI * easedProgress) * 0.28
-    this.targetZoom = clamp((plan ? plan.cruiseZoom : this.baseTargetZoom) + zoomBreath, MIN_ZOOM, MAX_ZOOM)
-    this.smoothTimePos = clamp(0.46 / spd, 0.14, 0.85)
-    this.smoothTimeZoom = clamp(0.88 / spd, 0.22, 1.6)
-    this.maxPosSpeed = clamp(1.35 * spd, 0.55, 4.5)
-    this.maxZoomSpeed = clamp(1.6 * spd, 0.7, 4.2)
+    this.targetZoom = clamp(plan ? plan.cruiseZoom : this.baseTargetZoom, MIN_ZOOM, MAX_ZOOM)
+    this.smoothTimePos = clamp(0.52 / spd, 0.18, 0.95)
+    this.smoothTimeZoom = clamp(1.18 / spd, 0.42, 2.0)
+    this.maxPosSpeed = clamp(1.15 * spd, 0.48, 3.2)
+    this.maxZoomSpeed = clamp(1.05 * spd, 0.45, 1.8)
     if (Math.hypot(desiredX - this.targetNX, desiredY - this.targetNY) > 1e-5) {
       this.targetNX = desiredX
       this.targetNY = desiredY
@@ -331,29 +310,16 @@ export class NativeCameraController {
     if (tipX - this.nx > 0.5) tipX -= 1
     else if (tipX - this.nx < -0.5) tipX += 1
     const tipY = latToNormY(tip[0])
-
     const sx = viewportW * 0.5 + (tipX - this.nx) * scale
     const sy = viewportH * 0.5 + (tipY - this.ny) * scale
-
     const padX = Math.max(28, viewportW * 0.16)
     const padTop = Math.max(115, viewportH * 0.2)
     const padBot = Math.max(66, viewportH * 0.14)
-
-    let corrPxX = 0
-    let corrPxY = 0
-    if (sx < padX) corrPxX = sx - padX
-    else if (sx > viewportW - padX) corrPxX = sx - (viewportW - padX)
-
-    if (sy < padTop) corrPxY = sy - padTop
-    else if (sy > viewportH - padBot) corrPxY = sy - (viewportH - padBot)
-
+    const corrPxX = sx < padX ? sx - padX : sx > viewportW - padX ? sx - (viewportW - padX) : 0
+    const corrPxY = sy < padTop ? sy - padTop : sy > viewportH - padBot ? sy - (viewportH - padBot) : 0
     if (corrPxX !== 0 || corrPxY !== 0) {
-      // Soft cinema bumper inside safe margin (0.35 blend) + hard outer edge guarantee (no jolts!)
-      const edgeX = Math.max(12, viewportW * 0.06)
-      const edgeTop = Math.max(76, viewportH * 0.12)
-      const edgeBot = Math.max(42, viewportH * 0.08)
-      const hardX = sx < edgeX || sx > viewportW - edgeX
-      const hardY = sy < edgeTop || sy > viewportH - edgeBot
+      const hardX = sx < Math.max(12, viewportW * 0.06) || sx > viewportW - Math.max(12, viewportW * 0.06)
+      const hardY = sy < Math.max(76, viewportH * 0.12) || sy > viewportH - Math.max(42, viewportH * 0.08)
       this.nx += (corrPxX * (hardX ? 1 : 0.35)) / scale
       this.ny = clamp(this.ny + (corrPxY * (hardY ? 1 : 0.35)) / scale, 0.01, 0.99)
       this.lat = normYToLat(this.ny)

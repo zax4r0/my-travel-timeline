@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TravelMapHandle } from '../components/TravelMap'
-import type { CompiledLeg, MapLayer, PreloadStatus } from '../lib/types'
+import type { AspectRatio, CompiledLeg, MapLayer, PreloadStatus } from '../lib/types'
 
 /**
  * Automatically pre-caches all required map tiles across the compiled timeline
- * whenever visible trips or the active map layer changes, so 2K playback & export
- * start with 100% decoded tiles and zero loading flicker.
+ * whenever visible trips, map layer, 3D mode, or aspect ratio changes, so 2K playback
+ * & export start with 100% decoded tiles and zero loading flicker.
  */
 export function useTilePreloader(
   compiled: CompiledLeg[],
   hiddenCompiled: CompiledLeg[],
   mapLayer: MapLayer,
+  view3D: boolean,
+  aspectRatio: AspectRatio,
   mapHandleRef: React.RefObject<TravelMapHandle | null>,
 ): PreloadStatus {
   const [status, setStatus] = useState<PreloadStatus>({
@@ -38,6 +40,7 @@ export function useTilePreloader(
         ?.preloadAssets(
           compiled,
           hiddenCompiled,
+          view3D,
           (loaded, total) => {
             if (ac.signal.aborted) return
             const now = performance.now()
@@ -58,13 +61,13 @@ export function useTilePreloader(
             setStatus((prev) => ({ ...prev, loading: false, ready: true }))
           }
         })
-    }, 450)
+    }, 350)
 
     return () => {
       clearTimeout(timer)
       ac.abort()
     }
-  }, [compiled, hiddenCompiled, mapLayer, mapHandleRef])
+  }, [compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef])
 
   return status
 }

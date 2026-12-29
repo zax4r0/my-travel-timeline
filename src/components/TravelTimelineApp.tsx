@@ -47,11 +47,7 @@ export function TravelTimelineApp() {
   }, [state.title])
 
   const handleToggleClean = useCallback(() => {
-    setCleanMode((prev) => {
-      const next = !prev
-      if (next) showToast('Clean mode · Press H or double-tap map to restore')
-      return next
-    })
+    setCleanMode((prev) => { if (!prev) showToast('Clean mode · Press H or double-tap map to restore'); return !prev })
   }, [showToast])
 
   const playback = useTimelinePlayback({
@@ -63,6 +59,8 @@ export function TravelTimelineApp() {
     outroBackdrop: state.outroBackdrop,
     hudFont: state.hudFont,
     mapLayer: state.mapLayer,
+    aspectRatio: state.aspectRatio,
+    view3D: state.view3D,
     showWeather: state.showWeather,
     totalDuration: state.totalDuration,
     totalKm: state.totalKm,
@@ -83,14 +81,14 @@ export function TravelTimelineApp() {
         ? 'Processing roads, places & clusters...'
         : null
 
+  const activeFont = HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist
+
   const handleCycleAspect = useCallback(() => {
-    const idx = RATIO_CYCLE.indexOf(state.aspectRatio)
-    state.setAspectRatio(RATIO_CYCLE[(idx + 1) % RATIO_CYCLE.length])
+    state.setAspectRatio(RATIO_CYCLE[(RATIO_CYCLE.indexOf(state.aspectRatio) + 1) % RATIO_CYCLE.length])
   }, [state])
 
   const handleStageDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    setStageDragging(false)
+    e.preventDefault(); setStageDragging(false)
     const file = e.dataTransfer.files?.[0]
     if (file) state.importFile(file, 'replace', playback.resetPlaybackStart)
   }
@@ -135,6 +133,8 @@ export function TravelTimelineApp() {
             aspectRatio={state.aspectRatio}
             labelsOn={labelsOn}
             showWeather={state.showWeather}
+            showTourism={state.showTourism}
+            view3D={state.view3D}
             isRecording={playback.isRecording}
             onVectorFallbackChange={setVectorFallback}
             onMapClick={() => {
@@ -189,10 +189,10 @@ export function TravelTimelineApp() {
             <div
               ref={playback.hudDistRef}
               style={{
-                fontFamily: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).family,
-                fontWeight: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).weight,
-                letterSpacing: (HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).tracking,
-                fontSize: `calc(clamp(2.4rem, 6.2vh, 3.9rem) * ${(HUD_FONT_BY_ID[state.hudFont] ?? HUD_FONT_BY_ID.geist).scale})`,
+                fontFamily: activeFont.family,
+                fontWeight: activeFont.weight,
+                letterSpacing: activeFont.tracking,
+                fontSize: `calc(clamp(2.4rem, 6.2vh, 3.9rem) * ${activeFont.scale})`,
               }}
               className="hud-distance-shadow leading-[1.02] text-white tabular-nums transition-[font-family] duration-150"
             >
@@ -232,7 +232,7 @@ export function TravelTimelineApp() {
                 <Upload className="h-5 w-5 text-zinc-300" />
                 <span className="text-sm font-semibold">Import Timeline.json</span>
                 <span className="text-[11px] leading-snug text-zinc-400">
-                  Drop your Google Maps export here or click to browse.
+                  Drop your Google Maps export here. Processed 100% privately on your device.
                 </span>
               </button>
               <input
@@ -253,23 +253,6 @@ export function TravelTimelineApp() {
               </div>
             </div>
           ) : null}
-
-          <div
-            className={cn(
-              'pointer-events-none absolute inset-x-3 bottom-3.5 z-[420] flex justify-center',
-              playback.isRecording ? 'opacity-0' : 'opacity-100',
-            )}
-          >
-            <div className="inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-white/15 bg-zinc-950/82 px-3.5 py-2 text-[12px] leading-4 font-medium whitespace-nowrap text-zinc-100 shadow-lg backdrop-blur-md">
-              <span
-                ref={playback.hudDotRef}
-                className="h-2 w-2 shrink-0 rounded-full bg-cyan-400"
-              />
-              <span ref={playback.hudTextRef} className="truncate">
-                Drop or select your Google Maps Timeline.json
-              </span>
-            </div>
-          </div>
         </div>
 
         <ControlsBar
@@ -328,6 +311,10 @@ export function TravelTimelineApp() {
         showWeather={state.showWeather}
         weatherLoading={state.weatherLoading}
         onToggleWeather={state.setShowWeather}
+        showTourism={state.showTourism}
+        onToggleTourism={state.setShowTourism}
+        view3D={state.view3D}
+        onToggleView3D={state.setView3D}
         targetDurationSec={state.targetDurationSec}
         actualTotalSec={state.totalDuration}
         onTargetDurationChange={state.setTargetDurationSec}
@@ -354,6 +341,7 @@ export function TravelTimelineApp() {
         onTogglePattern={state.togglePattern}
         onToggleKeepOne={state.toggleKeepOne}
         onImportFile={(file, mode) => state.importFile(file, mode, playback.resetPlaybackStart)}
+        onExportTimeline={state.exportTimeline}
         uploadStatus={state.uploadStatus}
         onResetSaved={() => state.resetSavedData((nextTitle) => { if (titleElRef.current) titleElRef.current.textContent = nextTitle; playback.stopPlayback() })}
         visibleCount={state.compiled.length}

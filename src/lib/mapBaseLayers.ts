@@ -1,5 +1,5 @@
 import { clamp, latToWorldY, lngToWorldX } from './camera'
-import type { RasterTileCache, TileSourceId } from './tileCache'
+import { pickTileZoom, type RasterTileCache, type TileSourceId } from './tileCache'
 import { VECTOR_BORDERS, VECTOR_LABELS, VECTOR_LAND_POLYS } from './vectorMapData'
 
 // Cache ocean radial gradient by canvas size so we don't allocate 120 gradients/sec
@@ -129,9 +129,10 @@ export function drawRasterLayer(
   centerWX: number,
   centerWY: number,
   alpha = 1,
-  isFastZooming = false,
+  _isFastZooming = false,
+  dpr = 1,
 ): void {
-  const tileZ = clamp(Math.floor(zoom + 0.35), 2, 16)
+  const tileZ = pickTileZoom(zoom, dpr, source)
   const maxIdx = Math.pow(2, tileZ)
   const tileWorldPx = scale / maxIdx
 
@@ -142,16 +143,13 @@ export function drawRasterLayer(
   if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return
 
   ctx.globalAlpha = alpha
+  const midTx = (tx0 + tx1) * 0.5
+  const midTy = (ty0 + ty1) * 0.5
 
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      const key = `${source}/${tileZ}/${tx}/${ty}`
-      // During rapid zoom transitions, only fetch overview tiles (z <= 5) so we don't starve
-      // the browser connection pool; destination tiles are prefetched directly by TravelMap.
-      const entry =
-        isFastZooming && tileZ > 5
-          ? tileCache.get(key)
-          : tileCache.request(source, tileZ, tx, ty, tileZ <= 5 ? 8 : 5)
+      const prio = tileZ <= 5 ? 12 : Math.abs(tx - midTx) + Math.abs(ty - midTy) < 1.5 ? 10 : 6
+      const entry = tileCache.request(source, tileZ, tx, ty, prio)
 
       const dx = cx + (tx * tileWorldPx - centerWX)
       const dy = cy + (ty * tileWorldPx - centerWY)

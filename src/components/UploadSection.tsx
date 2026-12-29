@@ -1,10 +1,12 @@
 import { memo, useRef, useState } from 'react'
-import { CheckCircle2, ChevronDown, FileJson, Trash2, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, FileJson, Trash2, Upload } from 'lucide-react'
 import { cn } from '../lib/cn'
+import type { ExportScope } from '../lib/timelineExporter'
 import { Button, CollapsibleBody, SectionCard } from './ui/primitives'
 
 interface UploadSectionProps {
   onImportFile: (file: File, mode: 'replace' | 'merge') => void
+  onExportTimeline: (scope: ExportScope) => void
   uploadStatus: string | null
   onResetSaved: () => void
   hasData: boolean
@@ -15,6 +17,7 @@ interface UploadSectionProps {
  */
 export const UploadSection = memo(function UploadSection({
   onImportFile,
+  onExportTimeline,
   uploadStatus,
   onResetSaved,
   hasData,
@@ -84,7 +87,7 @@ export const UploadSection = memo(function UploadSection({
               {dragging ? 'Drop Timeline.json here' : 'Import Timeline.json'}
             </div>
             <div className="text-[11.5px] leading-4 text-zinc-500">
-              Google semanticSegments or Takeout JSON · despikes GPS &amp; traces roads
+              Google Maps export or saved processed JSON · 100% on-device
             </div>
           </button>
 
@@ -110,10 +113,34 @@ export const UploadSection = memo(function UploadSection({
           ) : null}
 
           {hasData ? (
-            <Button variant="outline" size="xs" onClick={onResetSaved} className="w-full text-zinc-400 hover:text-red-300">
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear Data &amp; Preferences</span>
-            </Button>
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => onExportTimeline('all')}
+                  title="Export full processed dataset (roads, places, weather, spots & settings)"
+                  className="w-full"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export Processed</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => onExportTimeline('visible')}
+                  title="Export only the currently visible timeline legs"
+                  className="w-full"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export Timeline</span>
+                </Button>
+              </div>
+              <Button variant="outline" size="xs" onClick={onResetSaved} className="w-full text-zinc-400 hover:text-red-300">
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear Data &amp; Preferences</span>
+              </Button>
+            </div>
           ) : null}
         </div>
       </CollapsibleBody>

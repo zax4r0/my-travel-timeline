@@ -40,8 +40,12 @@ export function loadPrefs(): Partial<PersistedPrefs> {
       out.minDistanceKm = parsed.minDistanceKm
     }
     if (isValidMapLayer(parsed.mapLayer)) out.mapLayer = parsed.mapLayer
-    else if (String(parsed.mapLayer) === 'google') out.mapLayer = 'streets'
+    else if (String(parsed.mapLayer) === 'google' || String(parsed.mapLayer) === 'osm') {
+      out.mapLayer = 'streets'
+    }
     if (typeof parsed.showWeather === 'boolean') out.showWeather = parsed.showWeather
+    if (typeof parsed.showTourism === 'boolean') out.showTourism = parsed.showTourism
+    if (typeof parsed.view3D === 'boolean') out.view3D = parsed.view3D
     if (parsed.aspectRatio && VALID_RATIOS.has(parsed.aspectRatio)) {
       out.aspectRatio = parsed.aspectRatio
     }

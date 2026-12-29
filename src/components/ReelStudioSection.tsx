@@ -4,7 +4,9 @@ import {
   ChevronDown,
   Clapperboard,
   CloudSun,
+  Compass,
   Eye,
+  Globe,
   Loader2,
   Sparkles,
   Square,
@@ -39,6 +41,10 @@ interface ReelStudioSectionProps {
   showWeather: boolean
   weatherLoading: boolean
   onToggleWeather: (next: boolean) => void
+  showTourism: boolean
+  onToggleTourism: (next: boolean) => void
+  view3D: boolean
+  onToggleView3D: (next: boolean) => void
   targetDurationSec: number
   actualTotalSec: number
   onTargetDurationChange: (sec: number) => void
@@ -76,7 +82,7 @@ const OUTRO_BACKDROP_OPTIONS: Array<{ key: OutroBackdrop; label: string }> = [
 export const ReelStudioSection = memo(function ReelStudioSection({
   hasData, locked, aspectRatio, onAspectRatioChange, outroStyle, onOutroStyleChange,
   outroBackdrop, onOutroBackdropChange, hudFont, onHudFontChange, showWeather, weatherLoading, onToggleWeather,
-  targetDurationSec, actualTotalSec, onTargetDurationChange, smartSuggestion, onApplySmartSuggestion,
+  showTourism, onToggleTourism, view3D, onToggleView3D, targetDurationSec, actualTotalSec, onTargetDurationChange, smartSuggestion, onApplySmartSuggestion,
   outroClusters, selectedOutroClusters, onToggleOutroCluster, onPreviewOutro,
   preloadStatus, isRecording, onStartRecordReel, onCancelRecordReel,
 }: ReelStudioSectionProps) {
@@ -189,29 +195,42 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               />
             </div>
 
-            {/* Optional Historical Trip Weather */}
-            <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {weatherLoading ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-300" />
-                ) : (
-                  <CloudSun className="h-4 w-4 shrink-0 text-amber-400" />
-                )}
-                <div className="min-w-0">
-                  <div className="text-[12.5px] leading-5 font-medium text-zinc-100">Map Seasons &amp; Weather</div>
-                  <div className="truncate text-[11.5px] leading-4 text-zinc-500">
-                    {weatherLoading
-                      ? 'Syncing historical weather for map...'
-                      : 'Live rain, snow, clouds & seasonal terrain'}
+            {/* Free 3D Globe + 3D Buildings + Tourist Landmarks + Hourly Weather Toggles */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Globe className="h-4 w-4 shrink-0 text-sky-400" />
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] leading-5 font-medium text-zinc-100">3D Globe &amp; Buildings</div>
+                    <div className="truncate text-[11px] leading-4 text-zinc-500">Free 3D terrain &amp; OpenFreeMap buildings</div>
                   </div>
                 </div>
+                <Switch checked={view3D} disabled={locked} ariaLabel="Toggle 3D Globe and Buildings" onCheckedChange={onToggleView3D} />
               </div>
-              <Switch
-                checked={showWeather}
-                disabled={locked}
-                ariaLabel="Toggle historical trip weather"
-                onCheckedChange={onToggleWeather}
-              />
+
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Compass className="h-4 w-4 shrink-0 text-pink-400" />
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] leading-5 font-medium text-zinc-100">Tourist Spots &amp; Zoom</div>
+                    <div className="truncate text-[11px] leading-4 text-zinc-500">Auto-detect landmarks &amp; street zoom</div>
+                  </div>
+                </div>
+                <Switch checked={showTourism} disabled={locked} ariaLabel="Toggle tourist spots and landmark zoom" onCheckedChange={onToggleTourism} />
+              </div>
+
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {weatherLoading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-300" /> : <CloudSun className="h-4 w-4 shrink-0 text-amber-400" />}
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] leading-5 font-medium text-zinc-100">Map Seasons &amp; Weather</div>
+                    <div className="truncate text-[11px] leading-4 text-zinc-500">
+                      {weatherLoading ? 'Syncing hourly weather...' : 'Hourly day/night, rain, snow & seasons'}
+                    </div>
+                  </div>
+                </div>
+                <Switch checked={showWeather} disabled={locked} ariaLabel="Toggle map seasons and weather" onCheckedChange={onToggleWeather} />
+              </div>
             </div>
 
             {/* Smart Pick Suggestion */}
@@ -251,36 +270,25 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {OUTRO_STYLE_OPTIONS.map((st) => (
                   <button
-                    key={st.key}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => {
-                      onOutroStyleChange(st.key)
-                      onPreviewOutro()
-                    }}
+                    key={st.key} type="button" disabled={locked}
+                    onClick={() => { onOutroStyleChange(st.key); onPreviewOutro() }}
                     className={cn(
                       'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
                       outroStyle === st.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
                     )}
-                  >
-                    {st.label}
-                  </button>
+                  >{st.label}</button>
                 ))}
               </div>
               <div className="grid grid-cols-3 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {OUTRO_BACKDROP_OPTIONS.map((bg) => (
                   <button
-                    key={bg.key}
-                    type="button"
-                    disabled={locked}
+                    key={bg.key} type="button" disabled={locked}
                     onClick={() => { onOutroBackdropChange(bg.key); onPreviewOutro() }}
                     className={cn(
                       'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
                       outroBackdrop === bg.key ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
                     )}
-                  >
-                    {bg.label}
-                  </button>
+                  >{bg.label}</button>
                 ))}
               </div>
             </div>
@@ -303,28 +311,18 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                   />
                 ) : null}
                 <div className="panel-scroll flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
-                  {filteredClusters.map((c) => {
-                    const isPicked = activeSet.has(c.id)
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        disabled={locked}
-                        onClick={() => {
-                          onToggleOutroCluster(c.id)
-                          onPreviewOutro()
-                        }}
-                        className={cn(
-                          'cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
-                          isPicked
-                            ? 'border-zinc-300 bg-zinc-100 text-zinc-950'
-                            : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
-                        )}
-                      >
-                        {c.title} · {c.legs.length}
-                      </button>
-                    )
-                  })}
+                  {filteredClusters.map((c) => (
+                    <button
+                      key={c.id} type="button" disabled={locked}
+                      onClick={() => { onToggleOutroCluster(c.id); onPreviewOutro() }}
+                      className={cn(
+                        'cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors',
+                        activeSet.has(c.id)
+                          ? 'border-zinc-300 bg-zinc-100 text-zinc-950'
+                          : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
+                      )}
+                    >{c.title} · {c.legs.length}</button>
+                  ))}
                 </div>
               </div>
             ) : null}

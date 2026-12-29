@@ -1,6 +1,6 @@
 import { latToWorldY, lngToWorldX } from './camera'
 import { sampleAtProgress } from './geometry'
-import type { CompiledLeg, LatLngTuple } from './types'
+import type { CompiledLeg, LatLngTuple, TouristSpot } from './types'
 
 const FLOATS_PER_VERT = 8
 
@@ -185,7 +185,7 @@ export class WebGLRibbonBatch {
     this.vertCount = v
   }
 
-  /** Populate all hidden, completed, and active leg ribbons + return visited cities & tip info. */
+  /** Populate all hidden, completed, and active leg ribbons + return visited cities, tourist spots & tip info. */
   public populateTimeline(
     legs: CompiledLeg[],
     hiddenLegs: CompiledLeg[],
@@ -200,11 +200,19 @@ export class WebGLRibbonBatch {
     centerWX: number,
     centerWY: number,
   ): {
-    visited: Map<string, LatLngTuple>
+    visited: Map<string, { coord: LatLngTuple; weight: number }>
+    spots: TouristSpot[]
     activeTip: { tx: number; ty: number; heading: number; leg: CompiledLeg } | null
   } {
     this.reset()
-    const visited = new Map<string, LatLngTuple>()
+    const visited = new Map<string, { coord: LatLngTuple; weight: number }>()
+    const spotsMap = new Map<string, TouristSpot>()
+    const addCity = (name: string | undefined, coord: LatLngTuple, weight: number) => {
+      if (!name || name.includes('°')) return
+      const existing = visited.get(name)
+      if (existing) existing.weight += weight
+      else visited.set(name, { coord, weight })
+    }
     const completedCount = isFinished ? legs.length : Math.max(0, activeIdx)
 
     if (isFinished && finaleAlpha > 0 && hiddenLegs.length > 0) {
@@ -222,7 +230,7 @@ export class WebGLRibbonBatch {
           if (Math.hypot(ex - sx, ey - sy) < 6) this.addGlowingDot(sx, sy, 3.4, col, 0.72 * a)
           else this.addPolyline(c, 5.2, col, 0.85 * a, 0.25)
         }
-        if (leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
+        if (leg.km >= 15) addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], 1)
       }
     }
 
@@ -231,8 +239,10 @@ export class WebGLRibbonBatch {
       if (leg.dense.length < 2) continue
       const c = this.projectSlice(leg.dense, leg.dense.length - 1, null, camLng, scale, cx, cy, centerWX, centerWY)
       this.addPolyline(c, 6.2, leg.color, 0.84, 0.3)
-      if (i === 0 && leg.cityStart && !visited.has(leg.cityStart)) visited.set(leg.cityStart, leg.dense[0])
-      if (leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
+      const w = leg.mode === 'FLYING' ? 5 : Math.min(4, 1 + leg.km / 100)
+      addCity(leg.cityStart, leg.dense[0], w)
+      addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], w + 0.5)
+      if (leg.spot && !spotsMap.has(leg.spot.name)) spotsMap.set(leg.spot.name, leg.spot)
     }
 
     let activeTip: { tx: number; ty: number; heading: number; leg: CompiledLeg } | null = null
@@ -254,12 +264,15 @@ export class WebGLRibbonBatch {
           }
           activeTip = { tx, ty, heading, leg }
         }
-        if (leg.cityStart && leg.km >= 20 && !visited.has(leg.cityStart)) visited.set(leg.cityStart, leg.dense[0])
-        if (easedProgress > 0.85 && leg.cityEnd && leg.km >= 20 && !visited.has(leg.cityEnd)) visited.set(leg.cityEnd, leg.dense[leg.dense.length - 1])
+        addCity(leg.cityStart, leg.dense[0], 6)
+        if (easedProgress > 0.72) {
+          addCity(leg.cityEnd, leg.dense[leg.dense.length - 1], 8)
+          if (leg.spot && !spotsMap.has(leg.spot.name)) spotsMap.set(leg.spot.name, leg.spot)
+        }
       }
     }
 
-    return { visited, activeTip }
+    return { visited, spots: Array.from(spotsMap.values()), activeTip }
   }
 
   /** Upload dirty vertex slice and render all batched ribbons in 1 GPU draw call. */

@@ -161,12 +161,13 @@ export async function enrichLegsWithPlaceNames(
     }
   }
 
+  const needsName = (v?: string) => !v || v.includes('°')
   for (const leg of legs) {
     const isHeadline = !leg.patternHint
     const s = leg.coords[0]
     const e = leg.coords[leg.coords.length - 1]
-    if (s && !leg.cityStart) enqueue(s, isHeadline)
-    if (e && !leg.cityEnd) enqueue(e, isHeadline)
+    if (s && needsName(leg.cityStart)) enqueue(s, isHeadline)
+    if (e && needsName(leg.cityEnd)) enqueue(e, isHeadline)
   }
 
   if (hasCachedHit && !signal.aborted) {

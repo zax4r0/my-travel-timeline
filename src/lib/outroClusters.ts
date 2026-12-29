@@ -1,5 +1,42 @@
-import { haversineKm, mergeBBoxes } from './geometry'
-import type { CompiledLeg, LatLngTuple, OutroCluster } from './types'
+import { clamp, latToWorldY, TILE_SIZE } from './camera'
+import { haversineKm, isValidLatLng, mergeBBoxes } from './geometry'
+import type { CameraTarget, CompiledLeg, LatLngTuple, OutroCluster } from './types'
+
+/**
+ * Exact Web Mercator fit tailored for small outro inset cards.
+ *
+ * Unlike `fitBBoxTarget` (which clamps `availW`/`availH` to `120`/`140` px for full-screen
+ * stages and zooms inset cards far too tightly), this fits 100% of the cluster's bbox inside
+ * the card's actual inner plot area with comfortable margin so no route ever clips an edge.
+ */
+export function fitInsetCardTarget(
+  bbox: [number, number, number, number],
+  innerW: number,
+  innerH: number,
+  maxZoom = 13.8,
+): CameraTarget {
+  const [minLat, minLng, maxLat, maxLng] = bbox
+  if (!isValidLatLng(minLat, minLng) || !isValidLatLng(maxLat, maxLng)) {
+    return { centerLat: 24, centerLon: 20, zoom: 2.5 }
+  }
+
+  const centerLat = clamp((minLat + maxLat) * 0.5, -82, 82)
+  const centerLon = clamp((minLng + maxLng) * 0.5, -180, 180)
+  const lngSpan = Math.max(0.015, Math.abs(maxLng - minLng))
+  const y1 = latToWorldY(maxLat, 1)
+  const y2 = latToWorldY(minLat, 1)
+  const ySpan = Math.max(1e-5, Math.abs(y2 - y1))
+
+  // Use actual card inner area with balanced breathing margin around all 4 edges
+  const availW = Math.max(40, innerW * 0.78 - 10)
+  const availH = Math.max(36, innerH * 0.74 - 8)
+  const zLng = Math.log2((availW * 360) / (TILE_SIZE * lngSpan))
+  const zLat = Math.log2(availH / (TILE_SIZE * ySpan))
+
+  // Extra zoom-out cushion (-0.35) shows surrounding roads & geography around the full route
+  const zoom = clamp(Math.min(zLng, zLat) - 0.35, 2.5, maxZoom)
+  return { centerLat, centerLon, zoom }
+}
 
 function pickClusterTitle(legs: CompiledLeg[]): string {
   const counts = new Map<string, number>()

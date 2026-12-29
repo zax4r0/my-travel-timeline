@@ -21,19 +21,30 @@ function isValidIsoDate(dateStr: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
 }
 
-async function fetchWeatherPoint(
+function inferTripHour(leg: TravelLeg): number {
+  if (typeof leg.startHour === 'number' && leg.startHour >= 0 && leg.startHour <= 23) {
+    return leg.startHour
+  }
+  const lower = `${leg.activityPrefix || ''} ${leg.label}`.toLowerCase()
+  if (lower.includes('sleeper')) return 22
+  if (leg.mode === 'FLYING' && leg.km > 2500) return 4
+  return 13
+}
+
+async function fetchHourlyWeatherPoint(
   lat: number,
   lng: number,
   date: string,
+  hour: number,
   signal?: AbortSignal,
 ): Promise<TripWeather | null> {
   if (!isValidIsoDate(date)) return null
   const rLat = Math.round(lat * 4) / 4
   const rLng = Math.round(lng * 4) / 4
-  const key = `${rLat},${rLng},${date}`
+  const clampedHr = Math.max(0, Math.min(23, Math.round(hour)))
+  const key = `${rLat},${rLng},${date},h${clampedHr}`
   if (weatherCache.has(key)) return weatherCache.get(key) ?? null
 
-  // Dates older than 5 days come from Open-Meteo Historical Archive; recent dates use Forecast
   const targetMs = Date.parse(`${date}T12:00:00Z`)
   const nowMs = Date.now()
   if (!Number.isFinite(targetMs) || targetMs > nowMs + 86_400_000) {
@@ -41,10 +52,8 @@ async function fetchWeatherPoint(
     return null
   }
   const ageDays = (nowMs - targetMs) / 86_400_000
-  const endpoint =
-    ageDays > 5
-      ? `https://archive-api.open-meteo.com/v1/archive?latitude=${rLat}&longitude=${rLng}&start_date=${date}&end_date=${date}&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max&timezone=auto`
-      : `https://api.open-meteo.com/v1/forecast?latitude=${rLat}&longitude=${rLng}&start_date=${date}&end_date=${date}&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max&timezone=auto`
+  const base = ageDays > 5 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast'
+  const endpoint = `${base}?latitude=${rLat}&longitude=${rLng}&start_date=${date}&end_date=${date}&hourly=weather_code,temperature_2m,precipitation,cloud_cover,wind_speed_10m,is_day&timezone=auto`
 
   try {
     const res = await fetch(endpoint, { signal })
@@ -53,29 +62,41 @@ async function fetchWeatherPoint(
       return null
     }
     const data = (await res.json()) as {
-      daily?: {
+      hourly?: {
         weather_code?: number[]
-        temperature_2m_max?: number[]
-        temperature_2m_min?: number[]
-        wind_speed_10m_max?: number[]
+        temperature_2m?: number[]
+        precipitation?: number[]
+        cloud_cover?: number[]
+        wind_speed_10m?: number[]
+        is_day?: number[]
       }
     }
-    const code = data.daily?.weather_code?.[0]
-    const tmax = data.daily?.temperature_2m_max?.[0]
-    const tmin = data.daily?.temperature_2m_min?.[0]
-    const wind = data.daily?.wind_speed_10m_max?.[0]
-    if (typeof tmax !== 'number' || !Number.isFinite(tmax)) {
+    const h = data.hourly
+    const idx = Math.min(clampedHr, (h?.temperature_2m?.length ?? 1) - 1)
+    const temp = h?.temperature_2m?.[idx]
+    if (typeof temp !== 'number' || !Number.isFinite(temp)) {
       weatherCache.set(key, null)
       return null
     }
-    const decoded = decodeWmoWeather(typeof code === 'number' ? code : 0)
+    const code = h?.weather_code?.[idx] ?? 0
+    const wind = h?.wind_speed_10m?.[idx] ?? 10
+    const precip = h?.precipitation?.[idx] ?? 0
+    const clouds = h?.cloud_cover?.[idx] ?? 20
+    const isDayVal = h?.is_day?.[idx]
+    const isDay = typeof isDayVal === 'number' ? isDayVal === 1 : clampedHr >= 6 && clampedHr <= 19
+    const decoded = decodeWmoWeather(code)
+
     const weather: TripWeather = {
-      tempC: Math.round(tmax),
-      tempMinC: typeof tmin === 'number' && Number.isFinite(tmin) ? Math.round(tmin) : Math.round(tmax - 5),
-      windKmh: typeof wind === 'number' && Number.isFinite(wind) ? Math.round(wind) : 10,
-      code: typeof code === 'number' ? code : 0,
+      tempC: Math.round(temp),
+      tempMinC: Math.round(temp - 4),
+      windKmh: Math.round(wind),
+      code,
       condition: decoded.condition,
       icon: decoded.icon,
+      precipMm: Math.round(precip * 10) / 10,
+      cloudCover: Math.round(clouds),
+      isDay,
+      localHour: clampedHr,
     }
     weatherCache.set(key, weather)
     return weather
@@ -85,9 +106,8 @@ async function fetchWeatherPoint(
 }
 
 /**
- * Enrich visible / flight legs with real historical weather data from Open-Meteo
- * for the exact travel date & destination coordinates. Runs in bounded batches of 5
- * with deduplicated location-date caching so repeated days are instant.
+ * Enrich visible & flight legs with exact hourly historical weather from Open-Meteo
+ * (temperature, precipitation mm, cloud cover %, wind speed, and day/night lighting).
  */
 export async function enrichLegsWithWeather(
   legs: TravelLeg[],
@@ -97,25 +117,24 @@ export async function enrichLegsWithWeather(
 ): Promise<{ legs: TravelLeg[]; updatedCount: number }> {
   const candidates = legs.filter(
     (leg) =>
-      !leg.weather &&
+      (!leg.weather || leg.weather.cloudCover === undefined) &&
       leg.coords.length >= 2 &&
       isValidIsoDate(leg.date) &&
       (priorityLegIds.has(leg.id) || leg.mode === 'FLYING'),
   )
   if (candidates.length === 0) return { legs, updatedCount: 0 }
 
-  // Deduplicate unique (lat, lng, date) queries first
-  const uniqueTasks = new Map<string, { lat: number; lng: number; date: string }>()
+  const uniqueTasks = new Map<string, { lat: number; lng: number; date: string; hour: number }>()
   for (const leg of candidates) {
-    // Use arrival airport for flights and midpoint/arrival for ground trips
     const pt = leg.mode === 'FLYING' ? leg.coords[leg.coords.length - 1] : leg.coords[Math.floor(leg.coords.length / 2)]
     const rLat = Math.round(pt[0] * 4) / 4
     const rLng = Math.round(pt[1] * 4) / 4
-    const key = `${rLat},${rLng},${leg.date}`
-    if (!uniqueTasks.has(key)) uniqueTasks.set(key, { lat: rLat, lng: rLng, date: leg.date })
+    const hour = inferTripHour(leg)
+    const key = `${rLat},${rLng},${leg.date},h${hour}`
+    if (!uniqueTasks.has(key)) uniqueTasks.set(key, { lat: rLat, lng: rLng, date: leg.date, hour })
   }
 
-  const tasks = Array.from(uniqueTasks.entries()).slice(0, 80)
+  const tasks = Array.from(uniqueTasks.entries()).slice(0, 72)
   const results = new Map<string, TripWeather>()
   let done = 0
   let cursor = 0
@@ -126,7 +145,7 @@ export async function enrichLegsWithWeather(
       const pair = tasks[cursor++]
       if (!pair) break
       const [key, item] = pair
-      const w = await fetchWeatherPoint(item.lat, item.lng, item.date, signal)
+      const w = await fetchHourlyWeatherPoint(item.lat, item.lng, item.date, item.hour, signal)
       if (w) results.set(key, w)
       done++
       onProgress?.(done, tasks.length)
@@ -138,9 +157,10 @@ export async function enrichLegsWithWeather(
 
   let updatedCount = 0
   const nextLegs = legs.map((leg) => {
-    if (leg.weather || leg.coords.length < 2) return leg
+    if ((leg.weather && leg.weather.cloudCover !== undefined) || leg.coords.length < 2) return leg
     const pt = leg.mode === 'FLYING' ? leg.coords[leg.coords.length - 1] : leg.coords[Math.floor(leg.coords.length / 2)]
-    const key = `${Math.round(pt[0] * 4) / 4},${Math.round(pt[1] * 4) / 4},${leg.date}`
+    const hour = inferTripHour(leg)
+    const key = `${Math.round(pt[0] * 4) / 4},${Math.round(pt[1] * 4) / 4},${leg.date},h${hour}`
     const w = results.get(key)
     if (!w) return leg
     updatedCount++

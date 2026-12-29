@@ -2,13 +2,12 @@ import type { MapLayer } from './types'
 
 export type RasterTileSource =
   | 'esri-satellite'
+  | 'esri-streets'
   | 'esri-natgeo'
   | 'esri-topo'
+  | 'esri-ocean'
   | 'esri-dark-gray'
-  | 'carto-voyager'
-  | 'carto-light'
-  | 'carto-dark'
-  | 'osm-standard'
+  | 'esri-light-gray'
   | 'esri-labels'
 
 export interface MapThemeSpec {
@@ -26,9 +25,9 @@ export interface MapThemeSpec {
 }
 
 /**
- * 100% Free, Zero-API-Key, CORS-safe Map Theme Catalog.
- * Uses only public no-key tile servers (Esri ArcGIS, CartoDB @2x Retina, OpenStreetMap)
- * plus zero-network built-in vector coastlines so WebGL2 & 2K export always work freely.
+ * 100% Verified Free, Zero-API-Key, CORS-safe (`Access-Control-Allow-Origin: *`) Map Theme Catalog.
+ * Uses ONLY verified keyless Esri ArcGIS public tiles + built-in offline vector coastlines.
+ * (CartoDB and tile.openstreetmap.org were removed because they return API-key / 403 block tiles.)
  */
 export const MAP_THEMES: MapThemeSpec[] = [
   {
@@ -36,40 +35,19 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Satellite',
     shortLabel: 'Satellite',
     category: 'Real World',
-    description: 'Free Esri aerial imagery with live GPU seasons',
+    description: 'Keyless Esri aerial imagery with live GPU seasons & day/night',
     tileSource: 'esri-satellite',
     shaderGrade: 1,
     canvasTint: 'rgba(18, 14, 10, 0.12)',
     supportsLabelsOverlay: true,
   },
   {
-    id: 'natgeo',
-    label: 'NatGeo Atlas',
-    shortLabel: 'NatGeo',
-    category: 'Atlas',
-    description: 'Free National Geographic parchment & relief world atlas',
-    tileSource: 'esri-natgeo',
-    shaderGrade: 0,
-    canvasTint: 'rgba(10, 12, 16, 0.14)',
-    supportsLabelsOverlay: false,
-  },
-  {
     id: 'streets',
-    label: 'Voyager Streets',
+    label: 'World Streets',
     shortLabel: 'Streets',
     category: 'Real World',
-    description: 'Crisp Carto @2x Retina clean roads & cities',
-    tileSource: 'carto-voyager',
-    shaderGrade: 0,
-    supportsLabelsOverlay: false,
-  },
-  {
-    id: 'osm',
-    label: 'OpenStreetMap',
-    shortLabel: 'OSM',
-    category: 'Real World',
-    description: 'Detailed open-source roads, rails & landmarks',
-    tileSource: 'osm-standard',
+    description: 'Keyless Esri detailed roads, building footprints & cities',
+    tileSource: 'esri-streets',
     shaderGrade: 0,
     supportsLabelsOverlay: false,
   },
@@ -78,41 +56,64 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Relief Topo',
     shortLabel: 'Terrain',
     category: 'Atlas',
-    description: 'Free Esri topographic mountain ridges & hydrography',
+    description: 'Keyless Esri topographic ridges, trails, rails & parks',
     tileSource: 'esri-topo',
     shaderGrade: 3,
     canvasTint: 'rgba(10, 16, 20, 0.16)',
     supportsLabelsOverlay: false,
   },
   {
-    id: 'strava',
-    label: 'Strava Dark',
-    shortLabel: 'Strava',
-    category: 'Stylized',
-    description: 'High-contrast athletic charcoal-slate route canvas',
-    tileSource: 'carto-voyager',
-    shaderGrade: 2,
-    canvasTint: 'rgba(12, 14, 18, 0.42)',
+    id: 'natgeo',
+    label: 'NatGeo Atlas',
+    shortLabel: 'NatGeo',
+    category: 'Atlas',
+    description: 'Keyless National Geographic parchment & shaded relief atlas',
+    tileSource: 'esri-natgeo',
+    shaderGrade: 0,
+    canvasTint: 'rgba(10, 12, 16, 0.14)',
     supportsLabelsOverlay: false,
+  },
+  {
+    id: 'ocean',
+    label: 'Ocean Atlas',
+    shortLabel: 'Ocean',
+    category: 'Atlas',
+    description: 'Keyless bathymetric seafloor ridges & coastal atlas',
+    tileSource: 'esri-ocean',
+    shaderGrade: 0,
+    canvasTint: 'rgba(8, 14, 22, 0.12)',
+    supportsLabelsOverlay: false,
+  },
+  {
+    id: 'strava',
+    label: 'Athletic Dark',
+    shortLabel: 'Athletic',
+    category: 'Stylized',
+    description: 'Strava-inspired GPU charcoal style on free Esri tiles (no Strava API)',
+    tileSource: 'esri-dark-gray',
+    shaderGrade: 2,
+    canvasTint: 'rgba(12, 14, 18, 0.34)',
+    supportsLabelsOverlay: true,
   },
   {
     id: 'dark',
     label: 'Dark Obsidian',
     shortLabel: 'Dark',
     category: 'Minimal',
-    description: 'Carto Dark Matter @2x Retina for vibrant neon lines',
-    tileSource: 'carto-dark',
+    description: 'Keyless Esri charcoal dark-mode streets for vibrant neon trails',
+    tileSource: 'esri-dark-gray',
     shaderGrade: 0,
-    supportsLabelsOverlay: false,
+    supportsLabelsOverlay: true,
   },
   {
     id: 'slate',
     label: 'Clean Dark Slate',
     shortLabel: 'Slate',
     category: 'Minimal',
-    description: 'Label-free dark canvas so only your routes & cities show',
+    description: 'Minimalist dark slate canvas so only your routes & pins pop',
     tileSource: 'esri-dark-gray',
-    shaderGrade: 0,
+    shaderGrade: 3,
+    canvasTint: 'rgba(8, 11, 16, 0.24)',
     supportsLabelsOverlay: true,
   },
   {
@@ -120,8 +121,8 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Light Editorial',
     shortLabel: 'Light',
     category: 'Minimal',
-    description: 'Carto Positron @2x Retina clean gallery-light map',
-    tileSource: 'carto-light',
+    description: 'Keyless Esri gallery-light minimalist streets & buildings',
+    tileSource: 'esri-light-gray',
     shaderGrade: 0,
     supportsLabelsOverlay: false,
   },
@@ -130,8 +131,8 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Sci-Fi Hologram',
     shortLabel: 'Sci-Fi',
     category: 'Stylized',
-    description: 'Tactical cyan-teal HUD grid with luminous edge glow',
-    tileSource: 'carto-dark',
+    description: 'Tactical cyan-teal GPU HUD grid on keyless dark tiles',
+    tileSource: 'esri-dark-gray',
     shaderGrade: 4,
     canvasTint: 'rgba(6, 48, 66, 0.34)',
     supportsLabelsOverlay: false,
@@ -141,8 +142,8 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Midnight Blueprint',
     shortLabel: 'Blueprint',
     category: 'Stylized',
-    description: 'Deep cobalt architectural blueprint palette',
-    tileSource: 'carto-dark',
+    description: 'Deep cobalt architectural GPU blueprint on keyless dark tiles',
+    tileSource: 'esri-dark-gray',
     shaderGrade: 5,
     canvasTint: 'rgba(14, 24, 68, 0.38)',
     supportsLabelsOverlay: false,
@@ -152,7 +153,7 @@ export const MAP_THEMES: MapThemeSpec[] = [
     label: 'Offline Vector',
     shortLabel: 'Vector',
     category: 'Offline',
-    description: 'Zero-network built-in coastlines & graticules',
+    description: '100% offline built-in coastlines & graticules (zero network)',
     tileSource: null,
     shaderGrade: 0,
     supportsLabelsOverlay: false,

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
+import { cinemaEase, formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import { startCanvasReelRecording, type ReelRecorderSession } from '../lib/reelRecorder'
 import type {
+  AspectRatio,
   CanvasHudSnapshot,
   CompiledLeg,
   HudFontId,
@@ -24,6 +25,8 @@ interface PlaybackOptions {
   outroBackdrop: OutroBackdrop
   hudFont: HudFontId
   mapLayer: MapLayer
+  aspectRatio: AspectRatio
+  view3D: boolean
   showWeather: boolean
   totalDuration: number
   totalKm: number
@@ -46,23 +49,17 @@ export function useTimelinePlayback({
   selectedOutroClusters,
   outroStyle,
   outroBackdrop,
-  hudFont,
-  mapLayer,
-  showWeather,
-  totalDuration,
-  totalKm,
-  grandTotalKm,
-  title,
-  mapHandleRef,
-  onToggleClean,
-  showToast,
-  onAutoShowLeg,
+  hudFont, mapLayer, aspectRatio, view3D, showWeather,
+  totalDuration, totalKm, grandTotalKm, title,
+  mapHandleRef, onToggleClean, showToast, onAutoShowLeg,
 }: PlaybackOptions) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [activeLegId, setActiveLegId] = useState<string | null>(null)
-  const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, mapHandleRef)
+  const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef)
+  const preloadReadyRef = useRef(preloadStatus.ready)
+  preloadReadyRef.current = preloadStatus.ready
 
   const hudDistRef = useRef<HTMLDivElement | null>(null)
   const hudMonthRef = useRef<HTMLDivElement | null>(null)
@@ -189,7 +186,7 @@ export function useTimelinePlayback({
       else break
     }
     const leg = legs[idx]
-    const eased = smootherstep(Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)))
+    const eased = cinemaEase(Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)))
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx
@@ -223,7 +220,7 @@ export function useTimelinePlayback({
       currentTimeRef.current = 0
     }
     renderFrame(currentTimeRef.current, 0, false)
-  }, [compiled, totalDuration, selectedOutroClusters, outroStyle, outroBackdrop, showWeather, renderFrame])
+  }, [compiled, totalDuration, aspectRatio, selectedOutroClusters, outroStyle, outroBackdrop, showWeather, renderFrame])
 
   useEffect(() => {
     let rafId = 0
@@ -265,26 +262,33 @@ export function useTimelinePlayback({
   }, [])
 
   const handleStartRecordReel = useCallback(() => {
-    const canvas = mapHandleRef.current?.getCanvasElement()
-    if (!canvas || compiledRef.current.length === 0) { showToast('Upload a Timeline.json first to record a Reel'); return }
+    if (compiledRef.current.length === 0) { showToast('Upload a Timeline.json first to record a Reel'); return }
+    // Synchronously upgrade canvas backing store to exact even 2K pixels BEFORE MediaRecorder locks stream!
+    const canvas = mapHandleRef.current?.prepareForRecording() ?? mapHandleRef.current?.getCanvasElement()
+    if (!canvas) return
     recorderRef.current?.cancel()
-    const session = startCanvasReelRecording(
-      canvas,
-      titleRef.current || 'travel-timeline-reel',
-      (fileName) => showToast(`Saved video: ${fileName}`),
-      (err) => { isRecordingRef.current = false; setIsRecording(false); showToast(err) },
-    )
-    if (!session) return
-    recorderRef.current = session
     isRecordingRef.current = true
-    setIsRecording(true)
     currentTimeRef.current = 0
     activeIdxRef.current = -1
     fittedIdxRef.current = -1
     finaleRef.current = false
-    setIsPlaying(true)
+    // Paint frame 0 at full 2K resolution before starting the encoder so keyframe #1 is razor sharp
     renderFrame(0, 0, true)
-    showToast('Recording 2K Reel — auto-downloads after 3s outro')
+
+    const session = startCanvasReelRecording(
+      canvas,
+      titleRef.current || 'travel-timeline-reel',
+      (fileName) => showToast(`Saved 2K video: ${fileName}`),
+      (err) => { isRecordingRef.current = false; setIsRecording(false); showToast(err) },
+    )
+    if (!session) {
+      isRecordingRef.current = false
+      return
+    }
+    recorderRef.current = session
+    setIsRecording(true)
+    setIsPlaying(true)
+    showToast(`Recording 2K (${canvas.width}×${canvas.height}) — auto-downloads after outro`)
   }, [mapHandleRef, renderFrame, showToast])
 
   const handleCancelRecordReel = useCallback(() => {
@@ -297,6 +301,10 @@ export function useTimelinePlayback({
 
   const handleTogglePlay = useCallback(() => {
     if (compiledRef.current.length === 0 || isRecordingRef.current) return
+    if (!preloadReadyRef.current && !isPlayingRef.current) {
+      showToast('Finishing multi-zoom tile pre-cache for smooth playback...')
+      return
+    }
     if (currentTimeRef.current >= totalDurRef.current + FINALE_OUTRO_SEC - 0.01) {
       currentTimeRef.current = 0
       fittedIdxRef.current = -1

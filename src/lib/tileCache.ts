@@ -1,7 +1,6 @@
-import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
-import { planSmartLegCamera } from './cameraZoomPlanner'
-import { mergeBBoxes } from './geometry'
-import { MAP_THEME_BY_ID, type RasterTileSource } from './mapThemes'
+import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
+import { type RasterTileSource } from './mapThemes'
+import { planTimelineTileSet } from './tilePreloaderPlanner'
 import type { CompiledLeg, MapLayer } from './types'
 
 export type TileSourceId = RasterTileSource
@@ -14,23 +13,44 @@ export interface TileEntry {
   gen: number
   failedAt: number
   timer: ReturnType<typeof setTimeout> | null
+  waiters: Array<() => void>
 }
 
-const MAX_DETAIL_TILES = 512
-const MAX_IN_FLIGHT = 8
+const MAX_DETAIL_TILES = 2000
+const MAX_IN_FLIGHT = 16
 const TILE_TIMEOUT_MS = 8000
 const RETRY_COOLDOWN_MS = 3500
 
+/**
+ * Maximum verified zoom level per keyless Esri tile source so we NEVER request
+ * zoom levels that return "Map data not yet available" placeholder tiles.
+ * Satellite/Streets/Topo unlock z=17 for razor-sharp rooftop buildings & monuments!
+ */
+export function getSourceMaxZoom(source: TileSourceId): number {
+  if (source === 'esri-ocean') return 9
+  if (source === 'esri-natgeo') return 10
+  if (source === 'esri-labels') return 15
+  if (source === 'esri-satellite' || source === 'esri-streets' || source === 'esri-topo') return 17
+  return 16
+}
+
+/**
+ * Single shared zoom-level selector used identically by the preloader, WebGL2 renderer,
+ * and 2D renderer so pre-cached tiles ALWAYS match runtime cache keys 1:1.
+ */
+export function pickTileZoom(zoom: number, dpr: number, source: TileSourceId): number {
+  const offset = dpr >= 2.6 ? 0.95 : dpr >= 1.6 ? 0.5 : 0.35
+  return clamp(Math.floor(zoom + offset), 2, getSourceMaxZoom(source))
+}
+
 function buildTileUrl(source: TileSourceId, z: number, x: number, y: number): string {
   if (source === 'esri-satellite') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-streets') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
   if (source === 'esri-natgeo') return `https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/${z}/${y}/${x}`
   if (source === 'esri-topo') return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
+  if (source === 'esri-ocean') return `https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/${z}/${y}/${x}`
   if (source === 'esri-dark-gray') return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`
-  if (source === 'osm-standard') return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
-  const sub = ['a', 'b', 'c', 'd'][(x + y) & 3]
-  if (source === 'carto-voyager') return `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`
-  if (source === 'carto-light') return `https://${sub}.basemaps.cartocdn.com/light_all/${z}/${x}/${y}@2x.png`
-  if (source === 'carto-dark') return `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`
+  if (source === 'esri-light-gray') return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`
   return `https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 }
 
@@ -120,15 +140,16 @@ export class RasterTileCache {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.decoding = 'async'
-    const entry: TileEntry = { status: 'queued', img, bitmap: null, gen: this.gen, failedAt: 0, timer: null }
+    const entry: TileEntry = { status: 'queued', img, bitmap: null, gen: this.gen, failedAt: 0, timer: null, waiters: [] }
     this.put(key, z, entry)
 
     this.queue.push({ key, source, z, x, y, entry, priority })
-    if (this.queue.length > 72) {
+    if (this.queue.length > 160) {
       this.queue.sort((a, b) => b.priority - a.priority)
-      const dropped = this.queue.splice(52)
+      const dropped = this.queue.splice(128)
       for (const item of dropped) {
         if (item.entry.status === 'queued') {
+          this.flushWaiters(item.entry)
           this.overviewCache.delete(item.key)
           this.detailCache.delete(item.key)
         }
@@ -138,6 +159,12 @@ export class RasterTileCache {
     return entry
   }
 
+  private flushWaiters(entry: TileEntry): void {
+    if (entry.waiters.length === 0) return
+    const list = entry.waiters.splice(0)
+    for (let i = 0; i < list.length; i++) list[i]()
+  }
+
   public prefetchArea(
     source: TileSourceId,
     lat: number,
@@ -145,8 +172,9 @@ export class RasterTileCache {
     zoom: number,
     viewportW: number,
     viewportH: number,
+    dpr = 2,
   ): void {
-    const tileZ = clamp(Math.floor(zoom + 0.35), 2, 16)
+    const tileZ = pickTileZoom(zoom, dpr, source)
     const scale = TILE_SIZE * Math.pow(2, zoom)
     const maxIdx = Math.pow(2, tileZ)
     const tileWorldPx = scale / maxIdx
@@ -206,6 +234,7 @@ export class RasterTileCache {
           entry.status = 'loaded'
           if (isBase) this.consecutiveFailures = 0
           this.emitFallbackState(isBase)
+          this.flushWaiters(entry)
           this.onTileReady()
         } else {
           bmp?.close()
@@ -213,6 +242,7 @@ export class RasterTileCache {
           entry.failedAt = performance.now()
           if (isBase) this.consecutiveFailures++
           this.emitFallbackState(isBase)
+          this.flushWaiters(entry)
         }
         this.pumpQueue()
       }
@@ -255,8 +285,8 @@ export class RasterTileCache {
 
   /**
    * Pre-calculate & pre-decode ALL needed tile bitmaps across EVERY zoom level
-   * traversed by the camera (global overviews z=2..3, every leg's target zoom,
-   * intermediate zoom transitions between consecutive legs, and finale overview).
+   * traversed by the camera (plus 3D Terrarium DEM tiles when 3D Globe is ON)
+   * so ZERO assets load mid-playback!
    */
   public async preloadTimelineTiles(
     mapLayer: MapLayer,
@@ -267,73 +297,23 @@ export class RasterTileCache {
     viewportH: number,
     onProgress: (loaded: number, total: number) => void,
     signal: AbortSignal,
+    view3D = false,
+    dpr = 2,
   ): Promise<void> {
-    const theme = MAP_THEME_BY_ID[mapLayer]
-    if (!theme?.tileSource) {
-      onProgress(1, 1)
-      return
-    }
-    const baseSource = theme.tileSource
-    const uniqueTiles = new Map<string, { source: TileSourceId; z: number; x: number; y: number }>()
-
-    const addViewTiles = (src: TileSourceId, lat: number, lng: number, zoom: number, cap = 16) => {
-      const tileZ = clamp(Math.floor(zoom + 0.35), 2, 14)
-      const scale = TILE_SIZE * Math.pow(2, zoom)
-      const maxIdx = Math.pow(2, tileZ)
-      const tileWorldPx = scale / maxIdx
-      const cwx = lngToWorldX(lng, scale)
-      const cwy = latToWorldY(lat, scale)
-      const halfW = viewportW * 0.52
-      const halfH = viewportH * 0.52
-      const tx0 = clamp(Math.floor((cwx - halfW) / tileWorldPx), 0, maxIdx - 1)
-      const tx1 = clamp(Math.floor((cwx + halfW) / tileWorldPx), 0, maxIdx - 1)
-      const ty0 = clamp(Math.floor((cwy - halfH) / tileWorldPx), 0, maxIdx - 1)
-      const ty1 = clamp(Math.floor((cwy + halfH) / tileWorldPx), 0, maxIdx - 1)
-      if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > cap) return
-      for (let ty = ty0; ty <= ty1; ty++) {
-        for (let tx = tx0; tx <= tx1; tx++) {
-          const k = `${src}/${tileZ}/${tx}/${ty}`
-          if (!uniqueTiles.has(k)) uniqueTiles.set(k, { source: src, z: tileZ, x: tx, y: ty })
-        }
-      }
-    }
-
-    // 1. Always pre-warm global overview zoom pyramid (z=2 and z=3)
-    addViewTiles(baseSource, 24, 30, 2.1, 20)
-    addViewTiles(baseSource, 24, 30, 3.0, 24)
-
-    // 2. Pre-calculate every visible leg's smart distance/cluster zoom + transition zoom levels
-    let prevFit: { centerLat: number; centerLon: number; zoom: number } | null = null
-    for (let i = 0; i < visibleLegs.length; i++) {
-      if (uniqueTiles.size >= 180) break
-      const plan = planSmartLegCamera(visibleLegs, i, viewportW, viewportH)
-      const fit = { centerLat: plan.anchorLat, centerLon: plan.anchorLng, zoom: plan.cruiseZoom }
-      addViewTiles(baseSource, fit.centerLat, fit.centerLon, fit.zoom, 14)
-
-      if (plan.cruisePull > 0.25 && uniqueTiles.size < 185) {
-        addViewTiles(baseSource, fit.centerLat, fit.centerLon, Math.max(2.2, fit.zoom - plan.cruisePull), 10)
-      } else if (fit.zoom > 3.5 && uniqueTiles.size < 185) {
-        addViewTiles(baseSource, fit.centerLat, fit.centerLon, fit.zoom - 1.2, 10)
-      }
-
-      if (prevFit && Math.abs(fit.zoom - prevFit.zoom) >= 1.5 && uniqueTiles.size < 195) {
-        addViewTiles(baseSource, (prevFit.centerLat + fit.centerLat) * 0.5, (prevFit.centerLon + fit.centerLon) * 0.5, (prevFit.zoom + fit.zoom) * 0.5, 10)
-      }
-      prevFit = fit
-    }
-
-    // 3. Full-timeline overview + optional labels layer for satellite
-    if (visibleLegs.length > 0 && uniqueTiles.size < 210) {
-      const allBBox = mergeBBoxes([...visibleLegs, ...hiddenLegs].map((l) => l.bbox))
-      const finaleFit = fitBBoxTarget(allBBox, viewportW, viewportH, 10.2)
-      addViewTiles(baseSource, finaleFit.centerLat, finaleFit.centerLon, finaleFit.zoom, 16)
-      if (labelsOn && theme.supportsLabelsOverlay) {
-        addViewTiles('esri-labels', finaleFit.centerLat, finaleFit.centerLon, Math.min(5, finaleFit.zoom), 12)
-      }
-    }
+    const { tiles: uniqueTiles, demUrls: demList } = planTimelineTileSet(
+      mapLayer,
+      labelsOn,
+      visibleLegs,
+      hiddenLegs,
+      viewportW,
+      viewportH,
+      view3D,
+      dpr,
+      pickTileZoom,
+    )
 
     const list = Array.from(uniqueTiles.entries())
-    const total = list.length
+    const total = list.length + demList.length
     if (total === 0) {
       onProgress(1, 1)
       return
@@ -347,7 +327,6 @@ export class RasterTileCache {
       else pending.push(coord)
     }
     onProgress(done, total)
-    if (pending.length === 0) return
 
     let cursor = 0
     const loadOne = (item: { source: TileSourceId; z: number; x: number; y: number }) =>
@@ -355,23 +334,39 @@ export class RasterTileCache {
         if (signal.aborted) { resolve(); return }
         const entry = this.request(item.source, item.z, item.x, item.y, 20)
         if (entry.status === 'loaded' || entry.status === 'failed') { done++; onProgress(done, total); resolve(); return }
-        const startTs = performance.now()
-        const poll = () => {
-          if (signal.aborted || entry.status === 'loaded' || entry.status === 'failed' || performance.now() - startTs > 4500) {
-            done++; onProgress(done, total); resolve(); return
-          }
-          setTimeout(poll, 40)
+        let finished = false
+        const finishOne = () => {
+          if (finished) return
+          finished = true
+          clearTimeout(guardTimer)
+          signal.removeEventListener('abort', finishOne)
+          done++
+          onProgress(done, total)
+          resolve()
         }
-        setTimeout(poll, 40)
+        const guardTimer = setTimeout(finishOne, 4500)
+        signal.addEventListener('abort', finishOne, { once: true })
+        entry.waiters.push(finishOne)
       })
 
-    const workers = Array.from({ length: Math.min(6, pending.length) }, async () => {
+    const workers = Array.from({ length: Math.min(16, pending.length) }, async () => {
       while (cursor < pending.length && !signal.aborted) {
         const next = pending[cursor++]
         if (next) await loadOne(next)
       }
     })
-    await Promise.all(workers)
+    // Warm 3D Globe elevation DEM tiles in browser HTTP cache alongside raster bitmaps
+    const demWarm = demList.length > 0
+      ? Promise.all(
+          demList.map((url) =>
+            fetch(url, { mode: 'cors', signal })
+              .catch(() => null)
+              .finally(() => { done++; onProgress(done, total) }),
+          ),
+        )
+      : Promise.resolve()
+
+    await Promise.all([...workers, demWarm])
   }
 
   public dispose(): void {

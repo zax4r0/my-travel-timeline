@@ -1,34 +1,29 @@
 import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
-import { formatKm } from './geometry'
+import { formatKm, mergeBBoxes } from './geometry'
 import {
   cardAttachPoint,
+  fitInsetCardTarget,
   pickDistributedSlots,
   resolveActiveOutroClusters,
   type SlotRect,
 } from './outroClusters'
+import { getSourceMaxZoom, type RasterTileCache } from './tileCache'
 import type { CompiledLeg, OutroCluster, OutroStyle } from './types'
 
 export { detectAllOutroClusters, resolveActiveOutroClusters } from './outroClusters'
 
-function traceRoundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
+// Cache locked slot assignments by (cluster IDs + viewport size) so outro cards NEVER jump
+// or swap quadrants while the finale camera smoothly settles!
+let cachedSlotKey = ''
+let cachedSlotMap = new Map<string, SlotRect>()
+
+function traceRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rad = Math.min(r, w / 2, h / 2)
   ctx.beginPath()
-  ctx.moveTo(x + rad, y)
-  ctx.lineTo(x + w - rad, y)
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
-  ctx.lineTo(x + w, y + h - rad)
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
-  ctx.lineTo(x + rad, y + h)
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
-  ctx.lineTo(x, y + rad)
-  ctx.quadraticCurveTo(x, y, x + rad, y)
+  ctx.moveTo(x + rad, y); ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
+  ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
+  ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
+  ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y)
   ctx.closePath()
 }
 
@@ -81,6 +76,62 @@ const OUTRO_THEMES: Record<OutroStyle, StyleTheme> = {
   },
 }
 
+/** Draw real dark-gray streets (`esri-dark-gray`) clipped cleanly inside an outro cluster card. */
+function drawInsetGrayStreets(
+  ctx: CanvasRenderingContext2D,
+  tileCache: RasterTileCache,
+  cardX: number, plotY: number, cardW: number, plotH: number,
+  zoom: number, scale: number, icx: number, icy: number, iCenterWX: number, iCenterWY: number,
+  alpha: number,
+): void {
+  const source = 'esri-dark-gray' as const
+  const tileZ = clamp(Math.floor(zoom + 0.55), 3, getSourceMaxZoom(source))
+  const maxIdx = Math.pow(2, tileZ)
+  const tilePx = scale / maxIdx
+  const tx0 = clamp(Math.floor((iCenterWX + (cardX - icx)) / tilePx), 0, maxIdx - 1)
+  const tx1 = clamp(Math.floor((iCenterWX + (cardX + cardW - icx)) / tilePx), 0, maxIdx - 1)
+  const ty0 = clamp(Math.floor((iCenterWY + (plotY - icy)) / tilePx), 0, maxIdx - 1)
+  const ty1 = clamp(Math.floor((iCenterWY + (plotY + plotH - icy)) / tilePx), 0, maxIdx - 1)
+  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 20) return
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(cardX, plotY, cardW, plotH)
+  ctx.clip()
+  ctx.globalAlpha = 0.9 * alpha
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const entry = tileCache.request(source, tileZ, tx, ty, 12)
+      const dx = icx + (tx * tilePx - iCenterWX)
+      const dy = icy + (ty * tilePx - iCenterWY)
+      const dw = tilePx + 0.75
+      const dh = tilePx + 0.75
+      if (entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
+        try { ctx.drawImage(entry.bitmap ?? entry.img, dx, dy, dw, dh) } catch {}
+        continue
+      }
+      for (let dz = 1; tileZ - dz >= 2; dz++) {
+        const az = tileZ - dz
+        const f = Math.pow(2, dz)
+        const aEntry = tileCache.get(`${source}/${az}/${Math.floor(tx / f)}/${Math.floor(ty / f)}`)
+        if (aEntry && aEntry.status === 'loaded' && aEntry.img.complete && aEntry.img.naturalWidth > 0) {
+          const nw = aEntry.img.naturalWidth
+          const nh = aEntry.img.naturalHeight
+          const sx = clamp(((tx % f) / f) * nw, 0, nw)
+          const sy = clamp(((ty % f) / f) * nh, 0, nh)
+          try { ctx.drawImage(aEntry.img, sx, sy, clamp(nw / f, 1, nw - sx), clamp(nh / f, 1, nh - sy), dx, dy, dw, dh) } catch {}
+          break
+        }
+      }
+    }
+  }
+  // Subtle dark charcoal veil so real gray streets stay clearly readable beneath glowing colored routes
+  ctx.globalAlpha = 0.22 * alpha
+  ctx.fillStyle = '#070a10'
+  ctx.fillRect(cardX, plotY, cardW, plotH)
+  ctx.restore()
+}
+
 function drawInsetCard(
   ctx: CanvasRenderingContext2D,
   cluster: OutroCluster,
@@ -89,6 +140,7 @@ function drawInsetCard(
   anchorX: number,
   anchorY: number,
   alpha: number,
+  tileCache?: RasterTileCache,
 ): void {
   const theme = OUTRO_THEMES[style]
   const { x: cardX, y: cardY, w: cardW, h: cardH } = slot
@@ -143,12 +195,17 @@ function drawInsetCard(
   const headerH = 44
   const innerW = cardW
   const innerH = cardH - headerH
-  const fit = fitBBoxTarget(cluster.bbox, innerW * 0.88, innerH * 0.84, 12.2)
+  // Fit 100% of the cluster bbox inside the actual card plot area with comfortable margin
+  const fit = fitInsetCardTarget(cluster.bbox, innerW, innerH, 13.8)
   const iScale = TILE_SIZE * Math.pow(2, fit.zoom)
   const icx = cardX + innerW * 0.5
   const icy = cardY + headerH + innerH * 0.5
   const iCenterWX = lngToWorldX(fit.centerLon, iScale)
   const iCenterWY = latToWorldY(fit.centerLat, iScale)
+
+  if (tileCache) {
+    drawInsetGrayStreets(ctx, tileCache, cardX, cardY + headerH, cardW, innerH, fit.zoom, iScale, icx, icy, iCenterWX, iCenterWY, alpha)
+  }
 
   // Subtle ambient grid or crosshair
   ctx.globalAlpha = (style === 'blueprint' ? 0.16 : 0.06) * alpha
@@ -269,40 +326,70 @@ export function drawOutroClusterInsets(
   height: number,
   finaleAlpha: number,
   visibleLegs: CompiledLeg[] = [],
+  tileCache?: RasterTileCache,
 ): void {
   if (finaleAlpha <= 0.05 || width < 260 || height < 340) return
   const active = resolveActiveOutroClusters(allClusters, selectedClusterIds)
   if (active.length === 0) return
 
-  // Sample main route points so slot placement strictly avoids overlapping the main arc
-  const routePts: Array<[number, number]> = []
-  for (let i = 0; i < visibleLegs.length; i++) {
-    const dense = visibleLegs[i].dense
-    const step = Math.max(1, Math.floor(dense.length / 8))
-    for (let j = 0; j < dense.length; j += step) {
-      let lng = dense[j][1]
-      while (lng - camLng > 180) lng -= 360
-      while (lng - camLng < -180) lng += 360
-      routePts.push([
-        cx + (lngToWorldX(lng, mainScale) - centerWX),
-        cy + (latToWorldY(dense[j][0], mainScale) - centerWY),
-      ])
+  // Compute locked slot layout ONCE using the settled finale camera target so cards NEVER
+  // jump or swap corners mid-outro while the camera finishes zooming out!
+  const slotKey = `${active.map((c) => c.id).join(',')}|${Math.round(width)}x${Math.round(height)}|${visibleLegs.length}`
+  if (slotKey !== cachedSlotKey) {
+    const allBoxes = [
+      ...visibleLegs.map((l) => l.bbox),
+      ...active.map((c) => c.bbox),
+    ]
+    const settledFit =
+      allBoxes.length > 0
+        ? fitBBoxTarget(mergeBBoxes(allBoxes), width, height, 10.2)
+        : { centerLat: 24, centerLon: camLng, zoom: 2.5 }
+    const sScale = TILE_SIZE * Math.pow(2, settledFit.zoom)
+    const sCx = width * 0.5
+    const sCy = height * 0.5
+    const sCenterWX = lngToWorldX(settledFit.centerLon, sScale)
+    const sCenterWY = latToWorldY(settledFit.centerLat, sScale)
+
+    const settledRoutePts: Array<[number, number]> = []
+    for (let i = 0; i < visibleLegs.length; i++) {
+      const dense = visibleLegs[i].dense
+      const step = Math.max(1, Math.floor(dense.length / 8))
+      for (let j = 0; j < dense.length; j += step) {
+        let lng = dense[j][1]
+        while (lng - settledFit.centerLon > 180) lng -= 360
+        while (lng - settledFit.centerLon < -180) lng += 360
+        settledRoutePts.push([
+          sCx + (lngToWorldX(lng, sScale) - sCenterWX),
+          sCy + (latToWorldY(dense[j][0], sScale) - sCenterWY),
+        ])
+      }
     }
+
+    const settledAnchors = active.map((cluster) => {
+      let lng = cluster.center[1]
+      while (lng - settledFit.centerLon > 180) lng -= 360
+      while (lng - settledFit.centerLon < -180) lng += 360
+      return {
+        cluster,
+        ax: sCx + (lngToWorldX(lng, sScale) - sCenterWX),
+        ay: sCy + (latToWorldY(cluster.center[0], sScale) - sCenterWY),
+      }
+    })
+
+    const solved = pickDistributedSlots(settledAnchors, settledRoutePts, width, height)
+    cachedSlotMap = new Map(solved.map((p) => [p.cluster.id, p.slot]))
+    cachedSlotKey = slotKey
   }
 
-  const anchors = active.map((cluster) => {
+  // Render each card at its rock-solid locked slot while smoothly connecting to its live anchor
+  for (const cluster of active) {
+    const slot = cachedSlotMap.get(cluster.id)
+    if (!slot) continue
     let lng = cluster.center[1]
     while (lng - camLng > 180) lng -= 360
     while (lng - camLng < -180) lng += 360
-    return {
-      cluster,
-      ax: cx + (lngToWorldX(lng, mainScale) - centerWX),
-      ay: cy + (latToWorldY(cluster.center[0], mainScale) - centerWY),
-    }
-  })
-
-  const placements = pickDistributedSlots(anchors, routePts, width, height)
-  for (const p of placements) {
-    drawInsetCard(ctx, p.cluster, outroStyle, p.slot, p.ax, p.ay, finaleAlpha)
+    const ax = cx + (lngToWorldX(lng, mainScale) - centerWX)
+    const ay = cy + (latToWorldY(cluster.center[0], mainScale) - centerWY)
+    drawInsetCard(ctx, cluster, outroStyle, slot, ax, ay, finaleAlpha, tileCache)
   }
 }

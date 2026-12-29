@@ -60,10 +60,14 @@ export function drawDistanceBadge(
   ctx.fillText(kmText, bx + bw / 2, by + bh / 2 + 0.5)
 }
 
-/** Draw visited city pins & crisp outlined labels with screen-space collision avoidance. */
+/**
+ * Draw visited city pins & crisp outlined labels with priority sorting AND
+ * 4-direction collision placement (top, bottom, right, left) so closely-spaced
+ * cities (like Paris, Brussels, Ghent, Amsterdam) ALL stay visible without dropping!
+ */
 export function drawVisitedCityLabels(
   ctx: CanvasRenderingContext2D,
-  visited: Map<string, LatLngTuple>,
+  visited: Map<string, { coord: LatLngTuple; weight: number }>,
   camLng: number,
   scale: number,
   cx: number,
@@ -72,43 +76,78 @@ export function drawVisitedCityLabels(
   centerWY: number,
   width: number,
   height: number,
+  project3D?: ((lat: number, lng: number) => [number, number] | null) | null,
 ): void {
   if (visited.size === 0) return
   const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
   ctx.font = `600 11.5px ${CANVAS_SANS}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'bottom'
 
-  for (const [name, coord] of visited.entries()) {
-    let lng = coord[1]
-    while (lng - camLng > 180) lng -= 360
-    while (lng - camLng < -180) lng += 360
-    const px = cx + (lngToWorldX(lng, scale) - centerWX)
-    const py = cy + (latToWorldY(coord[0], scale) - centerWY)
-    if (px < -20 || px > width + 20 || py < -20 || py > height + 20) continue
+  // Prioritize highest-weight / most-visited cities first so key destinations never get crowded out
+  const ordered = Array.from(visited.entries()).sort((a, b) => b[1].weight - a[1].weight)
+
+  for (const [name, item] of ordered) {
+    let px: number
+    let py: number
+    if (project3D) {
+      const p = project3D(item.coord[0], item.coord[1])
+      if (!p) continue
+      px = p[0]
+      py = p[1]
+    } else {
+      let lng = item.coord[1]
+      while (lng - camLng > 180) lng -= 360
+      while (lng - camLng < -180) lng += 360
+      px = cx + (lngToWorldX(lng, scale) - centerWX)
+      py = cy + (latToWorldY(item.coord[0], scale) - centerWY)
+    }
+    if (px < -16 || px > width + 16 || py < -16 || py > height + 16) continue
 
     ctx.globalAlpha = 0.95
     ctx.fillStyle = '#ffffff'
     ctx.beginPath()
     ctx.arc(px, py, 2.8, 0, Math.PI * 2)
     ctx.fill()
-    ctx.strokeStyle = 'rgba(0,0,0,0.65)'
+    ctx.strokeStyle = 'rgba(0,0,0,0.68)'
     ctx.lineWidth = 1
     ctx.stroke()
 
     const tw = ctx.measureText(name).width
-    const box = { x1: px - tw / 2 - 4, y1: py - 19, x2: px + tw / 2 + 4, y2: py - 3 }
-    if (boxes.some((b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) {
-      continue
-    }
-    boxes.push(box)
+    const candidates: Array<{
+      tx: number
+      ty: number
+      align: CanvasTextAlign
+      base: CanvasTextBaseline
+      box: { x1: number; y1: number; x2: number; y2: number }
+    }> = [
+      // 1. Above pin
+      { tx: px, ty: py - 6, align: 'center', base: 'bottom', box: { x1: px - tw / 2 - 3, y1: py - 19, x2: px + tw / 2 + 3, y2: py - 4 } },
+      // 2. Below pin
+      { tx: px, ty: py + 7, align: 'center', base: 'top', box: { x1: px - tw / 2 - 3, y1: py + 5, x2: px + tw / 2 + 3, y2: py + 20 } },
+      // 3. Right of pin
+      { tx: px + 7, ty: py, align: 'left', base: 'middle', box: { x1: px + 5, y1: py - 8, x2: px + tw + 10, y2: py + 8 } },
+      // 4. Left of pin
+      { tx: px - 7, ty: py, align: 'right', base: 'middle', box: { x1: px - tw - 10, y1: py - 8, x2: px - 5, y2: py + 8 } },
+    ]
+
+    const chosen = candidates.find(
+      (c) =>
+        c.box.x1 >= 4 &&
+        c.box.x2 <= width - 4 &&
+        c.box.y1 >= 72 &&
+        c.box.y2 <= height - 40 &&
+        !boxes.some((b) => !(c.box.x2 < b.x1 || c.box.x1 > b.x2 || c.box.y2 < b.y1 || c.box.y1 > b.y2)),
+    )
+    if (!chosen) continue
+    boxes.push(chosen.box)
 
     ctx.globalAlpha = 1
+    ctx.textAlign = chosen.align
+    ctx.textBaseline = chosen.base
     ctx.lineWidth = 3.2
     ctx.strokeStyle = 'rgba(0,0,0,0.88)'
-    ctx.strokeText(name, px, py - 6)
+    ctx.strokeText(name, chosen.tx, chosen.ty)
     ctx.fillStyle = '#ffffff'
-    ctx.fillText(name, px, py - 6)
+    ctx.fillText(name, chosen.tx, chosen.ty)
   }
 }
 
@@ -151,31 +190,5 @@ export function drawCanvasHudOverlay(
   ctx.strokeText(hud.titleText, width * 0.5, titleY)
   ctx.fillStyle = 'rgba(255,255,255,0.86)'
   ctx.fillText(hud.titleText, width * 0.5, titleY)
-
-  // Bottom active route caption pill
-  ctx.font = `500 12px ${CANVAS_SANS}`
-  const maxTextW = Math.max(120, width - 58)
-  const rawW = ctx.measureText(hud.captionText).width
-  const pillW = Math.min(width - 24, rawW + 38)
-  const pillH = 30
-  const pillX = (width - pillW) * 0.5
-  const pillY = height - pillH - 14
-
-  traceRoundedRect(ctx, pillX, pillY, pillW, pillH, 14)
-  ctx.fillStyle = 'rgba(10, 12, 18, 0.8)'
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.2)'
-  ctx.lineWidth = 1
-  ctx.stroke()
-
-  ctx.fillStyle = hud.captionColor || '#22d3ee'
-  ctx.beginPath()
-  ctx.arc(pillX + 14, pillY + pillH * 0.5, 3.6, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.fillStyle = '#f8fafc'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(hud.captionText, pillX + 24, pillY + pillH * 0.5 + 0.5, maxTextW)
   ctx.restore()
 }

@@ -295,10 +295,21 @@ export function sampleAtProgress(
   }
 }
 
-/** C2-continuous quintic smootherstep easing for silky starts and stops. */
+/** C2-continuous quintic smootherstep easing for silky fades and transitions. */
 export function smootherstep(t: number): number {
   const x = Math.max(0, Math.min(1, t))
   return x * x * x * (x * (x * 6 - 15) + 10)
+}
+
+/**
+ * Calm documentary leg-progress easing (`0.55 * linear + 0.45 * smoothstep`).
+ * Unlike quintic `smootherstep` (whose midpoint surges to 1.875× speed), `cinemaEase`
+ * peaks at only 1.22× so lines & trackers glide steadily without rocketing mid-route.
+ */
+export function cinemaEase(t: number): number {
+  const x = Math.max(0, Math.min(1, t))
+  const s = x * x * (3 - 2 * x)
+  return x * 0.55 + s * 0.45
 }
 
 export function formatKm(km: number): string {

@@ -6,6 +6,10 @@ export interface AtmosphereState {
   season: [number, number, number, number]
   /** 0..1 atmospheric wetness / storm overcast darkening on terrain. */
   wetness: number
+  /** 0 = deep night, 0.5 = golden-hour dusk/dawn, 1 = bright daylight. */
+  daylight: number
+  /** 0..1 warm low-sun golden hour glow. */
+  goldenHour: number
   /** Smoothly interpolated intensities (0..1) for each in-map weather phenomenon. */
   rain: number
   snow: number
@@ -51,10 +55,13 @@ export function computeTargetAtmosphere(
   lat: number,
   weather: TripWeather | null | undefined,
   enabled: boolean,
+  startHour?: number,
 ): AtmosphereState {
   const zero: AtmosphereState = {
     season: [0, 0, 0, 0],
     wetness: 0,
+    daylight: 1,
+    goldenHour: 0,
     rain: 0,
     snow: 0,
     clouds: 0,
@@ -94,7 +101,6 @@ export function computeTargetAtmosphere(
     autumn *= latScale
   }
 
-  // Real historical weather overrides (e.g. snow or freezing temps boost winter snow-dusting!)
   let wetness = 0
   let rain = 0
   let snow = 0
@@ -103,69 +109,75 @@ export function computeTargetAtmosphere(
   let storm = 0
   let sun = 0
   const windKmh = weather?.windKmh ?? 14
+  const hr = weather?.localHour ?? startHour ?? 13
+  const isNight = weather?.isDay === false || hr < 6 || hr >= 20
+  const isGolden = !isNight && ((hr >= 6 && hr <= 8) || (hr >= 17 && hr <= 19))
+  const daylight = isNight ? 0.22 : isGolden ? 0.72 : 1
+  const goldenHour = isGolden ? 0.85 : 0
 
   if (weather) {
     const icon: WeatherIconKind = weather.icon
+    const cloudFrac = weather.cloudCover !== undefined ? clamp(weather.cloudCover / 100, 0, 1) : 0.4
+    const precipBoost = weather.precipMm !== undefined ? clamp(weather.precipMm / 4, 0.35, 1) : 0.78
+
     if (icon === 'snow' || weather.tempC <= 2) {
       winter = Math.max(winter, icon === 'snow' ? 0.95 : 0.65)
-      snow = icon === 'snow' ? 0.9 : 0.25
-      clouds = 0.55
+      snow = icon === 'snow' ? Math.max(0.75, precipBoost) : 0.28
+      clouds = Math.max(0.5, cloudFrac)
     } else if (icon === 'storm') {
       storm = 0.95
-      rain = 0.95
-      clouds = 0.9
+      rain = Math.max(0.82, precipBoost)
+      clouds = Math.max(0.85, cloudFrac)
       wetness = 0.82
     } else if (icon === 'rain') {
-      rain = 0.82
-      clouds = 0.7
-      wetness = 0.62
+      rain = precipBoost
+      clouds = Math.max(0.65, cloudFrac)
+      wetness = 0.55 + precipBoost * 0.22
     } else if (icon === 'fog') {
       fog = 0.85
-      clouds = 0.45
+      clouds = Math.max(0.45, cloudFrac)
       wetness = 0.25
     } else if (icon === 'cloudy') {
-      clouds = 0.75
+      clouds = Math.max(0.68, cloudFrac)
       wetness = 0.2
     } else if (icon === 'partly-cloudy') {
-      clouds = 0.42
-      sun = 0.35
+      clouds = Math.max(0.35, cloudFrac * 0.7)
+      sun = isNight ? 0 : 0.38
     } else {
-      sun = 0.68
+      clouds = cloudFrac * 0.25
+      sun = isNight ? 0 : 0.68
     }
     if (weather.tempC >= 30) {
       summer = Math.max(summer, 0.82)
       winter *= 0.2
     }
   } else {
-    // Even before API responds, apply gentle seasonal atmosphere (monsoon clouds / winter crispness)
     if (absLat <= 22 && rawMonth >= 6 && rawMonth <= 9) {
       clouds = 0.32
       wetness = 0.22
     } else if (winter > 0.6) {
       clouds = 0.22
-    } else {
+    } else if (!isNight) {
       sun = 0.28
     }
   }
 
-  // Normalize season vector cleanly
   const sum = spring + summer + autumn + winter
   const season: [number, number, number, number] =
-    sum > 0.001
-      ? [spring / sum, summer / sum, autumn / sum, winter / sum]
-      : [0, 0, 0, 0]
+    sum > 0.001 ? [spring / sum, summer / sum, autumn / sum, winter / sum] : [0, 0, 0, 0]
 
-  return { season, wetness, rain, snow, clouds, fog, storm, sun, windKmh }
+  return { season, wetness, daylight, goldenHour, rain, snow, clouds, fog, storm, sun, windKmh }
 }
 
 /**
- * Stateful 120 FPS Weather & Season Atmosphere Controller.
- * Smoothly cross-fades seasons & particle systems across legs with zero pop-in.
+ * Stateful 120 FPS Weather, Day/Night & Season Atmosphere Controller.
  */
 export class MapAtmosphereController {
   public current: AtmosphereState = {
     season: [0, 0, 0, 0],
     wetness: 0,
+    daylight: 1,
+    goldenHour: 0,
     rain: 0,
     snow: 0,
     clouds: 0,
@@ -207,6 +219,8 @@ export class MapAtmosphereController {
     const c = this.current
     for (let i = 0; i < 4; i++) c.season[i] += (target.season[i] - c.season[i]) * k
     c.wetness += (target.wetness - c.wetness) * k
+    c.daylight += (target.daylight - c.daylight) * k
+    c.goldenHour += (target.goldenHour - c.goldenHour) * k
     c.rain += (target.rain - c.rain) * k
     c.snow += (target.snow - c.snow) * k
     c.clouds += (target.clouds - c.clouds) * k
@@ -242,14 +256,30 @@ export class MapAtmosphereController {
     if (fade <= 0.02) return
     ctx.save()
 
-    // 1. Warm clear-sky solar corner glint
-    if (c.sun > 0.05) {
-      const g = ctx.createRadialGradient(w * 0.88, h * 0.12, 8, w * 0.88, h * 0.12, Math.max(w, h) * 0.58)
-      g.addColorStop(0, `rgba(255, 224, 150, ${0.15 * c.sun * fade})`)
-      g.addColorStop(0.5, `rgba(255, 198, 120, ${0.05 * c.sun * fade})`)
+    // 1. Warm clear-sky solar corner glint OR golden-hour sunset glow
+    if (c.sun > 0.05 || c.goldenHour > 0.05) {
+      const strength = Math.max(c.sun * 0.15, c.goldenHour * 0.22) * fade
+      const g = ctx.createRadialGradient(w * 0.86, h * 0.14, 8, w * 0.86, h * 0.14, Math.max(w, h) * 0.62)
+      g.addColorStop(0, c.goldenHour > 0.3 ? `rgba(251, 146, 60, ${strength})` : `rgba(255, 224, 150, ${strength})`)
+      g.addColorStop(0.5, `rgba(255, 192, 110, ${strength * 0.34})`)
       g.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = g
       ctx.fillRect(0, 0, w, h)
+    }
+
+    // 1b. Subtle night-flight moonlight & twilight starlight shimmer
+    if (c.daylight < 0.55) {
+      const nightA = clamp((0.55 - c.daylight) / 0.35, 0, 1) * fade
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.42 * nightA})`
+      for (let i = 0; i < 24; i++) {
+        const d = this.drops[i]
+        const twinkle = 0.5 + 0.5 * Math.sin(this.time * 2.5 + d.phase)
+        ctx.globalAlpha = twinkle * 0.45 * nightA
+        ctx.beginPath()
+        ctx.arc(d.x * w, (d.y * 0.32) * h, 0.9 + d.size * 0.5, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
     }
 
     // 2. Drifting volumetric cloud wisps across terrain (gorgeous under/around flying airplanes)

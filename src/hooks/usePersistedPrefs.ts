@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue } from '../lib/types'
+import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -21,6 +21,8 @@ export function usePersistedPrefs() {
   const [legDurationOverrides, setLegDurationOverrides] = useState<Record<string, number>>({})
   const [selectedOutroClusters, setSelectedOutroClusters] = useState<string[]>([])
   const [showWeather, setShowWeather] = useState(false)
+  const [showTourism, setShowTourism] = useState(true)
+  const [view3D, setView3D] = useState(false)
   const [title, setTitle] = useState(DEFAULT_TITLE)
   const [hydrated, setHydrated] = useState(false)
 
@@ -41,6 +43,8 @@ export function usePersistedPrefs() {
     if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
     if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
     if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
+    if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
+    if (typeof saved.view3D === 'boolean') setView3D(saved.view3D)
     if (saved.title) setTitle(saved.title)
     setHydrated(true)
   }, [])
@@ -63,6 +67,8 @@ export function usePersistedPrefs() {
       legDurationOverrides,
       selectedOutroClusters,
       showWeather,
+      showTourism,
+      view3D,
       title,
     })
   }, [
@@ -82,6 +88,8 @@ export function usePersistedPrefs() {
     legDurationOverrides,
     selectedOutroClusters,
     showWeather,
+    showTourism,
+    view3D,
     title,
   ])
 
@@ -101,42 +109,75 @@ export function usePersistedPrefs() {
     setLegDurationOverrides({})
     setSelectedOutroClusters([])
     setShowWeather(false)
+    setShowTourism(true)
+    setView3D(false)
     setTitle(DEFAULT_TITLE)
   }
 
-  return {
+  const applyPrefsSnapshot = (saved: Partial<PersistedPrefs>) => {
+    if (saved.manualOverrides) setManualOverrides(saved.manualOverrides)
+    if (saved.patternAutoHide) setPatternAutoHide(saved.patternAutoHide)
+    if (saved.patternKeepOne) setPatternKeepOne(saved.patternKeepOne)
+    if (typeof saved.threshold === 'number') setThreshold(saved.threshold)
+    if (typeof saved.protectFlights === 'boolean') setProtectFlights(saved.protectFlights)
+    if (typeof saved.minDistanceKm === 'number') setMinDistanceKm(saved.minDistanceKm)
+    if (saved.mapLayer) setMapLayer(saved.mapLayer)
+    if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
+    if (saved.outroStyle) setOutroStyle(saved.outroStyle)
+    if (saved.outroBackdrop) setOutroBackdrop(saved.outroBackdrop)
+    if (saved.hudFont) setHudFont(saved.hudFont)
+    if (typeof saved.targetDurationSec === 'number') setTargetDurationSec(saved.targetDurationSec)
+    if (saved.legDurationOverrides) setLegDurationOverrides(saved.legDurationOverrides)
+    if (saved.selectedOutroClusters) setSelectedOutroClusters(saved.selectedOutroClusters)
+    if (typeof saved.showWeather === 'boolean') setShowWeather(saved.showWeather)
+    if (typeof saved.showTourism === 'boolean') setShowTourism(saved.showTourism)
+    if (typeof saved.view3D === 'boolean') setView3D(saved.view3D)
+    if (saved.title) setTitle(saved.title)
+  }
+
+  const prefsSnapshot: PersistedPrefs = {
     manualOverrides,
-    setManualOverrides,
     patternAutoHide,
-    setPatternAutoHide,
     patternKeepOne,
-    setPatternKeepOne,
     threshold,
-    setThreshold,
     protectFlights,
-    setProtectFlights,
     minDistanceKm,
-    setMinDistanceKm,
     mapLayer,
-    setMapLayer,
     aspectRatio,
-    setAspectRatio,
     outroStyle,
-    setOutroStyle,
     outroBackdrop,
-    setOutroBackdrop,
     hudFont,
-    setHudFont,
     targetDurationSec,
-    setTargetDurationSec,
     legDurationOverrides,
-    setLegDurationOverrides,
     selectedOutroClusters,
-    setSelectedOutroClusters,
     showWeather,
-    setShowWeather,
+    showTourism,
+    view3D,
     title,
+  }
+
+  return {
+    ...prefsSnapshot,
+    prefsSnapshot,
+    setManualOverrides,
+    setPatternAutoHide,
+    setPatternKeepOne,
+    setThreshold,
+    setProtectFlights,
+    setMinDistanceKm,
+    setMapLayer,
+    setAspectRatio,
+    setOutroStyle,
+    setOutroBackdrop,
+    setHudFont,
+    setTargetDurationSec,
+    setLegDurationOverrides,
+    setSelectedOutroClusters,
+    setShowWeather,
+    setShowTourism,
+    setView3D,
     setTitle,
+    applyPrefsSnapshot,
     resetAllPrefsState,
   }
 }

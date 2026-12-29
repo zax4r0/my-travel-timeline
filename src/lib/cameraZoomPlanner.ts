@@ -1,6 +1,6 @@
 import { clamp, fitBBoxTarget } from './camera'
 import { haversineKm, sampleAtProgress, unwrapDeltaLng } from './geometry'
-import type { CameraTarget, CompiledLeg, LatLngTuple } from './types'
+import type { CameraTarget, CompiledLeg, LatLngTuple, TransportType } from './types'
 
 export interface SmartLegPlan {
   initialTarget: CameraTarget
@@ -16,14 +16,62 @@ export interface SmartLegPlan {
 }
 
 /**
- * Continuous logarithmic zoom ceiling based on trip distance & transport mode.
- * Zooms in deeply on scenic local/city legs so roads & neighborhoods look crisp:
- *   5 km -> ~12.4 | 25 km -> ~10.8 | 50 km -> ~10.0 | 100 km -> ~9.3 | 400 km -> ~7.8 | 4,000 km -> ~4.9
+ * Aspect-ratio & viewport-scale zoom offset:
+ *  - Narrow portrait (`9:16`) pulls back slightly on East-West routes so both endpoints & labels stay framed
+ *  - Wide landscape (`full`) zooms slightly deeper to fill the widescreen frame with crisp streets & buildings
  */
-export function distanceIdealZoom(km: number, isFlight: boolean): number {
-  const safeKm = Math.max(1.0, km)
-  const raw = 13.75 - Math.log2(safeKm) * 0.72 - (isFlight ? 0.45 : 0)
-  return clamp(raw, isFlight ? 4.0 : 5.8, isFlight ? 7.4 : 12.6)
+function aspectZoomAdjustment(
+  viewportW: number,
+  viewportH: number,
+  bbox?: [number, number, number, number],
+): number {
+  const safeW = Math.max(240, viewportW)
+  const safeH = Math.max(240, viewportH)
+  const aspect = safeW / safeH
+  const minDim = Math.min(safeW, safeH)
+  // Scale gently with actual viewport pixel budget + landscape vs portrait shape
+  let adj = clamp(Math.log2(minDim / 520) * 0.38, -0.45, 0.45)
+  adj += clamp(Math.log2(aspect) * 0.34, -0.42, 0.45)
+
+  if (bbox) {
+    const latSpan = Math.max(0.02, Math.abs(bbox[2] - bbox[0]))
+    const cosLat = Math.max(0.25, Math.cos((((bbox[0] + bbox[2]) * 0.5) * Math.PI) / 180))
+    const lngSpan = Math.max(0.02, Math.abs(bbox[3] - bbox[1]) * cosLat)
+    const routeAspect = lngSpan / latSpan
+    // East-West route inside tall 9:16 portrait needs breathing room; North-South route fits deeper
+    if (aspect < 0.78 && routeAspect > 1.25) adj -= 0.28
+    else if (aspect < 0.78 && routeAspect < 0.75) adj += 0.18
+    // North-South route inside wide landscape needs slight vertical headroom
+    else if (aspect > 1.2 && routeAspect < 0.7) adj -= 0.22
+  }
+  return clamp(adj, -0.75, 0.75)
+}
+
+/**
+ * Continuous logarithmic zoom ceiling tailored by distance, transport mode (flight vs train vs road),
+ * tourist landmark presence & viewport aspect ratio:
+ *  - Flight: widest overview across countries/continents
+ *  - Train:  medium-wide regional corridor framing
+ *  - Road:   closer ground detail to follow highways, curves & towns
+ */
+export function distanceIdealZoom(
+  km: number,
+  isFlight: boolean,
+  hasTouristSpot = false,
+  viewportW = 540,
+  viewportH = 960,
+  bbox?: [number, number, number, number],
+  transport?: TransportType,
+): number {
+  const safeKm = Math.max(0.8, km)
+  const isTrain = !isFlight && transport === 'train'
+  const aspectAdj = aspectZoomAdjustment(viewportW, viewportH, bbox)
+  const modeOffset = isFlight ? -0.25 : isTrain ? -0.32 : 0
+  const spotBoost = hasTouristSpot ? 1.05 : 0
+  const raw = 14.55 - Math.log2(safeKm) * (isFlight ? 0.84 : isTrain ? 0.86 : 0.8) + modeOffset + spotBoost + aspectAdj
+  const minZ = isFlight ? 3.0 : isTrain ? 4.2 : 5.0
+  const maxZ = isFlight ? 6.8 : isTrain ? (hasTouristSpot ? 15.8 : 11.8) : hasTouristSpot ? 17.0 : 15.9
+  return clamp(raw, minZ, maxZ)
 }
 
 function legCenter(leg: CompiledLeg): [number, number] {
@@ -177,10 +225,12 @@ export function planSmartLegCamera(
   const leg = legs[legIdx]
   const nextLeg = legs[legIdx + 1]
   const isFlight = leg.mode === 'FLYING'
-  const isLongTrack = isFlight || leg.km > 160
+  const isTrain = !isFlight && leg.transport === 'train'
+  const isLongTrack = isFlight || (isTrain ? leg.km > 110 : leg.km > 160)
 
   const cluster = analyzeLocalCluster(legs, legIdx)
-  let idealMaxZ = distanceIdealZoom(leg.km, isFlight)
+  const aspect = viewportW / Math.max(1, viewportH)
+  let idealMaxZ = distanceIdealZoom(leg.km, isFlight, Boolean(leg.spot), viewportW, viewportH, leg.bbox, leg.transport)
   let framingBox: [number, number, number, number] = leg.bbox
 
   if (!isFlight && cluster.count >= 2) {
@@ -191,7 +241,7 @@ export function planSmartLegCamera(
         leg.bbox[2] * 0.55 + cluster.bbox[2] * 0.45,
         leg.bbox[3] * 0.55 + cluster.bbox[3] * 0.45,
       ]
-      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(Math.max(5, cluster.spanKm * 0.7), false) + 0.45)
+      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(Math.max(5, cluster.spanKm * 0.7), false, false, viewportW, viewportH, framingBox) + 0.45)
     } else if (cluster.spanKm < 280 && leg.duration < 2.6) {
       framingBox = [
         leg.bbox[0] * 0.72 + cluster.bbox[0] * 0.28,
@@ -199,43 +249,47 @@ export function planSmartLegCamera(
         leg.bbox[2] * 0.72 + cluster.bbox[2] * 0.28,
         leg.bbox[3] * 0.72 + cluster.bbox[3] * 0.28,
       ]
-      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(cluster.spanKm * 0.62, false))
+      idealMaxZ = Math.min(idealMaxZ, distanceIdealZoom(cluster.spanKm * 0.62, false, false, viewportW, viewportH, framingBox))
     }
   }
 
   if (nextLeg && nextLeg.mode === 'FLYING' && nextLeg.km > 1000 && leg.duration < 1.5) {
-    idealMaxZ = Math.min(idealMaxZ, 8.4)
+    idealMaxZ = Math.min(idealMaxZ, aspect < 0.75 ? 8.0 : 8.6)
   }
 
+  // Smart consecutive-chain lookahead: when back-to-back flights, trains, or roads share a
+  // continuous path, blend their bounds so zoom scales dynamically without in/out whipping.
+  if (nextLeg && nextLeg.mode === leg.mode && nextLeg.transport === leg.transport) {
+    const endPt = leg.dense[leg.dense.length - 1]
+    const nextStart = nextLeg.dense[0]
+    const gapKm = endPt && nextStart ? haversineKm(endPt, nextStart) : Infinity
+    const chainBox = mergeTwoBBoxes(framingBox, nextLeg.bbox)
+    const chainSpanKm = haversineKm([chainBox[0], chainBox[1]], [chainBox[2], chainBox[3]])
+    const maxChainKm = isFlight ? 9500 : isTrain ? 1400 : 850
+    if (gapKm < (isFlight ? 120 : 60) && chainSpanKm <= maxChainKm) {
+      const w = isFlight ? 0.45 : 0.35
+      framingBox = [
+        framingBox[0] * (1 - w) + chainBox[0] * w,
+        framingBox[1] * (1 - w) + chainBox[1] * w,
+        framingBox[2] * (1 - w) + chainBox[2] * w,
+        framingBox[3] * (1 - w) + chainBox[3] * w,
+      ]
+    }
+  }
+
+  // Fit EXACT node-to-node bounds cleanly inside viewport — not too zoomed out, not too zoomed in!
   const fit = fitBBoxTarget(framingBox, viewportW, viewportH, idealMaxZ)
-  const cruisePull =
-    isFlight && leg.km > 500
-      ? clamp(Math.log2(leg.km / 360) * 0.38, 0.38, 1.32)
-      : leg.km > 220
-        ? 0.28
-        : 0
 
+  // Keep zoom steady from node to node (zero artificial zoom-out before or zoom-in after flights)
+  const cruisePull = 0
   let landingZoom = fit.zoom
-  if (isLongTrack && nextLeg) {
-    const nextIdeal = distanceIdealZoom(nextLeg.km, nextLeg.mode === 'FLYING')
-    const nextFit = fitBBoxTarget(nextLeg.bbox, viewportW, viewportH, nextIdeal)
-    landingZoom = clamp(fit.zoom * 0.42 + nextFit.zoom * 0.58, fit.zoom - 0.4, fit.zoom + 2.4)
-  } else if (isFlight) {
-    landingZoom = clamp(fit.zoom + 0.85, fit.zoom, 9.2)
+  if (leg.spot && !isFlight) {
+    const spotTarget = aspect > 1.15 ? 16.9 : aspect < 0.75 ? 16.2 : 16.5
+    landingZoom = clamp(Math.max(fit.zoom + 1.0, spotTarget - 0.5), fit.zoom, spotTarget)
   }
-
-  const startPt = leg.dense[0]
-  const initialTarget: CameraTarget =
-    isLongTrack && startPt
-      ? {
-          centerLat: startPt[0] * 0.8 + fit.centerLat * 0.2,
-          centerLon: startPt[1] * 0.8 + fit.centerLon * 0.2,
-          zoom: clamp(fit.zoom + (isFlight && leg.km > 800 ? 0.9 : 0.35), 2.4, 12.4),
-        }
-      : fit
 
   return {
-    initialTarget,
+    initialTarget: fit,
     cruiseZoom: fit.zoom,
     cruisePull,
     landingZoom,

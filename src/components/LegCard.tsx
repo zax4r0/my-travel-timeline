@@ -1,5 +1,5 @@
 import { memo, type CSSProperties } from 'react'
-import { Bike, Bus, Car, Clock, CloudSun, Footprints, Plane, Play, RotateCcw, Ship, TrainFront } from 'lucide-react'
+import { Bike, Bus, Car, Clock, CloudSun, Compass, Footprints, Plane, Play, RotateCcw, Ship, TrainFront } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { inferTransportType } from '../lib/transportTracker'
@@ -104,6 +104,13 @@ export const LegCard = memo(function LegCard({
           <span className="font-mono">{leg.date}</span>
           <span>·</span>
           <span className="font-medium text-zinc-400">{leg.source}</span>
+
+          {leg.spot ? (
+            <Badge variant="sky">
+              <Compass className="h-3 w-3" />
+              <span>{leg.spot.name}</span>
+            </Badge>
+          ) : null}
 
           {leg.weather ? (
             <Badge variant="outline" className="text-zinc-300">

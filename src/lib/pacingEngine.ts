@@ -8,28 +8,31 @@ export const MIN_CUSTOM_LEG_SEC = 0.25
 
 /**
  * Calm, documentary-grade distance-weighted base duration for 1× playback.
- * Tuned so 1× feels genuinely smooth and readable (not frantic):
- *   10 km -> ~1.5s | 50 km -> ~2.1s | 400 km -> ~3.1s | 4,000 km flight -> ~4.8s
+ * Longer distances deliberately take noticeably longer for slow, graceful camera moves:
+ *   10 km -> ~2.0s | 50 km -> ~3.3s | 400 km -> ~5.6s | 1,500 km -> ~8.2s | 4,000+ km -> ~10.8-12.5s
  */
 function computeLegWeight(leg: TravelLeg, repeatIndex: number): number {
-  const distFactor = Math.log1p(Math.max(1, leg.km)) / Math.log1p(450)
-  let base = 1.05 + distFactor * 1.65
+  const km = Math.max(1, leg.km)
+  const logFactor = Math.log1p(km) / Math.log1p(450)
+  // Extra gentle sublinear distance stretch so long corridors & flights glide slowly
+  const longStretch = km > 120 ? Math.pow((km - 120) / 1000, 0.58) * 1.45 : 0
+  let base = 1.45 + logFactor * 2.85 + longStretch
 
   if (leg.mode === 'FLYING') {
-    base *= leg.km > 1500 ? 1.55 : 1.28
-  } else if (leg.km >= 35 && leg.km <= 75) {
+    base *= km > 2000 ? 1.95 : km > 800 ? 1.75 : 1.55
+  } else if (km >= 35 && km <= 75) {
     // Stepping-stone regional hops (~40–60 km) get clean breathing room for smooth easing
-    base *= 1.08
-  } else if (leg.km < 20) {
-    base *= 0.82
+    base *= 1.12
+  } else if (km < 20) {
+    base *= 0.85
   }
 
   // Repeated trips along the same corridor play gracefully faster
   if (repeatIndex >= 1) {
-    base *= repeatIndex === 1 ? 0.72 : 0.54
+    base *= repeatIndex === 1 ? 0.78 : 0.62
   }
 
-  return Math.max(0.65, Math.min(5.2, base))
+  return Math.max(1.2, Math.min(leg.mode === 'FLYING' ? 16.0 : 11.5, base))
 }
 
 /**
@@ -88,8 +91,8 @@ export function computeSmartDurations(
 
   const durations = legs.map((leg, i) => {
     if (isCustom[i]) return customVals[i]
-    const maxSec = leg.mode === 'FLYING' && leg.km > 1200 ? 5.5 : 3.8
-    return Math.max(0.22, Math.min(maxSec, rawWeights[i] * scale))
+    const maxSec = leg.mode === 'FLYING' ? (leg.km > 1200 ? 15.0 : 9.5) : leg.km > 400 ? 7.5 : 5.2
+    return Math.max(0.55, Math.min(maxSec, rawWeights[i] * scale))
   })
 
   return { durations, isCustom }
@@ -108,7 +111,7 @@ export function computeSmartSuggestion(
   if (allLegs.length === 0) return null
   const effectiveTarget = targetSec > 0 ? targetSec : 35
   const travelSec = Math.max(6, effectiveTarget - FINALE_OUTRO_SEC)
-  const idealCount = Math.max(6, Math.min(allLegs.length, Math.round(travelSec * 0.68)))
+  const idealCount = Math.max(6, Math.min(allLegs.length, Math.round(travelSec * 0.44)))
 
   // Build flight-date neighborhood set (incl. +/- 1 day for red-eye airport transfers)
   const flightDateSet = new Set<string>()

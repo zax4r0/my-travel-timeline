@@ -7,14 +7,14 @@ import {
   loadRoadCache,
   type RoadCacheEntry,
 } from '../lib/roadRouter'
+import { isExportedTimelineBundle } from '../lib/timelineExporter'
 import { parseTimelineJSON } from '../lib/timelineParser'
 import {
   clearProcessedDataset,
   loadProcessedDataset,
   saveProcessedDataset,
 } from '../lib/timelineStorage'
-import type { TravelLeg } from '../lib/types'
-import { processTimelineFn } from '../server/processTimeline'
+import type { PersistedPrefs, TravelLeg } from '../lib/types'
 
 interface DatasetLoaderCallbacks {
   showToast: (msg: string) => void
@@ -74,8 +74,9 @@ function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
 }
 
 /**
- * Handles TanStack Start server-side Timeline processing (`processTimelineFn`),
- * client fallback, real road tracing, and IndexedDB persistence across reloads.
+ * 100% On-Device Timeline processor & IndexedDB persistence.
+ * Zero user data ever leaves the browser — safe for unlimited concurrent users
+ * with complete per-device privacy isolation.
  */
 export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoaderCallbacks) {
   const [allLegs, setAllLegs] = useState<TravelLeg[]>([])
@@ -134,7 +135,11 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
     (
       file: File,
       mode: 'replace' | 'merge',
-      onApplyImport: (nextLegs: TravelLeg[], defaultAutoHide: Record<string, boolean>) => void,
+      onApplyImport: (
+        nextLegs: TravelLeg[],
+        defaultAutoHide: Record<string, boolean>,
+        restoredPrefs?: Partial<PersistedPrefs>,
+      ) => void,
     ) => {
       const reader = new FileReader()
       reader.onload = async (ev) => {
@@ -145,43 +150,55 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
         const controller = new AbortController()
         abortRef.current = controller
         setIsProcessing(true)
-        setUploadStatus('Processing Timeline.json on server (despiking, roads & places)...')
+        setUploadStatus('Processing Timeline.json locally on your device (despiking & clustering)...')
 
         try {
-          let parsed: TravelLeg[] = []
-          let defaultAutoHidePatterns: Record<string, boolean> = {}
-          let skippedSpikes = 0
-          let serverRoadEntries: Array<[string, RoadCacheEntry]> = []
+          // Yield one frame so the processing status paints cleanly before JSON.parse
+          await new Promise<void>((r) => setTimeout(r, 16))
+          if (controller.signal.aborted) return
 
-          try {
-            // Primary: fast TanStack Start server-side processing
-            const res = await processTimelineFn({ data: { rawJsonText } })
-            parsed = res.legs
-            defaultAutoHidePatterns = res.defaultAutoHidePatterns
-            skippedSpikes = res.skippedSpikes
-            serverRoadEntries = res.roadCacheEntries
-          } catch {
-            // Graceful client fallback if server function fails
-            const json = JSON.parse(rawJsonText) as Record<string, unknown>
-            const local = parseTimelineJSON(json)
-            parsed = local.legs
-            defaultAutoHidePatterns = local.defaultAutoHidePatterns
-            skippedSpikes = local.skippedSpikes
+          const json = JSON.parse(rawJsonText) as Record<string, unknown>
+
+          // Fast path: re-importing an exported processed timeline JSON bundle
+          if (isExportedTimelineBundle(json)) {
+            const repaired = repairLegacyFlightModes(json.legs)
+            if (repaired.length === 0) {
+              setIsProcessing(false)
+              showToast('No processed legs found in that export file')
+              return
+            }
+            const nextLegs =
+              mode === 'merge'
+                ? [...allLegsRef.current, ...repaired].sort((a, b) => a.date.localeCompare(b.date))
+                : repaired
+            defaultAutoHideRef.current =
+              mode === 'merge'
+                ? { ...defaultAutoHideRef.current, ...(json.defaultAutoHidePatterns || {}) }
+                : { ...(json.defaultAutoHidePatterns || {}) }
+
+            const status = `Restored ${nextLegs.length} processed legs (${mode} mode)`
+            setAllLegs(nextLegs)
+            setUploadStatus(status)
+            setIsProcessing(false)
+            onApplyImport(
+              nextLegs,
+              { ...defaultAutoHideRef.current },
+              mode === 'replace' ? json.prefs : undefined,
+            )
+            showToast(`Restored ${nextLegs.length} processed legs instantly`)
+            return
           }
+
+          const local = parseTimelineJSON(json)
+          const parsed = local.legs
+          const defaultAutoHidePatterns = local.defaultAutoHidePatterns
+          const skippedSpikes = local.skippedSpikes
 
           if (controller.signal.aborted) return
           if (parsed.length === 0) {
             setIsProcessing(false)
             showToast('No travel segments found in that JSON file')
             return
-          }
-
-          if (serverRoadEntries.length > 0) {
-            setRoadCache((prev) => {
-              const merged = new Map(prev)
-              for (const [k, v] of serverRoadEntries) merged.set(k, v)
-              return merged
-            })
           }
 
           const nextLegs =
@@ -199,9 +216,9 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           const baseStatus = `${headlineCount} headline · ${hiddenCount} auto-hidden · ${skippedSpikes} spikes removed`
 
           setAllLegs(nextLegs)
-          setUploadStatus(`${baseStatus} · Finishing remaining roads & places...`)
+          setUploadStatus(`${baseStatus} · Resolving places & real roads locally...`)
           onApplyImport(nextLegs, { ...defaultAutoHideRef.current })
-          showToast(`Processed ${headlineCount} headline trips on server`)
+          showToast(`Processed ${headlineCount} headline trips locally on your device`)
 
           // Top up any remaining uncached places & roads in the background
           void Promise.all([
@@ -231,7 +248,7 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
           ]).finally(() => {
             if (!controller.signal.aborted) {
               setIsProcessing(false)
-              setUploadStatus(`${baseStatus} · Ready & cached`)
+              setUploadStatus(`${baseStatus} · Saved locally on this device`)
             }
           })
         } catch (err) {

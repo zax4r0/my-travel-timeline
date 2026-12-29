@@ -32,6 +32,7 @@ uniform float u_alpha;
 uniform float u_gradeMode;
 uniform vec4 u_season;  // (spring, summer, autumn, winter)
 uniform float u_wetness;
+uniform float u_daylight; // 0.2 = night, 0.72 = golden hour, 1.0 = daylight
 out vec4 outColor;
 void main() {
   vec4 c = texture(u_tex, v_uv);
@@ -70,20 +71,13 @@ void main() {
       vec3 seasonal = (springCol * u_season.x + summerCol * u_season.y + autumnCol * u_season.z + winterCol * u_season.w) / sTotal;
       rgb = mix(rgb, seasonal, clamp(sTotal, 0.0, 1.0));
     }
-
-    // Rain / storm atmospheric overcast darkening & cool slate mood
-    if (u_wetness > 0.01) {
-      vec3 wetTint = mix(rgb, vec3(luma * 0.72, luma * 0.8, luma * 0.92), u_wetness * 0.45);
-      rgb = mix(rgb, wetTint, u_wetness);
-    }
-
     rgb = mix(rgb, vec3(0.06, 0.05, 0.04), 0.11);
   } else if (u_gradeMode >= 1.5 && u_gradeMode < 2.5) {
-    // 2: Strava athletic dark-charcoal topographic style (inverted light streets -> crisp slate)
-    float inv = 1.0 - luma;
-    vec3 slate = mix(vec3(0.08, 0.095, 0.12), vec3(0.24, 0.27, 0.31), smoothstep(0.08, 0.85, inv));
-    // Subtle warm earth lift for roads & parks
-    rgb = mix(slate, vec3(slate.r * 1.08, slate.g * 1.02, slate.b * 0.94), 0.35);
+    // 2: Athletic Dark (Strava-inspired charcoal GPU style on free Esri dark tiles — no Strava API)
+    float cBoost = smoothstep(0.10, 0.72, luma);
+    vec3 charcoal = mix(vec3(0.055, 0.065, 0.085), vec3(0.28, 0.30, 0.33), cBoost);
+    // Warm athletic amber-stone lift along roads & borders
+    rgb = mix(charcoal, vec3(charcoal.r * 1.12, charcoal.g * 1.03, charcoal.b * 0.92), 0.38);
   } else if (u_gradeMode >= 2.5 && u_gradeMode < 3.5) {
     // 3: Relief terrain with atmospheric dusk depth
     rgb = mix(vec3(luma), rgb, 0.82) * vec3(0.84, 0.88, 0.92);
@@ -99,6 +93,31 @@ void main() {
     // 5: Midnight architectural cobalt blueprint
     float boosted = pow(clamp(luma * 1.7, 0.0, 1.0), 1.1);
     rgb = mix(vec3(0.02, 0.035, 0.095), vec3(0.24, 0.42, 0.86), boosted);
+  }
+
+  // Universal Seasonal, Weather Wetness & Exact-UTC Day/Golden-Hour/Night Illumination across EVERY Map Theme!
+  if (!(u_gradeMode > 0.5 && u_gradeMode < 1.5)) {
+    float sSum = u_season.x + u_season.y + u_season.z + u_season.w;
+    if (sSum > 0.001) {
+      vec3 spTint = rgb * vec3(0.97, 1.05, 0.98);
+      vec3 suTint = rgb * vec3(1.06, 1.02, 0.93);
+      vec3 auTint = rgb * vec3(1.08, 0.96, 0.86);
+      vec3 wiTint = mix(rgb * vec3(0.92, 0.98, 1.08), vec3(0.76, 0.84, 0.94), 0.14);
+      vec3 sCol = (spTint * u_season.x + suTint * u_season.y + auTint * u_season.z + wiTint * u_season.w) / sSum;
+      rgb = mix(rgb, sCol, clamp(sSum * 0.65, 0.0, 0.65));
+    }
+  }
+  if (u_wetness > 0.01) {
+    float l2 = dot(rgb, vec3(0.299, 0.587, 0.114));
+    vec3 wetTint = mix(rgb, vec3(l2 * 0.72, l2 * 0.8, l2 * 0.92), u_wetness * 0.45);
+    rgb = mix(rgb, wetTint, u_wetness);
+  }
+  if (u_daylight < 0.98) {
+    float nightAmt = clamp((0.65 - u_daylight) / 0.45, 0.0, 1.0);
+    float duskAmt = clamp(1.0 - abs(u_daylight - 0.72) / 0.22, 0.0, 1.0);
+    rgb = mix(rgb, rgb * vec3(1.15, 0.95, 0.76), duskAmt * 0.52);
+    vec3 nightCol = rgb * vec3(0.32, 0.43, 0.70);
+    rgb = mix(rgb, nightCol, nightAmt * 0.76);
   }
 
   outColor = vec4(rgb, c.a * u_alpha);

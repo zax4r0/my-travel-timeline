@@ -17,7 +17,7 @@ import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter } from '../lib/typ
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
-const SPEEDS = [0.5, 1, 1.5, 2, 4] as const
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
 
 const QUICK_FILTERS: Array<{ key: QuickFilter; label: string }> = [
   { key: 'all', label: 'All' },
@@ -243,7 +243,7 @@ export function ControlsBar({
                 type="button"
                 onClick={() => onSpeedChange(s)}
                 className={cn(
-                  'w-8 cursor-pointer rounded-sm py-1 text-center font-mono text-[11.5px] leading-4 font-medium tabular-nums transition-colors duration-150',
+                  'min-w-[30px] cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-[11px] leading-4 font-medium tabular-nums transition-colors duration-150',
                   speed === s ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
                 )}
               >

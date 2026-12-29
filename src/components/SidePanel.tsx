@@ -1,6 +1,7 @@
 import { Lock, SlidersHorizontal, X } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
+import type { ExportScope } from '../lib/timelineExporter'
 import type {
   AspectRatio,
   DetectedPattern,
@@ -38,6 +39,7 @@ interface SidePanelProps {
   onTogglePattern: (key: string) => void
   onToggleKeepOne: (key: string) => void
   onImportFile: (file: File, mode: 'replace' | 'merge') => void
+  onExportTimeline: (scope: ExportScope) => void
   uploadStatus: string | null
   onResetSaved: () => void
   hasData: boolean
@@ -52,6 +54,10 @@ interface SidePanelProps {
   showWeather: boolean
   weatherLoading: boolean
   onToggleWeather: (next: boolean) => void
+  showTourism: boolean
+  onToggleTourism: (next: boolean) => void
+  view3D: boolean
+  onToggleView3D: (next: boolean) => void
   targetDurationSec: number
   actualTotalSec: number
   onTargetDurationChange: (sec: number) => void
@@ -131,7 +137,7 @@ export function SidePanel(props: SidePanelProps) {
             Timeline Studio
           </h2>
           <p className="mt-0.5 truncate text-[12px] leading-4 text-zinc-500">
-            WebGL2 GPU · Server-processed · Virtualized
+            100% On-Device · Private · WebGL2 GPU
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -162,6 +168,7 @@ export function SidePanel(props: SidePanelProps) {
           <div className={isLocked ? 'pointer-events-none opacity-50' : ''}>
             <UploadSection
               onImportFile={props.onImportFile}
+              onExportTimeline={props.onExportTimeline}
               uploadStatus={props.uploadStatus}
               onResetSaved={props.onResetSaved}
               hasData={props.hasData}
@@ -182,6 +189,10 @@ export function SidePanel(props: SidePanelProps) {
             showWeather={props.showWeather}
             weatherLoading={props.weatherLoading}
             onToggleWeather={props.onToggleWeather}
+            showTourism={props.showTourism}
+            onToggleTourism={props.onToggleTourism}
+            view3D={props.view3D}
+            onToggleView3D={props.onToggleView3D}
             targetDurationSec={props.targetDurationSec}
             actualTotalSec={props.actualTotalSec}
             onTargetDurationChange={props.onTargetDurationChange}

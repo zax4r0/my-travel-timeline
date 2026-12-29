@@ -1,4 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { enrichLegsWithPlaceNames } from '../lib/geocoder'
+import { prefetchMonumentBuildings } from '../lib/monumentBuildings'
 import { detectAllOutroClusters } from '../lib/outroRenderer'
 import { computeSmartSuggestion, MAX_CUSTOM_LEG_SEC, MIN_CUSTOM_LEG_SEC } from '../lib/pacingEngine'
 import {
@@ -9,7 +11,14 @@ import {
 } from '../lib/patterns'
 import { traceVisibleRoadGaps } from '../lib/roadRouter'
 import { compileHiddenLegsFast, compileVisibleLegs } from '../lib/routeCompiler'
+import {
+  buildExportFilename,
+  buildProcessedExportBundle,
+  downloadJsonBundle,
+  type ExportScope,
+} from '../lib/timelineExporter'
 import { saveProcessedDataset } from '../lib/timelineStorage'
+import { enrichLegsWithTouristSpots } from '../lib/tourismDetector'
 import { enrichLegsWithWeather } from '../lib/weatherEnricher'
 import type {
   DetectedPattern,
@@ -139,8 +148,9 @@ export function useTimelineState(showToast: (msg: string) => void) {
     }
   }, [visibleRaw, loader.roadCache, loader.setAllLegs, loader.setRoadCache])
 
+  // Optional hourly historical weather enrichment (Open-Meteo archive) when user enables Map Weather
   useEffect(() => {
-    if (!prefs.showWeather || visibleRaw.length === 0 || !visibleRaw.some((l) => !l.weather)) {
+    if (!prefs.showWeather || visibleRaw.length === 0 || !visibleRaw.some((l) => !l.weather || l.weather.cloudCover === undefined)) {
       setWeatherLoading(false)
       return
     }
@@ -151,17 +161,37 @@ export function useTimelineState(showToast: (msg: string) => void) {
       .then(({ legs: enriched, updatedCount }) => {
         if (!ac.signal.aborted && updatedCount > 0) {
           loader.setAllLegs(enriched)
-          void saveProcessedDataset({
-            legs: enriched,
-            defaultAutoHidePatterns: loader.defaultAutoHideRef.current,
-            uploadStatus: loader.uploadStatus,
-            savedAt: Date.now(),
-          })
+          void saveProcessedDataset({ legs: enriched, defaultAutoHidePatterns: loader.defaultAutoHideRef.current, uploadStatus: loader.uploadStatus, savedAt: Date.now() })
         }
       })
       .finally(() => { if (!ac.signal.aborted) setWeatherLoading(false) })
     return () => ac.abort()
-  }, [prefs.showWeather, visibleRaw, loader.allLegs, loader.setAllLegs, loader.defaultAutoHideRef])
+  }, [prefs.showWeather, visibleRaw, loader.allLegs, loader.setAllLegs, loader.defaultAutoHideRef, loader.uploadStatus])
+
+  // Free dynamic reverse geocoding for any missing city names + Wikipedia tourism landmark detection
+  useEffect(() => {
+    if (visibleRaw.length === 0) return
+    const ac = new AbortController()
+    const timer = setTimeout(() => {
+      const needsGeo = visibleRaw.some((l) => !l.cityStart || !l.cityEnd || l.cityStart.includes('°') || l.cityEnd.includes('°'))
+      if (needsGeo) {
+        void enrichLegsWithPlaceNames(loader.allLegs, (next) => { if (!ac.signal.aborted) loader.setAllLegs(next) }, ac.signal)
+      }
+      // Pre-cache real keyless OSM monument & urban building footprints locally on-device
+      void prefetchMonumentBuildings(visibleRaw, ac.signal)
+      if (prefs.showTourism && visibleRaw.some((l) => l.mode === 'GROUND' && !l.spot)) {
+        const priorityIds = new Set(visibleRaw.map((l) => l.id))
+        void enrichLegsWithTouristSpots(loader.allLegs, priorityIds, ac.signal).then(({ legs: next, updatedCount }) => {
+          if (!ac.signal.aborted && updatedCount > 0) {
+            loader.setAllLegs(next)
+            void prefetchMonumentBuildings(next, ac.signal)
+            void saveProcessedDataset({ legs: next, defaultAutoHidePatterns: loader.defaultAutoHideRef.current, uploadStatus: loader.uploadStatus, savedAt: Date.now() })
+          }
+        })
+      }
+    }, 600)
+    return () => { clearTimeout(timer); ac.abort() }
+  }, [prefs.showTourism, visibleRaw, loader.allLegs, loader.setAllLegs, loader.defaultAutoHideRef, loader.uploadStatus])
 
   const smartSuggestion = useMemo(() => {
     const yearLegs = annotatedLegs.filter(
@@ -186,37 +216,28 @@ export function useTimelineState(showToast: (msg: string) => void) {
     })
   }, [annotatedLegs, yearFilter, listFilter, deferredSearch, getVisibility])
 
-  const toggleLeg = useCallback(
-    (leg: TravelLeg) => {
-      const shown = getVisibility(leg).shown
-      prefs.setManualOverrides((prev) => ({ ...prev, [leg.id]: shown ? 'hide' : 'show' }))
-    },
-    [getVisibility, prefs],
-  )
+  const toggleLeg = useCallback((leg: TravelLeg) => {
+    const shown = getVisibility(leg).shown
+    prefs.setManualOverrides((prev) => ({ ...prev, [leg.id]: shown ? 'hide' : 'show' }))
+  }, [getVisibility, prefs])
 
-  const resetLegOverride = useCallback(
-    (legId: string) => {
-      prefs.setManualOverrides((prev) => {
-        const next = { ...prev }
-        delete next[legId]
-        return next
-      })
-    },
-    [prefs],
-  )
+  const resetLegOverride = useCallback((legId: string) => {
+    prefs.setManualOverrides((prev) => {
+      const next = { ...prev }
+      delete next[legId]
+      return next
+    })
+  }, [prefs])
 
-  const setLegCustomDuration = useCallback(
-    (legId: string, sec: number | null) => {
-      prefs.setLegDurationOverrides((prev) => {
-        const next = { ...prev }
-        if (sec === null) delete next[legId]
-        else next[legId] = Math.max(MIN_CUSTOM_LEG_SEC, Math.min(MAX_CUSTOM_LEG_SEC, sec))
-        return next
-      })
-      showToast(sec === null ? 'Leg timing reset to Auto' : `Highlight time set to ${sec.toFixed(1)}s`)
-    },
-    [prefs, showToast],
-  )
+  const setLegCustomDuration = useCallback((legId: string, sec: number | null) => {
+    prefs.setLegDurationOverrides((prev) => {
+      const next = { ...prev }
+      if (sec === null) delete next[legId]
+      else next[legId] = Math.max(MIN_CUSTOM_LEG_SEC, Math.min(MAX_CUSTOM_LEG_SEC, sec))
+      return next
+    })
+    showToast(sec === null ? 'Leg timing reset to Auto' : `Highlight time set to ${sec.toFixed(1)}s`)
+  }, [prefs, showToast])
 
   const toggleOutroCluster = useCallback(
     (clusterId: string) => {
@@ -252,28 +273,22 @@ export function useTimelineState(showToast: (msg: string) => void) {
     showToast(`Applied Smart Pick: ${smartSuggestion.recommendedIds.length} trips`)
   }, [annotatedLegs, yearFilter, smartSuggestion, prefs, showToast])
 
-  const togglePattern = useCallback(
-    (key: string) => {
-      prefs.setPatternAutoHide((prev) => {
-        const nextHide = !prev[key]
-        if (nextHide) prefs.setPatternKeepOne((k) => ({ ...k, [key]: false }))
-        return { ...prev, [key]: nextHide }
-      })
-    },
-    [prefs],
-  )
+  const togglePattern = useCallback((key: string) => {
+    prefs.setPatternAutoHide((prev) => {
+      const nextHide = !prev[key]
+      if (nextHide) prefs.setPatternKeepOne((k) => ({ ...k, [key]: false }))
+      return { ...prev, [key]: nextHide }
+    })
+  }, [prefs])
 
-  const toggleKeepOne = useCallback(
-    (key: string) => {
-      prefs.setPatternKeepOne((prev) => {
-        const next = !prev[key]
-        if (next) prefs.setPatternAutoHide((h) => ({ ...h, [key]: false }))
-        showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
-        return { ...prev, [key]: next }
-      })
-    },
-    [prefs, showToast],
-  )
+  const toggleKeepOne = useCallback((key: string) => {
+    prefs.setPatternKeepOne((prev) => {
+      const next = !prev[key]
+      if (next) prefs.setPatternAutoHide((h) => ({ ...h, [key]: false }))
+      showToast(next ? 'Keep 1 enabled — duplicates hidden' : 'Keep 1 disabled')
+      return { ...prev, [key]: next }
+    })
+  }, [prefs, showToast])
 
   const selectAllFiltered = useCallback(() => {
     prefs.setManualOverrides((prev) => {
@@ -313,18 +328,44 @@ export function useTimelineState(showToast: (msg: string) => void) {
 
   const importFile = useCallback(
     (file: File, mode: 'replace' | 'merge', onLoaded: () => void) => {
-      loader.importFile(file, mode, (_nextLegs, autoHide) => {
-        prefs.setManualOverrides({})
-        prefs.setPatternAutoHide(autoHide)
-        prefs.setPatternKeepOne({})
-        prefs.setLegDurationOverrides({})
-        prefs.setSelectedOutroClusters([])
+      loader.importFile(file, mode, (_nextLegs, autoHide, restoredPrefs) => {
+        if (restoredPrefs) {
+          prefs.applyPrefsSnapshot(restoredPrefs)
+        } else {
+          prefs.setManualOverrides({})
+          prefs.setPatternAutoHide(autoHide)
+          prefs.setPatternKeepOne({})
+          prefs.setLegDurationOverrides({})
+          prefs.setSelectedOutroClusters([])
+        }
         setYearFilter('ALL')
         setQuickFilter('all')
         onLoaded()
       })
     },
     [loader, prefs],
+  )
+
+  const exportTimeline = useCallback(
+    (scope: ExportScope) => {
+      if (loader.allLegs.length === 0) {
+        showToast('Nothing to export yet — import a Timeline.json first')
+        return
+      }
+      const bundle = buildProcessedExportBundle({
+        title: prefs.title,
+        scope,
+        allLegs: annotatedLegs,
+        visibleLegs: visibleRaw,
+        defaultAutoHidePatterns: loader.defaultAutoHideRef.current,
+        uploadStatus: loader.uploadStatus,
+        prefs: scope === 'all' ? prefs.prefsSnapshot : undefined,
+      })
+      const filename = buildExportFilename(prefs.title, scope)
+      downloadJsonBundle(bundle, filename)
+      showToast(`Exported ${bundle.stats.totalLegs} ${scope === 'visible' ? 'visible' : 'processed'} legs`)
+    },
+    [annotatedLegs, loader.allLegs.length, loader.defaultAutoHideRef, loader.uploadStatus, prefs.prefsSnapshot, prefs.title, showToast, visibleRaw],
   )
 
   const resetSavedData = useCallback(
@@ -342,43 +383,13 @@ export function useTimelineState(showToast: (msg: string) => void) {
 
   return {
     ...prefs,
-    hasData: loader.allLegs.length > 0,
-    isProcessing: loader.isProcessing,
-    weatherLoading,
-    uploadStatus: loader.uploadStatus,
-    setLegCustomDuration,
-    outroClusters,
-    toggleOutroCluster,
-    smartSuggestion,
-    applySmartSuggestion,
-    quickFilter,
-    setQuickFilter,
-    yearFilter,
-    setYearFilter,
-    listFilter,
-    setListFilter,
-    searchQuery,
-    setSearchQuery,
-    patterns,
-    availableYears,
-    compiled,
-    hiddenCompiled,
-    compiledDurationMap,
-    totalDuration,
-    totalKm,
-    grandTotalKm,
-    totalYearCount,
-    filteredLegs,
-    getVisibility,
-    toggleLeg,
-    resetLegOverride,
-    togglePattern,
-    toggleKeepOne,
-    selectAllFiltered,
-    unselectAllFiltered,
-    invertFiltered,
-    resetAutoDefaults,
-    importFile,
-    resetSavedData,
+    hasData: loader.allLegs.length > 0, isProcessing: loader.isProcessing, weatherLoading,
+    uploadStatus: loader.uploadStatus, setLegCustomDuration, outroClusters, toggleOutroCluster,
+    smartSuggestion, applySmartSuggestion, quickFilter, setQuickFilter, yearFilter, setYearFilter,
+    listFilter, setListFilter, searchQuery, setSearchQuery, patterns, availableYears,
+    compiled, hiddenCompiled, compiledDurationMap, totalDuration, totalKm, grandTotalKm,
+    totalYearCount, filteredLegs, getVisibility, toggleLeg, resetLegOverride, togglePattern,
+    toggleKeepOne, selectAllFiltered, unselectAllFiltered, invertFiltered, resetAutoDefaults,
+    importFile, exportTimeline, resetSavedData,
   }
 }

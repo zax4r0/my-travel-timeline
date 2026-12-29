@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { AlertTriangle, Loader2, PanelRightOpen, RefreshCw, Square, Upload } from 'lucide-react'
 import { useTimelinePlayback } from '../hooks/useTimelinePlayback'
 import { useTimelineState } from '../hooks/useTimelineState'
@@ -7,6 +8,7 @@ import { HUD_FONT_BY_ID } from '../lib/hudFonts'
 import { DEFAULT_TITLE } from '../lib/patterns'
 import type { AspectRatio } from '../lib/types'
 import { ControlsBar } from './ControlsBar'
+import { ReelBottomOverlay } from './ReelBottomOverlay'
 import { SidePanel } from './SidePanel'
 import { TravelMap, type TravelMapHandle } from './TravelMap'
 import { Button } from './ui/primitives'
@@ -19,6 +21,7 @@ const RATIO_CLASS_MAP: Record<AspectRatio, string> = { '9:16': 'ratio-9-16', '4:
  */
 export function TravelTimelineApp() {
   const [labelsOn, setLabelsOn] = useState(false)
+  const [freePan, setFreePan] = useState(false)
   const [cleanMode, setCleanMode] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [stageDragging, setStageDragging] = useState(false)
@@ -96,7 +99,7 @@ export function TravelTimelineApp() {
   return (
     <div
       className={cn(
-        'relative flex h-full w-full overflow-hidden bg-zinc-950',
+        'relative flex h-dvh w-full overflow-hidden bg-zinc-950',
         fullScreen ? 'fullscreen-mode' : '',
         cleanMode ? 'clean-mode' : '',
       )}
@@ -136,6 +139,7 @@ export function TravelTimelineApp() {
             showTourism={state.showTourism}
             view3D={state.view3D}
             isRecording={playback.isRecording}
+            freePan={freePan && !playback.isRecording}
             onVectorFallbackChange={setVectorFallback}
             onMapClick={() => {
               if (!cleanMode) return
@@ -232,8 +236,25 @@ export function TravelTimelineApp() {
                 <Upload className="h-5 w-5 text-zinc-300" />
                 <span className="text-sm font-semibold">Import Timeline.json</span>
                 <span className="text-[11px] leading-snug text-zinc-400">
-                  Drop your Google Maps export here. Processed 100% privately on your device.
+                  Drop your Google Timeline JSON here. Parsed locally; optional external APIs
+                  disclosed in{' '}
+                  <Link
+                    to="/privacy"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+                  >
+                    Privacy
+                  </Link>
+                  .
                 </span>
+                <Link
+                  to="/"
+                  hash="export"
+                  onClick={(e) => e.stopPropagation()}
+                  className="mt-0.5 text-[10.5px] font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
+                >
+                  Need help exporting?
+                </Link>
               </button>
               <input
                 ref={stageFileRef}
@@ -253,6 +274,14 @@ export function TravelTimelineApp() {
               </div>
             </div>
           ) : null}
+
+          {state.hasData ? (
+            <ReelBottomOverlay
+              routeRef={playback.hudTextRef}
+              subRef={playback.hudSubRef}
+              progressBarRef={playback.frameFillRef}
+            />
+          ) : null}
         </div>
 
         <ControlsBar
@@ -269,9 +298,10 @@ export function TravelTimelineApp() {
           quickFilter={state.quickFilter}
           cleanMode={cleanMode}
           labelsOn={labelsOn}
-          onTogglePlay={playback.handleTogglePlay}
-          onReplay={playback.handleReplay}
-          onStartRecord={playback.handleStartRecordReel}
+          freePan={freePan}
+          onTogglePlay={() => { setFreePan(false); playback.handleTogglePlay() }}
+          onReplay={() => { setFreePan(false); playback.handleReplay() }}
+          onStartRecord={() => { setFreePan(false); playback.handleStartRecordReel() }}
           onCancelRecord={playback.handleCancelRecordReel}
           onSpeedChange={playback.setSpeed}
           onMapLayerChange={state.setMapLayer}
@@ -279,6 +309,14 @@ export function TravelTimelineApp() {
           onQuickFilterChange={(qf) => { state.setQuickFilter(qf); playback.resetPlaybackStart() }}
           onToggleLabels={() => setLabelsOn((v) => !v)}
           onToggleClean={handleToggleClean}
+          onToggleFreePan={() => {
+            setFreePan((prev) => {
+              const next = !prev
+              if (next && playback.isPlaying) playback.handleTogglePlay()
+              showToast(next ? 'Camera unlocked — scroll to zoom, drag to pan' : 'Camera locked back to timeline')
+              return next
+            })
+          }}
           onSeek={playback.handleSeek}
           counterRef={playback.counterRef}
           scrubberFillRef={playback.fillRef}

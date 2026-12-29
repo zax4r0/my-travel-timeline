@@ -1,0 +1,272 @@
+import { clamp, fitBBoxTarget, latToWorldY, lngToWorldX, MAX_ZOOM, MIN_ZOOM, TILE_SIZE } from './camera'
+import { planSmartLegCamera } from './cameraZoomPlanner'
+import { cinemaEase, sampleAtProgress } from './geometry'
+import type { CameraTarget, CompiledLeg } from './types'
+
+/** Global zoom-speed envelope at 1× playback (zoom levels per second). */
+export const MIN_ZOOM_SPEED = 0.25
+export const MAX_ZOOM_SPEED = 2.25
+const BAKE_HZ = 20
+
+export interface PrecomputedCameraKeyframe {
+  lat: number
+  lng: number
+  zoom: number
+  startTime: number
+  duration: number
+}
+
+export interface PrecomputedCameraTrack {
+  keyframes: PrecomputedCameraKeyframe[]
+  totalDuration: number
+  bakeHz: number
+  zoomSamples: Float32Array
+  nxSamples: Float32Array
+  nySamples: Float32Array
+}
+
+function latToNormY(lat: number): number {
+  return latToWorldY(clamp(lat, -82, 82), 1)
+}
+function normYToLat(ny: number): number {
+  const n = Math.PI - 2 * Math.PI * clamp(ny, 0.005, 0.995)
+  return clamp((180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))), -82, 82)
+}
+function lngToNormX(lng: number): number {
+  return lngToWorldX(lng, 1)
+}
+function normXToLng(nx: number): number {
+  return (((nx % 1) + 1) % 1) * 360 - 180
+}
+
+function findLegIndex(legs: CompiledLeg[], t: number): number {
+  let idx = 0
+  for (let i = 0; i < legs.length; i++) {
+    if (t >= legs[i].startTime) idx = i
+    else break
+  }
+  return idx
+}
+
+/**
+ * Shared leg progress curve used by BOTH `useTimelinePlayback` and `cameraDirector`
+ * so the pre-baked drone camera track and the live tracer are 100% locked frame-for-frame.
+ */
+export function legEaseProgress(legs: CompiledLeg[], legIdx: number, rawProg: number): number {
+  const leg = legs[legIdx]
+  if (!leg) return clamp(rawProg, 0, 1)
+  const prevLeg = legIdx > 0 ? legs[legIdx - 1] : null
+  const scaleJump = !prevLeg || prevLeg.mode !== leg.mode || (prevLeg.km < 120 && leg.km > 250)
+  const hold = scaleJump
+    ? leg.mode === 'FLYING' && leg.km > 1000
+      ? 0.14
+      : leg.mode === 'FLYING' || leg.km > 250
+        ? 0.1
+        : 0
+    : 0
+  return rawProg <= hold ? 0 : cinemaEase((rawProg - hold) / (1 - hold))
+}
+
+/** Fast structural signature so `cameraTrackRef` always invalidates when legs, coords, or durations change. */
+export function computeTrackSignature(legs: CompiledLeg[], vw: number, vh: number): string {
+  let h = legs.length
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i]
+    const s = l.dense[0]
+    const e = l.dense[l.dense.length - 1]
+    h = Math.imul(h ^ (l.id.length + Math.round(l.duration * 100) + Math.round(l.km * 10)), 16777619)
+    if (s) h = Math.imul(h ^ Math.round(s[0] * 1000) ^ Math.round(s[1] * 1000), 16777619)
+    if (e) h = Math.imul(h ^ Math.round(e[0] * 1000) ^ Math.round(e[1] * 1000), 16777619)
+  }
+  return `${legs.length}|${vw}x${vh}|${h >>> 0}`
+}
+
+function sampleTipAtTime(legs: CompiledLeg[], t: number): { legIdx: number; lat: number; lng: number } {
+  const idx = findLegIndex(legs, t)
+  const leg = legs[idx]
+  if (!leg || leg.dense.length === 0) return { legIdx: idx, lat: 20, lng: 0 }
+  const u = leg.duration > 0 ? clamp((t - leg.startTime) / leg.duration, 0, 1) : 1
+  const { tip } = sampleAtProgress(leg.dense, leg.cum, leg.geoLen, legEaseProgress(legs, idx, u))
+  return { legIdx: idx, lat: tip[0], lng: tip[1] }
+}
+
+/** Smooth a Float32Array in-place with symmetric weighted box passes (zero lag, zero overshoot). */
+function smoothArray(arr: Float32Array, passes: number): void {
+  const n = arr.length
+  if (n < 3) return
+  for (let p = 0; p < passes; p++) {
+    const prev = Float32Array.from(arr)
+    for (let i = 1; i < n - 1; i++) {
+      arr[i] = prev[i - 1] * 0.25 + prev[i] * 0.5 + prev[i + 1] * 0.25
+    }
+  }
+}
+
+/**
+ * True Pre-Calculated "Drone Pilot" Camera Director.
+ *
+ * Directly follows the actual tracer trajectory `tip(t)` slightly ahead (`+0.35s` look-ahead)
+ * while respecting a smooth global zoom-speed limit (`MAX_ZOOM_SPEED`).
+ * Ends with a **hard mathematical safe-frame guarantee pass** baked at `t = 0`:
+ *   - ZERO runtime jitter or spring fighting.
+ *   - ZERO chance of the moving tracer ever leaving the visible viewport bounds.
+ */
+export function precomputeCameraTrack(
+  legs: CompiledLeg[],
+  viewportW: number,
+  viewportH: number,
+): PrecomputedCameraTrack {
+  const keyframes: PrecomputedCameraKeyframe[] = []
+  let totalDuration = 0
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i]
+    const plan = planSmartLegCamera(legs, i, viewportW, viewportH)
+    const safe = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(plan.cruiseZoom, MAX_ZOOM))
+    keyframes.push({
+      lat: clamp(plan.anchorLat, -82, 82),
+      lng: clamp(plan.anchorLng, -180, 180),
+      zoom: clamp(Math.min(plan.cruiseZoom, safe.zoom), MIN_ZOOM, MAX_ZOOM),
+      startTime: leg.startTime,
+      duration: leg.duration,
+    })
+    totalDuration = Math.max(totalDuration, leg.startTime + leg.duration)
+  }
+
+  const sampleCount = Math.max(2, Math.ceil(totalDuration * BAKE_HZ) + 1)
+  const zoomSamples = new Float32Array(sampleCount)
+  const nxSamples = new Float32Array(sampleCount)
+  const nySamples = new Float32Array(sampleCount)
+  const tipNX = new Float32Array(sampleCount)
+  const tipNY = new Float32Array(sampleCount)
+
+  if (keyframes.length === 0) {
+    return { keyframes, totalDuration, bakeHz: BAKE_HZ, zoomSamples, nxSamples, nySamples }
+  }
+
+  // 1. Sample exact tracer coordinates (unwrapped continuously) & desired leg zooms
+  for (let s = 0; s < sampleCount; s++) {
+    const t = s / BAKE_HZ
+    const tipNow = sampleTipAtTime(legs, t)
+    const tipAhead = sampleTipAtTime(legs, Math.min(totalDuration, t + 0.35))
+
+    let xNow = lngToNormX(tipNow.lng)
+    if (s > 0) {
+      const prev = tipNX[s - 1]
+      while (xNow - prev > 0.5) xNow -= 1
+      while (xNow - prev < -0.5) xNow += 1
+    }
+    tipNX[s] = xNow
+    tipNY[s] = latToNormY(tipNow.lat)
+
+    // Predictive drone center: mostly tracks slightly ahead of the tracer, softly leaning into leg center
+    let xAhead = lngToNormX(tipAhead.lng)
+    while (xAhead - xNow > 0.5) xAhead -= 1
+    while (xAhead - xNow < -0.5) xAhead += 1
+    const yAhead = latToNormY(tipAhead.lat)
+
+    const kf = keyframes[tipNow.legIdx]
+    let xCenter = lngToNormX(kf.lng)
+    while (xCenter - xNow > 0.5) xCenter -= 1
+    while (xCenter - xNow < -0.5) xCenter += 1
+    const yCenter = latToNormY(kf.lat)
+
+    // Flights use flat takeoff & landing close-up holds so airport climb, approach & go-around
+    // patterns are actually visible instead of staying zoomed out at cruise altitude.
+    const leg = legs[tipNow.legIdx]
+    let desiredZoom = kf.zoom
+    let centerW = leg.mode === 'FLYING' ? 0.42 : 0.24
+    if (leg.mode === 'FLYING' && leg.km >= 180 && leg.duration >= 3.0) {
+      const u = clamp((t - leg.startTime) / leg.duration, 0, 1)
+      const holdWin = 0.14
+      const rampWin = 0.2
+      let closeAmt = 0
+      if (u <= holdWin) closeAmt = 1
+      else if (u < holdWin + rampWin) closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((u - holdWin) / rampWin)))
+      else if (u >= 1 - holdWin) closeAmt = 1
+      else if (u > 1 - holdWin - rampWin) closeAmt = 0.5 * (1 + Math.cos(Math.PI * ((1 - holdWin - u) / rampWin)))
+
+      if (closeAmt > 0) {
+        const targetCloseZ = Math.min(13.0, Math.max(11.4, kf.zoom + 4.8))
+        desiredZoom = kf.zoom + (targetCloseZ - kf.zoom) * closeAmt
+        // Lock camera directly onto the plane during takeoff/landing holds
+        centerW = 0.42 * (1 - closeAmt)
+      }
+    }
+    nxSamples[s] = xAhead * (1 - centerW) + xCenter * centerW
+    nySamples[s] = yAhead * (1 - centerW) + yCenter * centerW
+    zoomSamples[s] = desiredZoom
+  }
+
+  // 2. Gentle smooth + hard two-pass slope limiter (|dz/dt| <= MAX_ZOOM_SPEED) preserving takeoff/landing holds
+  const maxStep = MAX_ZOOM_SPEED / BAKE_HZ
+  smoothArray(zoomSamples, 3)
+  for (let s = 1; s < sampleCount; s++) {
+    const dz = zoomSamples[s] - zoomSamples[s - 1]
+    if (Math.abs(dz) > maxStep) zoomSamples[s] = zoomSamples[s - 1] + Math.sign(dz) * maxStep
+  }
+  for (let s = sampleCount - 2; s >= 0; s--) {
+    const dz = zoomSamples[s] - zoomSamples[s + 1]
+    if (Math.abs(dz) > maxStep) zoomSamples[s] = zoomSamples[s + 1] + Math.sign(dz) * maxStep
+  }
+  smoothArray(zoomSamples, 2)
+
+  // 3. Smooth camera pan gently (no jitter, pure drone dolly)
+  smoothArray(nxSamples, 10)
+  smoothArray(nySamples, 10)
+
+  // 4. Hard pre-calculated safe-frame guarantee pass: EVERY tracer sample stays comfortably inside view!
+  const padX = Math.max(36, viewportW * 0.16)
+  const padTop = Math.max(124, viewportH * 0.19)
+  const padBot = Math.max(84, viewportH * 0.16)
+  const halfW = Math.max(40, viewportW * 0.5 - padX)
+  const halfTop = Math.max(40, viewportH * 0.5 - padTop)
+  const halfBot = Math.max(40, viewportH * 0.5 - padBot)
+
+  const clampSamples = () => {
+    for (let s = 0; s < sampleCount; s++) {
+      const scale = TILE_SIZE * Math.pow(2, zoomSamples[s])
+      const maxDX = halfW / scale
+      const maxDYTop = halfTop / scale
+      const maxDYBot = halfBot / scale
+
+      const dx = tipNX[s] - nxSamples[s]
+      if (dx > maxDX) nxSamples[s] = tipNX[s] - maxDX
+      else if (dx < -maxDX) nxSamples[s] = tipNX[s] + maxDX
+
+      const dy = tipNY[s] - nySamples[s]
+      if (dy > maxDYBot) nySamples[s] = tipNY[s] - maxDYBot
+      else if (dy < -maxDYTop) nySamples[s] = tipNY[s] + maxDYTop
+    }
+  }
+  clampSamples()
+  smoothArray(nxSamples, 2)
+  smoothArray(nySamples, 2)
+  // Re-clamp after final smooth so sharp go-around/loop corners never escape viewport bounds
+  clampSamples()
+
+  return { keyframes, totalDuration, bakeHz: BAKE_HZ, zoomSamples, nxSamples, nySamples }
+}
+
+/** Sample the pre-baked drone-pilot camera pose at time `t`. */
+export function samplePredictiveCamera(
+  track: PrecomputedCameraTrack,
+  t: number,
+): CameraTarget | null {
+  const { keyframes, zoomSamples, nxSamples, nySamples, bakeHz } = track
+  if (keyframes.length === 0) return null
+  if (keyframes.length === 1) {
+    return { centerLat: keyframes[0].lat, centerLon: keyframes[0].lng, zoom: keyframes[0].zoom }
+  }
+  const f = clamp(t * bakeHz, 0, zoomSamples.length - 1)
+  const i0 = Math.floor(f)
+  const i1 = Math.min(zoomSamples.length - 1, i0 + 1)
+  const frac = f - i0
+  const zoom = zoomSamples[i0] + (zoomSamples[i1] - zoomSamples[i0]) * frac
+  const nx = nxSamples[i0] + (nxSamples[i1] - nxSamples[i0]) * frac
+  const ny = nySamples[i0] + (nySamples[i1] - nySamples[i0]) * frac
+  return {
+    centerLat: normYToLat(ny),
+    centerLon: normXToLng(nx),
+    zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM),
+  }
+}

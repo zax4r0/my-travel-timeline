@@ -246,7 +246,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                   </div>
                 </div>
                 <Button variant="secondary" size="xs" disabled={locked} onClick={onApplySmartSuggestion}>
-                  Apply
+                  Pick {smartSuggestion.recommendedIds.length}
                 </Button>
               </div>
             ) : null}

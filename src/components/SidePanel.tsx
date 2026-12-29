@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Lock, SlidersHorizontal, X } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
@@ -137,7 +138,7 @@ export function SidePanel(props: SidePanelProps) {
             Timeline Studio
           </h2>
           <p className="mt-0.5 truncate text-[12px] leading-4 text-zinc-500">
-            100% On-Device · Private · WebGL2 GPU
+            Local-first · WebGL2 GPU
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -362,6 +363,29 @@ export function SidePanel(props: SidePanelProps) {
           />
         </div>
       </div>
+
+      {/* Compact studio navigation & legal footer */}
+      <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-800/80 bg-zinc-950 px-4 py-2.5 text-[11px] text-zinc-500">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="transition-colors hover:text-zinc-200">
+            Home
+          </Link>
+          <Link to="/" hash="export" className="transition-colors hover:text-zinc-200">
+            Export Guide
+          </Link>
+        </div>
+        <div className="flex items-center gap-3">
+          <Link to="/privacy" className="transition-colors hover:text-zinc-200">
+            Privacy
+          </Link>
+          <Link to="/terms" className="transition-colors hover:text-zinc-200">
+            Terms
+          </Link>
+          <Link to="/cookies" className="transition-colors hover:text-zinc-200">
+            Cookies
+          </Link>
+        </div>
+      </footer>
     </aside>
   )
 }

@@ -66,11 +66,11 @@ export function distanceIdealZoom(
   const safeKm = Math.max(0.8, km)
   const isTrain = !isFlight && transport === 'train'
   const aspectAdj = aspectZoomAdjustment(viewportW, viewportH, bbox)
-  const modeOffset = isFlight ? -0.25 : isTrain ? -0.32 : 0
+  const modeOffset = isFlight ? -0.25 : isTrain ? -0.25 : 0.35
   const spotBoost = hasTouristSpot ? 1.05 : 0
-  const raw = 14.55 - Math.log2(safeKm) * (isFlight ? 0.84 : isTrain ? 0.86 : 0.8) + modeOffset + spotBoost + aspectAdj
-  const minZ = isFlight ? 3.0 : isTrain ? 4.2 : 5.0
-  const maxZ = isFlight ? 6.8 : isTrain ? (hasTouristSpot ? 15.8 : 11.8) : hasTouristSpot ? 17.0 : 15.9
+  const raw = 14.85 - Math.log2(safeKm) * (isFlight ? 0.84 : isTrain ? 0.84 : 0.78) + modeOffset + spotBoost + aspectAdj
+  const minZ = isFlight ? 3.0 : isTrain ? 4.4 : 5.2
+  const maxZ = isFlight ? 6.8 : isTrain ? (hasTouristSpot ? 16.0 : 12.6) : hasTouristSpot ? 17.2 : 16.4
   return clamp(raw, minZ, maxZ)
 }
 
@@ -277,10 +277,47 @@ export function planSmartLegCamera(
     }
   }
 
-  // Fit EXACT node-to-node bounds cleanly inside viewport — not too zoomed out, not too zoomed in!
-  const fit = fitBBoxTarget(framingBox, viewportW, viewportH, idealMaxZ)
+  // Exact safe fit guaranteeing EVERY vertex of the current leg (start, curve & end) fits cleanly inside viewport bounds
+  const exactLegSafeZoom = fitBBoxTarget(leg.bbox, viewportW, viewportH, idealMaxZ).zoom
+  let fit = fitBBoxTarget(framingBox, viewportW, viewportH, idealMaxZ)
 
-  // Keep zoom steady from node to node (zero artificial zoom-out before or zoom-in after flights)
+  // Cinema Motion Analyzer: detect flight go-arounds/loops, walks/runs/bikes, and winding scenic paths
+  const chordKm =
+    leg.dense.length >= 2
+      ? Math.max(0.2, haversineKm(leg.dense[0], leg.dense[leg.dense.length - 1]))
+      : Math.max(0.2, leg.km)
+  const sinuosity = leg.km / chordKm
+  const isLoopOrGoAround = sinuosity >= (isFlight ? 1.55 : 1.75)
+  const isWalkOrBike =
+    !isFlight && (leg.transport === 'walk' || leg.transport === 'run' || leg.transport === 'bike')
+  const isSmallPlaceExplore = !isFlight && leg.km < 18 && leg.dense.length >= 16
+
+  if (isLoopOrGoAround) {
+    // Tightly frame the entire go-around / loop arc like a cinema close-up
+    const loopBoost = clamp(0.45 + (sinuosity - 1.5) * 0.35, 0.45, 1.15)
+    const loopCeiling = isFlight ? 8.8 : 16.5
+    fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, Math.min(loopCeiling, Math.max(exactLegSafeZoom, idealMaxZ) + loopBoost))
+  } else if (isWalkOrBike || isSmallPlaceExplore) {
+    // Intimate street-level cinema zoom for walks, runs, bikes & detailed neighborhood exploring
+    const walkCeiling = leg.spot ? 16.8 : 16.2
+    fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, walkCeiling)
+  } else if (!isFlight && sinuosity >= 1.35) {
+    // Winding scenic train/road curves get a gentle close-up boost
+    fit = { ...fit, zoom: clamp(fit.zoom + 0.32, fit.zoom, Math.min(exactLegSafeZoom, 14.8)) }
+  } else if (!isFlight && cluster.count >= 3 && cluster.spanKm < 120) {
+    // Dense local clusters (3+ nearby stops) zoom in tighter for crisp streets & landmarks
+    const densityBoost = clamp(0.35 + (cluster.count - 3) * 0.14, 0.35, 0.85)
+    const clusterMax = Math.min(exactLegSafeZoom, leg.spot ? 16.6 : cluster.spanKm < 25 ? 15.6 : 13.4)
+    fit = { ...fit, zoom: clamp(fit.zoom + densityBoost, fit.zoom, Math.max(fit.zoom, clusterMax)) }
+  }
+
+  // Hard safe-bounds check: pre-calculated zoom never crops the leg's own endpoints
+  const maxSafeForLeg = fitBBoxTarget(leg.bbox, viewportW, viewportH, isLoopOrGoAround || isWalkOrBike || isSmallPlaceExplore ? 16.8 : exactLegSafeZoom).zoom
+  if (fit.zoom > maxSafeForLeg) {
+    fit = fitBBoxTarget(leg.bbox, viewportW, viewportH, maxSafeForLeg)
+  }
+
+  // Keep zoom steady from node to node (zero artificial zoom-in/out wobble mid-move)
   const cruisePull = 0
   let landingZoom = fit.zoom
   if (leg.spot && !isFlight) {

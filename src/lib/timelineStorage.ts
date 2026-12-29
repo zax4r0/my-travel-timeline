@@ -36,7 +36,7 @@ function openDB(): Promise<IDBDatabase> {
  * Falls back gracefully to localStorage for smaller datasets if IndexedDB is blocked.
  */
 export async function saveProcessedDataset(payload: StoredDataset): Promise<void> {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !Array.isArray(payload?.legs)) return
   try {
     const db = await openDB()
     await new Promise<void>((resolve, reject) => {

@@ -221,7 +221,9 @@ export function curateTimelineLegs(
     return flightDates.has(prev) || flightDates.has(next)
   }
 
-  const legs: TravelLeg[] = merged.map((seg) => {
+  const legs: TravelLeg[] = []
+  for (let segIdx = 0; segIdx < merged.length; segIdx++) {
+    const seg = merged[segIdx]
     let coords = seg.coords
     let startPt = coords[0]
     let endPt = coords[coords.length - 1]
@@ -235,13 +237,24 @@ export function curateTimelineLegs(
       Boolean(startGaz?.isAirport && endGaz?.isAirport),
     )
 
-    // Always snap FLYING legs cleanly Airport -> Airport so planes never take off/land at houses/city centers
+    // Always snap FLYING legs cleanly Airport -> Airport; recover missing departure on airplane-mode loops
     let snappedStartAirport = startGaz?.isAirport ? startGaz : null
     let snappedEndAirport = endGaz?.isAirport ? endGaz : null
     let legKm = seg.km
     if (mode === 'FLYING') {
-      const nearS = snappedStartAirport ?? matchNearestAirport(startPt, 75)
-      const nearE = snappedEndAirport ?? matchNearestAirport(endPt, 75)
+      if (legKm > 80 && haversineKm(startPt, endPt) < legKm * 0.25) {
+        const minGap = Math.max(80, legKm * 0.35)
+        for (let j = legs.length - 1; j >= 0; j--) {
+          const prevEnd = legs[j].coords[legs[j].coords.length - 1]
+          if (prevEnd && haversineKm(prevEnd, endPt) >= minGap) {
+            startPt = prevEnd
+            snappedStartAirport = null
+            break
+          }
+        }
+      }
+      const nearS = snappedStartAirport ?? matchNearestAirport(startPt, 120)
+      const nearE = snappedEndAirport ?? matchNearestAirport(endPt, 120)
       if (nearS && (!nearE || nearS.label !== nearE.label)) {
         snappedStartAirport = nearS
         startPt = [nearS.lat, nearS.lng]
@@ -361,7 +374,7 @@ export function curateTimelineLegs(
         ? formatLegLabel(finalPrefix, startName || fallbackStart, endName || fallbackEnd)
         : `${finalPrefix}: ${fallbackStart} → ${fallbackEnd}`
 
-    return {
+    legs.push({
       id: seg.id,
       date: seg.date,
       month: seg.month,
@@ -380,8 +393,8 @@ export function curateTimelineLegs(
       color,
       patternHint,
       patternLabel,
-    }
-  })
+    })
+  }
 
   return { legs, defaultAutoHidePatterns, skippedSpikes }
 }

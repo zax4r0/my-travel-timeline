@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { cinemaEase, formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
+import { legEaseProgress } from '../lib/cameraDirector'
+import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
 import { startCanvasReelRecording, type ReelRecorderSession } from '../lib/reelRecorder'
 import type {
@@ -65,6 +66,8 @@ export function useTimelinePlayback({
   const hudMonthRef = useRef<HTMLDivElement | null>(null)
   const hudDotRef = useRef<HTMLSpanElement | null>(null)
   const hudTextRef = useRef<HTMLSpanElement | null>(null)
+  const hudSubRef = useRef<HTMLSpanElement | null>(null)
+  const frameFillRef = useRef<HTMLDivElement | null>(null)
   const counterRef = useRef<HTMLSpanElement | null>(null)
   const fillRef = useRef<HTMLDivElement | null>(null)
   const thumbRef = useRef<HTMLDivElement | null>(null)
@@ -127,21 +130,22 @@ export function useTimelinePlayback({
     const grandKm = grandKmRef.current
     const count = legs.length
 
-    const syncHud = (dist: string, month: string, caption: string, dotColor: string, counter: string) => {
+    const syncHud = (dist: string, month: string, caption: string, dotColor: string, counter: string, subText?: string) => {
       if (hudDistRef.current) hudDistRef.current.textContent = dist
       if (hudMonthRef.current) hudMonthRef.current.textContent = month
       if (hudDotRef.current) hudDotRef.current.style.background = dotColor
       if (hudTextRef.current) hudTextRef.current.textContent = caption
+      if (hudSubRef.current && subText !== undefined) hudSubRef.current.textContent = subText
       if (counterRef.current) counterRef.current.textContent = counter
       return isRecordingRef.current
         ? ({ distanceText: dist, monthText: month, titleText: titleRef.current, captionText: caption, captionColor: dotColor, hudFont: hudFontRef.current } satisfies CanvasHudSnapshot)
         : null
     }
-
     if (count === 0 || dur <= 0) {
-      syncHud('0 km', 'Upload Timeline.json', 'Drop or select your Google Maps Timeline.json', '#22d3ee', '0/0')
+      syncHud('0 km', 'Upload Timeline.json', 'Ready to import', '#22d3ee', '0/0', 'Upload Timeline.json to animate')
       if (fillRef.current) fillRef.current.style.width = '0%'
       if (thumbRef.current) thumbRef.current.style.left = '0%'
+      if (frameFillRef.current) frameFillRef.current.style.width = '0%'
       mapHandleRef.current?.drawFrame({
         legs: [], hiddenLegs: [], outroClusters: [], selectedOutroClusters: [],
         activeIdx: -1, easedProgress: 0, isFinished: false, finaleAlpha: 0, pulsePhase: 0, dt,
@@ -153,6 +157,7 @@ export function useTimelinePlayback({
     const pct = Math.min(100, Math.max(0, (t / dur) * 100))
     if (fillRef.current) fillRef.current.style.width = `${pct}%`
     if (thumbRef.current) thumbRef.current.style.left = `${pct}%`
+    if (frameFillRef.current) frameFillRef.current.style.width = `${pct}%`
 
     if (t >= dur) {
       const finaleAlpha = smootherstep(Math.min(1, Math.max(0, t - dur) / 0.45))
@@ -170,7 +175,7 @@ export function useTimelinePlayback({
         mapHandleRef.current?.choreographFinale(mergeBBoxes([...legs, ...hidden].map((l) => l.bbox)))
       }
 
-      const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`)
+      const hudOverlay = syncHud(formatKm(displayKm), monthText, captionText, '#34d399', `${count}/${count}`, `${count} legs · ${formatKm(displayKm)}`)
       mapHandleRef.current?.drawFrame({
         legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
         outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
@@ -186,7 +191,8 @@ export function useTimelinePlayback({
       else break
     }
     const leg = legs[idx]
-    const eased = cinemaEase(Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration)))
+    const rawProg = Math.min(1, Math.max(0, (t - leg.startTime) / leg.duration))
+    const eased = legEaseProgress(legs, idx, rawProg)
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx
@@ -198,13 +204,15 @@ export function useTimelinePlayback({
       mapHandleRef.current?.choreographLeg(legs, idx, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
     }
 
-    const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, `${leg.label} · +${formatKm(leg.km)}`, leg.color, `${idx + 1}/${count}`)
+    const modeLabel = leg.mode === 'FLYING' ? 'Flight' : leg.transport === 'train' ? 'Rail' : leg.transport === 'walk' ? 'Walk' : leg.transport === 'bike' ? 'Ride' : leg.transport === 'bus' ? 'Bus' : 'Drive'
+    const routeTitle = leg.cityStart && leg.cityEnd ? `${modeLabel} · ${leg.cityStart} → ${leg.cityEnd}` : leg.label
+    const hudOverlay = syncHud(formatKm(leg.prevKm + leg.km * eased), leg.month, routeTitle, leg.color, `${idx + 1}/${count}`, `+${formatKm(leg.km)} · ${leg.month}`)
     mapHandleRef.current?.drawFrame({
       legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: selectedClustersRef.current,
       outroStyle: outroStyleRef.current, outroBackdrop: outroBackdropRef.current,
       activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
       pulsePhase: pulsePhaseRef.current, dt, speed: isRecordingRef.current ? 1 : speedRef.current,
-      isPlaying: isPlayingRef.current, allowCameraStep: true, hudOverlay,
+      isPlaying: isPlayingRef.current, allowCameraStep: true, currentTimeSec: t, hudOverlay,
     })
   }, [mapHandleRef])
 
@@ -384,7 +392,7 @@ export function useTimelinePlayback({
 
   return {
     isPlaying, isRecording, preloadStatus, speed, setSpeed, activeLegId,
-    hudDistRef, hudMonthRef, hudDotRef, hudTextRef, counterRef, fillRef, thumbRef,
+    hudDistRef, hudMonthRef, hudDotRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
     handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
     handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,
   }

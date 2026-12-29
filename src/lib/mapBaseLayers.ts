@@ -40,14 +40,18 @@ export function drawVectorBase(
   ctx.fillStyle = getOceanGradient(ctx, w, h)
   ctx.fillRect(0, 0, w, h)
 
+  const worldOffsets = [-scale, 0, scale]
+
   ctx.strokeStyle = 'rgba(148, 180, 210, 0.08)'
   ctx.lineWidth = 1
   ctx.beginPath()
-  for (let lon = -180; lon <= 180; lon += 15) {
-    const x = cx + (lngToWorldX(lon, scale) - centerWX)
-    if (x >= -2 && x <= w + 2) {
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, h)
+  for (const ox of worldOffsets) {
+    for (let lon = -180; lon < 180; lon += 15) {
+      const x = cx + (lngToWorldX(lon, scale) + ox - centerWX)
+      if (x >= -2 && x <= w + 2) {
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, h)
+      }
     }
   }
   for (let lat = -75; lat <= 75; lat += 15) {
@@ -61,53 +65,61 @@ export function drawVectorBase(
 
   ctx.strokeStyle = '#3f5f73'
   ctx.lineWidth = 1.1
-  for (let i = 0; i < VECTOR_LAND_POLYS.length; i++) {
-    const poly = VECTOR_LAND_POLYS[i]
-    const pts = poly.pts
-    if (pts.length < 3) continue
-    ctx.beginPath()
-    for (let j = 0; j < pts.length; j++) {
-      const px = cx + (lngToWorldX(pts[j][1], scale) - centerWX)
-      const py = cy + (latToWorldY(pts[j][0], scale) - centerWY)
-      if (j === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
+  for (const ox of worldOffsets) {
+    for (let i = 0; i < VECTOR_LAND_POLYS.length; i++) {
+      const poly = VECTOR_LAND_POLYS[i]
+      const pts = poly.pts
+      if (pts.length < 3) continue
+      ctx.beginPath()
+      for (let j = 0; j < pts.length; j++) {
+        const px = cx + (lngToWorldX(pts[j][1], scale) + ox - centerWX)
+        const py = cy + (latToWorldY(pts[j][0], scale) - centerWY)
+        if (j === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fillStyle = poly.fill
+      ctx.fill()
+      ctx.stroke()
     }
-    ctx.closePath()
-    ctx.fillStyle = poly.fill
-    ctx.fill()
-    ctx.stroke()
   }
 
   ctx.strokeStyle = 'rgba(200, 215, 230, 0.16)'
   ctx.lineWidth = 0.9
   ctx.setLineDash([4, 4])
-  for (let i = 0; i < VECTOR_BORDERS.length; i++) {
-    const line = VECTOR_BORDERS[i]
-    ctx.beginPath()
-    for (let j = 0; j < line.length; j++) {
-      const px = cx + (lngToWorldX(line[j][1], scale) - centerWX)
-      const py = cy + (latToWorldY(line[j][0], scale) - centerWY)
-      if (j === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
+  for (const ox of worldOffsets) {
+    for (let i = 0; i < VECTOR_BORDERS.length; i++) {
+      const line = VECTOR_BORDERS[i]
+      ctx.beginPath()
+      for (let j = 0; j < line.length; j++) {
+        const px = cx + (lngToWorldX(line[j][1], scale) + ox - centerWX)
+        const py = cy + (latToWorldY(line[j][0], scale) - centerWY)
+        if (j === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
     }
-    ctx.stroke()
   }
   ctx.setLineDash([])
 
+  ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  for (let i = 0; i < VECTOR_LABELS.length; i++) {
-    const lbl = VECTOR_LABELS[i]
-    if (zoom < lbl.minZ || zoom > lbl.maxZ) continue
-    const px = cx + (lngToWorldX(lbl.lng, scale) - centerWX)
-    const py = cy + (latToWorldY(lbl.lat, scale) - centerWY)
-    if (px < -40 || px > w + 40 || py < -20 || py > h + 20) continue
-    ctx.font = lbl.sea
-      ? '600 9.5px system-ui, -apple-system, sans-serif'
-      : '700 10px system-ui, -apple-system, sans-serif'
-    ctx.fillStyle = lbl.sea ? 'rgba(125, 165, 198, 0.42)' : 'rgba(218, 228, 238, 0.34)'
-    ctx.fillText(lbl.text, px, py)
+  for (const ox of worldOffsets) {
+    for (let i = 0; i < VECTOR_LABELS.length; i++) {
+      const lbl = VECTOR_LABELS[i]
+      if (zoom < lbl.minZ || zoom > lbl.maxZ) continue
+      const px = cx + (lngToWorldX(lbl.lng, scale) + ox - centerWX)
+      const py = cy + (latToWorldY(lbl.lat, scale) - centerWY)
+      if (px < -40 || px > w + 40 || py < -20 || py > h + 20) continue
+      ctx.font = lbl.sea
+        ? '600 9.5px system-ui, -apple-system, sans-serif'
+        : '700 10px system-ui, -apple-system, sans-serif'
+      ctx.fillStyle = lbl.sea ? 'rgba(125, 165, 198, 0.42)' : 'rgba(218, 228, 238, 0.34)'
+      ctx.fillText(lbl.text, px, py)
+    }
   }
+  ctx.restore()
 }
 
 /**
@@ -136,8 +148,9 @@ export function drawRasterLayer(
   const maxIdx = Math.pow(2, tileZ)
   const tileWorldPx = scale / maxIdx
 
-  const tx0 = clamp(Math.floor((centerWX - cx) / tileWorldPx) - 1, 0, maxIdx - 1)
-  const tx1 = clamp(Math.floor((centerWX + cx) / tileWorldPx) + 1, 0, maxIdx - 1)
+  // Allow tile X to extend past [0, maxIdx - 1] and wrap modulo maxIdx so antimeridian views never go blank!
+  const tx0 = Math.floor((centerWX - cx) / tileWorldPx) - 1
+  const tx1 = Math.floor((centerWX + cx) / tileWorldPx) + 1
   const ty0 = clamp(Math.floor((centerWY - cy) / tileWorldPx) - 1, 0, maxIdx - 1)
   const ty1 = clamp(Math.floor((centerWY + cy) / tileWorldPx) + 1, 0, maxIdx - 1)
   if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return
@@ -148,8 +161,9 @@ export function drawRasterLayer(
 
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
+      const wrappedTx = ((tx % maxIdx) + maxIdx) % maxIdx
       const prio = tileZ <= 5 ? 12 : Math.abs(tx - midTx) + Math.abs(ty - midTy) < 1.5 ? 10 : 6
-      const entry = tileCache.request(source, tileZ, tx, ty, prio)
+      const entry = tileCache.request(source, tileZ, wrappedTx, ty, prio)
 
       const dx = cx + (tx * tileWorldPx - centerWX)
       const dy = cy + (ty * tileWorldPx - centerWY)
@@ -170,7 +184,7 @@ export function drawRasterLayer(
       for (let dz = 1; tileZ - dz >= 2; dz++) {
         const az = tileZ - dz
         const f = Math.pow(2, dz)
-        const ax = Math.floor(tx / f)
+        const ax = Math.floor(wrappedTx / f)
         const ay = Math.floor(ty / f)
         const aEntry = tileCache.get(`${source}/${az}/${ax}/${ay}`)
         if (
@@ -181,12 +195,12 @@ export function drawRasterLayer(
         ) {
           const nw = aEntry.img.naturalWidth
           const nh = aEntry.img.naturalHeight
-          const sx = clamp(((tx % f) / f) * nw, 0, nw)
+          const sx = clamp(((wrappedTx % f) / f) * nw, 0, nw)
           const sy = clamp(((ty % f) / f) * nh, 0, nh)
           const sw = clamp(nw / f, 1, nw - sx)
           const sh = clamp(nh / f, 1, nh - sy)
           try {
-            ctx.drawImage(aEntry.img, sx, sy, sw, sh, dx, dy, dw, dh)
+            ctx.drawImage(aEntry.bitmap ?? aEntry.img, sx, sy, sw, sh, dx, dy, dw, dh)
             drewFallback = true
           } catch {
             // Ignore
@@ -196,13 +210,13 @@ export function drawRasterLayer(
       }
 
       // Child quadrant fallback (when zooming OUT so zoomed-in tiles fill immediately)
-      if (!drewFallback && tileZ < 16) {
+      if (!drewFallback && tileZ < 17) {
         const cz = tileZ + 1
         const halfW = dw * 0.5
         const halfH = dh * 0.5
         for (let oy = 0; oy < 2; oy++) {
           for (let ox = 0; ox < 2; ox++) {
-            const cEntry = tileCache.get(`${source}/${cz}/${tx * 2 + ox}/${ty * 2 + oy}`)
+            const cEntry = tileCache.get(`${source}/${cz}/${wrappedTx * 2 + ox}/${ty * 2 + oy}`)
             if (
               cEntry &&
               cEntry.status === 'loaded' &&
@@ -211,7 +225,7 @@ export function drawRasterLayer(
             ) {
               try {
                 ctx.drawImage(
-                  cEntry.img,
+                  cEntry.bitmap ?? cEntry.img,
                   dx + ox * halfW,
                   dy + oy * halfH,
                   halfW + 0.5,

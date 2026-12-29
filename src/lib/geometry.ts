@@ -302,14 +302,18 @@ export function smootherstep(t: number): number {
 }
 
 /**
- * Calm documentary leg-progress easing (`0.55 * linear + 0.45 * smoothstep`).
- * Unlike quintic `smootherstep` (whose midpoint surges to 1.875× speed), `cinemaEase`
- * peaks at only 1.22× so lines & trackers glide steadily without rocketing mid-route.
+ * Documentary "Start → Steady Glide → Stop" easing with subtle node breath pauses.
+ *  - First 8% holds gently on the departure node while the camera eases smoothly.
+ *  - Middle 84% accelerates gently from near-rest, cruises steadily, and decelerates cleanly.
+ *  - Final 8% pauses softly on the arrival node so every stop registers cleanly.
  */
 export function cinemaEase(t: number): number {
-  const x = Math.max(0, Math.min(1, t))
+  const hold = 0.08
+  if (t <= hold) return 0
+  if (t >= 1 - hold) return 1
+  const x = (t - hold) / (1 - hold * 2)
   const s = x * x * (3 - 2 * x)
-  return x * 0.55 + s * 0.45
+  return x * 0.22 + s * 0.78
 }
 
 export function formatKm(km: number): string {

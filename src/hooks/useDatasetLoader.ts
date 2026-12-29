@@ -26,51 +26,86 @@ interface DatasetLoaderCallbacks {
 }
 
 /**
- * Repair legacy cached datasets on restore:
+ * Repair flights & legacy cached datasets dynamically (zero hardcoding):
  *  1. Demote misclassified <1200 km non-airport legs back to GROUND so they trace real roads.
- *  2. Snap ALL FLYING legs strictly Airport -> Airport (coords + labels) so flights never
- *     start/end at a city house or train station.
+ *  2. Recover missing departure airports caused by airplane-mode GPS loss (when a flight's
+ *     recorded `coords` only capture the arrival approach/taxi loop while `leg.km` is huge)
+ *     by chaining from the preceding leg's ending coordinate.
+ *  3. Snap ALL FLYING legs strictly Airport -> Airport (coords + labels).
  */
 function repairLegacyFlightModes(legs: TravelLeg[]): TravelLeg[] {
-  return legs.map((leg) => {
-    if (leg.mode !== 'FLYING' || leg.coords.length < 2) return leg
-    const s = leg.coords[0]
+  if (!Array.isArray(legs)) return []
+  const repaired: TravelLeg[] = []
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i]
+    if (leg.mode !== 'FLYING' || leg.coords.length < 2) {
+      repaired.push(leg)
+      continue
+    }
+    let s = leg.coords[0]
     const e = leg.coords[leg.coords.length - 1]
-    if (!s || !e) return leg
+    if (!s || !e) {
+      repaired.push(leg)
+      continue
+    }
 
-    if (leg.km <= 1200) {
+    // 1. Airplane-mode GPS recovery FIRST (before any demotion check!): when `coords` only
+    // capture the arrival approach/loop (chord < 25% of km), pull the departure coordinate
+    // from the nearest preceding leg ending far from arrival.
+    const rawChordKm = haversineKm(s, e)
+    let recoveredOrigin = false
+    if (leg.km > 80 && rawChordKm < leg.km * 0.25) {
+      const minGap = Math.max(80, leg.km * 0.35)
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = repaired[j]
+        if (!prev || prev.coords.length === 0) continue
+        const candidateEnd = prev.coords[prev.coords.length - 1]
+        if (haversineKm(candidateEnd, e) >= minGap) {
+          s = candidateEnd
+          recoveredOrigin = true
+          break
+        }
+      }
+    }
+
+    // 2. Only demote <1200 km non-airport legs that were NOT recovered airplane-mode flights
+    if (leg.km <= 1200 && !recoveredOrigin) {
       const sg = matchGazetteer(s)
       const eg = matchGazetteer(e)
       const isAirportToAirport = Boolean(sg?.isAirport && eg?.isAirport)
       if (!isAirportToAirport && !leg.label.includes('QR ') && !leg.label.includes('Airport')) {
-        return {
+        repaired.push({
           ...leg,
           mode: 'GROUND' as const,
           transport: leg.km >= 180 ? ('bus' as const) : ('car' as const),
           activityPrefix: leg.km >= 180 ? 'Drive' : leg.activityPrefix,
           label: leg.label.replace(/^Flight:/, 'Drive:'),
-        }
+        })
+        continue
       }
     }
 
-    // Snap confirmed flights strictly Airport -> Airport
-    const nearS = matchNearestAirport(s, 75)
-    const nearE = matchNearestAirport(e, 75)
+    // 3. Snap confirmed flights strictly Airport -> Airport
+    const nearS = matchNearestAirport(s, 120)
+    const nearE = matchNearestAirport(e, 120)
     if (nearS && nearE && nearS.label !== nearE.label) {
       const startCoord: [number, number] = [nearS.lat, nearS.lng]
       const endCoord: [number, number] = [nearE.lat, nearE.lng]
       const airKm = Math.round(haversineKm(startCoord, endCoord))
-      return {
+      repaired.push({
         ...leg,
         coords: [startCoord, endCoord],
         km: airKm > 20 ? airKm : leg.km,
         cityStart: nearS.label,
         cityEnd: nearE.label,
         label: formatLegLabel('Flight', nearS.label, nearE.label),
-      }
+      })
+      continue
     }
-    return leg
-  })
+
+    repaired.push(leg)
+  }
+  return repaired
 }
 
 /**
@@ -99,10 +134,14 @@ export function useDatasetLoader({ showToast, onHydratedDataset }: DatasetLoader
     let cancelled = false
     setRoadCache(loadRoadCache())
     void loadProcessedDataset().then((stored) => {
-      if (cancelled || !stored || stored.legs.length === 0) return
+      if (cancelled || !stored || !Array.isArray(stored.legs) || stored.legs.length === 0) return
       const repaired = repairLegacyFlightModes(stored.legs)
+      const changed = repaired.some(
+        (r, i) => r.label !== stored.legs[i]?.label || r.mode !== stored.legs[i]?.mode || r.coords.length !== stored.legs[i]?.coords.length,
+      )
       defaultAutoHideRef.current = stored.defaultAutoHidePatterns || {}
-      skipNextSaveRef.current = true
+      // Only skip saving when nothing was repaired; persist repaired flights back to IndexedDB immediately
+      skipNextSaveRef.current = !changed
       setAllLegs(repaired)
       setUploadStatus(stored.uploadStatus || `Restored ${repaired.length} processed trips`)
       onHydratedRef.current(repaired, defaultAutoHideRef.current, stored.uploadStatus)

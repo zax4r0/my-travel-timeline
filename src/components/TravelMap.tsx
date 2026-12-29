@@ -1,6 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { NativeCameraController } from '../lib/camera'
-import { sampleAtProgress } from '../lib/geometry'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { useFreeMapCamera } from '../hooks/useFreeMapCamera'
+import { clamp, fitBBoxTarget, NativeCameraController } from '../lib/camera'
+import { computeTrackSignature, precomputeCameraTrack, samplePredictiveCamera, type PrecomputedCameraTrack } from '../lib/cameraDirector'
 import { MapLibre3DEngine } from '../lib/map3dEngine'
 import { computeTargetAtmosphere, MapAtmosphereController } from '../lib/mapAtmosphere'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
@@ -33,6 +34,7 @@ export interface DrawFrameOpts {
   speed?: number
   isPlaying?: boolean
   allowCameraStep: boolean
+  currentTimeSec?: number
   hudOverlay?: CanvasHudSnapshot | null
 }
 
@@ -51,6 +53,8 @@ export interface TravelMapHandle {
   /** Synchronously resize canvas to exact even 2K backing pixels BEFORE MediaRecorder captures stream. */
   prepareForRecording: () => HTMLCanvasElement | null
   getCanvasElement: () => HTMLCanvasElement | null
+  zoomBy: (delta: number) => void
+  fitAll: (bbox: [number, number, number, number]) => void
   isCameraAnimating: () => boolean
 }
 
@@ -62,6 +66,8 @@ interface TravelMapProps {
   showTourism: boolean
   view3D: boolean
   isRecording: boolean
+  freePan?: boolean
+  onFreeInteract?: () => void
   onMapClick?: () => void
   onVectorFallbackChange?: (isFallback: boolean) => void
 }
@@ -80,7 +86,7 @@ function get2KTargetPixels(aspectRatio: AspectRatio, cssW: number, cssH: number)
  */
 export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
   function TravelMap(
-    { mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, onMapClick, onVectorFallbackChange },
+    { mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, freePan = false, onFreeInteract, onMapClick, onVectorFallbackChange },
     ref,
   ) {
     const stageRef = useRef<HTMLDivElement | null>(null)
@@ -90,6 +96,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
     const webglRef = useRef<WebGLMapRenderer | null>(null)
     const ctx2dRef = useRef<CanvasRenderingContext2D | null>(null)
     const gl3dRef = useRef<MapLibre3DEngine | null>(null)
+    const cameraTrackRef = useRef<{ key: string; track: PrecomputedCameraTrack | null }>({ key: '', track: null })
     const [use2DCanvas, setUse2DCanvas] = useState(false)
     const use2DCanvasRef = useRef(false)
 
@@ -201,13 +208,8 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         activate2DFallback()
         paint2D(null, null)
       } catch {
-        // Immediate automatic fallback to dedicated 2D HiDPI canvas so lines NEVER disappear
         activate2DFallback()
-        try {
-          paint2D(null, null)
-        } catch {
-          // Ignore nested fallback failure
-        }
+        try { paint2D(null, null) } catch {}
       }
     }
 
@@ -228,6 +230,34 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       cache.prefetchArea(theme.tileSource, lat, lng, zoom, sizeRef.current.w, sizeRef.current.h, sizeRef.current.dpr)
     }
 
+    const freePanRef = useRef(freePan)
+    freePanRef.current = freePan
+    const onFreeInteractRef = useRef(onFreeInteract)
+    onFreeInteractRef.current = onFreeInteract
+
+    const handleFreePoseChange = useCallback((next: { lat: number; lng: number; zoom: number }) => {
+      cameraRef.current.snapTo({ centerLat: next.lat, centerLon: next.lng, zoom: next.zoom })
+      const theme = MAP_THEME_BY_ID[mapLayerRef.current]
+      if (tileCacheRef.current && theme?.tileSource) {
+        tileCacheRef.current.prefetchArea(theme.tileSource, next.lat, next.lng, next.zoom, sizeRef.current.w, sizeRef.current.h, sizeRef.current.dpr)
+      }
+      schedulePaint()
+    }, [])
+
+    const getFreePose = useCallback(() => ({
+      lat: cameraRef.current.lat,
+      lng: cameraRef.current.lng,
+      zoom: cameraRef.current.zoom,
+    }), [])
+
+    useFreeMapCamera({
+      ref: stageRef,
+      enabled: freePan,
+      getPose: getFreePose,
+      onChange: handleFreePoseChange,
+      onInteract: () => onFreeInteractRef.current?.(),
+    })
+
     useImperativeHandle(ref, () => ({
       drawFrame: (opts) => {
         lastOptsRef.current = opts
@@ -235,24 +265,28 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
           !opts.isFinished && opts.activeIdx >= 0 && opts.activeIdx < opts.legs.length
             ? opts.legs[opts.activeIdx]
             : opts.legs[opts.legs.length - 1]
-        if (opts.allowCameraStep) {
-          let activeTip: [number, number] | null = null
-          if (!opts.isFinished && activeLeg && activeLeg.dense.length >= 2) {
-            const { tip } = sampleAtProgress(activeLeg.dense, activeLeg.cum, activeLeg.geoLen, opts.easedProgress)
-            activeTip = tip
-            cameraRef.current.trackLiveTip(tip, activeLeg, opts.easedProgress, opts.speed ?? 1)
+        if (opts.allowCameraStep && !freePanRef.current) {
+          if (!opts.isFinished && activeLeg && opts.legs.length > 0) {
+            const trackKey = computeTrackSignature(opts.legs, sizeRef.current.w, sizeRef.current.h)
+            if (cameraTrackRef.current.key !== trackKey) {
+              cameraTrackRef.current = { key: trackKey, track: precomputeCameraTrack(opts.legs, sizeRef.current.w, sizeRef.current.h) }
+            }
+            const tSample = opts.currentTimeSec ?? activeLeg.startTime + opts.easedProgress * activeLeg.duration
+            const predicted = cameraTrackRef.current.track ? samplePredictiveCamera(cameraTrackRef.current.track, tSample) : null
+            if (predicted) cameraRef.current.snapTo(predicted)
+          } else {
+            cameraRef.current.step(opts.dt, true)
           }
-          cameraRef.current.step(opts.dt, true, activeTip, sizeRef.current.w, sizeRef.current.h)
         }
         const targetAtmo = computeTargetAtmosphere(activeLeg?.date, cameraRef.current.lat, activeLeg?.weather, showWeatherRef.current, activeLeg?.startHour)
         atmosphereRef.current.step(targetAtmo, opts.dt)
         paintNow(opts)
       },
-      choreographLeg: (legs, legIdx, speed, forceSnap = false) => {
+      choreographLeg: (legs, legIdx, _speed, _forceSnap = false) => {
+        if (freePanRef.current) return
         syncCanvasSize()
-        const fit = cameraRef.current.choreographLeg(legs, legIdx, sizeRef.current.w, sizeRef.current.h, speed, forceSnap)
+        const fit = cameraRef.current.choreographLeg(legs, legIdx, sizeRef.current.w, sizeRef.current.h, 1, false)
         if (fit) prefetchDestination(fit.centerLat, fit.centerLon, fit.zoom)
-        // Look-ahead prefetch NEXT leg's destination tiles so the map is already sharp before arrival
         const nextLeg = legs[legIdx + 1]
         if (nextLeg && nextLeg.dense.length >= 2) {
           const mid = nextLeg.dense[Math.floor(nextLeg.dense.length * 0.5)]
@@ -260,6 +294,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         }
       },
       choreographFinale: (bbox) => {
+        if (freePanRef.current) return
         syncCanvasSize()
         cameraRef.current.choreographFinale(bbox, sizeRef.current.w, sizeRef.current.h)
       },
@@ -284,6 +319,15 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         return view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current
       },
       getCanvasElement: () => (view3DRef.current || use2DCanvasRef.current ? canvas2dOverlayRef.current : canvasRef.current),
+      zoomBy: (delta) => {
+        const cam = cameraRef.current
+        handleFreePoseChange({ lat: cam.lat, lng: cam.lng, zoom: clamp(cam.zoom + delta, 1.5, 17.2) })
+      },
+      fitAll: (bbox) => {
+        syncCanvasSize()
+        const fit = fitBBoxTarget(bbox, sizeRef.current.w, sizeRef.current.h, 13.5)
+        handleFreePoseChange({ lat: fit.centerLat, lng: fit.centerLon, zoom: fit.zoom })
+      },
       isCameraAnimating: () => cameraRef.current.isAnimating(),
     }))
 
@@ -375,8 +419,8 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
     return (
       <div
         ref={stageRef}
-        onClick={onMapClick}
-        className="absolute inset-0 h-full w-full select-none bg-[#070d15]"
+        onClick={freePan ? undefined : onMapClick}
+        className={`absolute inset-0 h-full w-full select-none bg-[#070d15] ${freePan ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
       >
         <div
           ref={gl3dHostRef}

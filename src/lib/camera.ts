@@ -213,10 +213,13 @@ export class NativeCameraController {
 
     const isFlight = leg.mode === 'FLYING'
     const target = plan.initialTarget
-    const posTime = clamp((isFlight ? 0.85 : plan.isLongTrack ? 0.78 : 0.72) / spd, 0.34, 1.5)
-    const zoomTime = clamp((isFlight ? 0.92 : plan.isLongTrack ? 0.92 : 0.85) / spd, 0.36, 1.65)
-    const maxZSpd = clamp((isFlight ? 1.8 : 1.4) * spd, 0.55, 2.4)
-    const maxPSpd = clamp((isFlight ? 1.35 : plan.isLongTrack ? 1.2 : 0.95) * spd, 0.45, 2.2)
+    // Pre-calculate exact transition speed from the zoom & world delta so zoom finishes
+    // crisply before the moving tracer can ever approach a viewport edge.
+    const zoomDelta = Math.abs(target.zoom - this.zoom)
+    const zoomTime = clamp((zoomDelta > 2.2 ? 0.28 : isFlight ? 0.45 : 0.65) / spd, 0.16, 1.1)
+    const posTime = clamp((zoomDelta > 2.2 ? 0.34 : isFlight ? 0.56 : 0.64) / spd, 0.18, 1.25)
+    const maxZSpd = clamp((zoomDelta > 2.2 ? 16.0 : isFlight ? 7.5 : 3.0) * spd, 1.5, 22.0)
+    const maxPSpd = clamp((zoomDelta > 2.2 ? 6.0 : isFlight ? 2.6 : 1.5) * spd, 0.8, 8.0)
 
     this.setSmoothTarget(target, posTime, zoomTime, maxZSpd, maxPSpd)
     this.baseTargetNX = lngToNormX(plan.anchorLng)
@@ -253,16 +256,14 @@ export class NativeCameraController {
       let anchorX = this.baseTargetNX
       if (anchorX - this.nx > 0.5) anchorX -= 1
       else if (anchorX - this.nx < -0.5) anchorX += 1
-      const tipShare = leg.mode === 'FLYING' ? 0.14 : 0.24
-      const railShare = leg.mode === 'FLYING' ? 0.1 : 0.18
+      const tipShare = leg.mode === 'FLYING' ? 0.12 : 0.22
+      const railShare = leg.mode === 'FLYING' ? 0.08 : 0.16
       const aShare = 1 - tipShare - railShare
-      this.targetNX = anchorX * aShare + railX * railShare + tipX * tipShare
-      this.targetNY = this.baseTargetNY * aShare + railY * railShare + tipY * tipShare
+      // Ramp drift gently from 0 once the line begins moving so zero step-jump happens on frame 1
+      const driftScale = easedProgress > 0 ? Math.min(1, easedProgress * 4) : 0
+      this.targetNX = anchorX * (1 - driftScale * (1 - aShare)) + (railX * railShare + tipX * tipShare) * driftScale
+      this.targetNY = this.baseTargetNY * (1 - driftScale * (1 - aShare)) + (railY * railShare + tipY * tipShare) * driftScale
       this.targetZoom = this.baseTargetZoom
-      this.smoothTimePos = clamp((leg.mode === 'FLYING' ? 0.85 : 0.65) / spd, 0.28, 1.45)
-      this.smoothTimeZoom = clamp(0.92 / spd, 0.36, 1.65)
-      this.maxPosSpeed = clamp((leg.mode === 'FLYING' ? 1.25 : 1.4) * spd, 0.5, 2.6)
-      this.maxZoomSpeed = clamp(1.4 * spd, 0.5, 2.2)
       this.autoMoving = true
       return
     }
@@ -299,70 +300,39 @@ export class NativeCameraController {
   }
 
   /**
-   * Gentle safe-frame guard: feeds corrections into the spring target ONLY when the camera
-   * is not mid-transition — never mutates `this.nx`/`this.ny` directly outside `smoothDamp`,
-   * which previously fought the spring velocity and caused high-frequency shake/jitter.
+   * Pure deterministic critically-damped spring step.
+   * Zero reactive per-frame bounds nudging or zoom pumping — all safe framing is
+   * pre-calculated once per leg inside `planSmartLegCamera()`.
    */
-  private keepTipInSafeFrame(tip: LatLngTuple, viewportW: number, viewportH: number): void {
-    if (viewportW < 80 || viewportH < 80) return
-    const scale = TILE_SIZE * Math.pow(2, this.zoom)
-    let tipX = lngToNormX(tip[1])
-    if (tipX - this.nx > 0.5) tipX -= 1
-    else if (tipX - this.nx < -0.5) tipX += 1
-    const tipY = latToNormY(tip[0])
-    const sx = viewportW * 0.5 + (tipX - this.nx) * scale
-    const sy = viewportH * 0.5 + (tipY - this.ny) * scale
-    const padX = Math.max(28, viewportW * 0.14)
-    const padTop = Math.max(115, viewportH * 0.19)
-    const padBot = Math.max(66, viewportH * 0.13)
-    const corrPxX = sx < padX ? sx - padX : sx > viewportW - padX ? sx - (viewportW - padX) : 0
-    const corrPxY = sy < padTop ? sy - padTop : sy > viewportH - padBot ? sy - (viewportH - padBot) : 0
-    if (corrPxX !== 0 || corrPxY !== 0) {
-      this.targetNX = this.nx + (corrPxX * 0.55) / scale
-      this.targetNY = clamp(this.ny + (corrPxY * 0.55) / scale, 0.01, 0.99)
-      this.autoMoving = true
-    }
-  }
+  public step(dt: number, allowStep: boolean, _activeTip?: LatLngTuple | null, _viewportW = 0, _viewportH = 0): boolean {
+    if (!allowStep || !this.autoMoving || dt <= 0) return false
+    // Pure analytical critically-damped spring: zoom leads naturally on large zoom-outs
+    // without reactive per-frame bounds nudging or artificial pan stalls.
+    const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, this.smoothTimePos, this.maxPosSpeed, dt)
+    const [nextNY, nextVY] = smoothDamp(this.ny, this.targetNY, this.velY, this.smoothTimePos, this.maxPosSpeed, dt)
+    const [nextZ, nextVZ] = smoothDamp(this.zoom, this.targetZoom, this.velZ, this.smoothTimeZoom, this.maxZoomSpeed, dt)
+    this.nx = nextNX
+    this.ny = nextNY
+    this.zoom = clamp(nextZ, MIN_ZOOM, MAX_ZOOM)
+    this.velX = nextVX
+    this.velY = nextVY
+    this.velZ = nextVZ
+    this.lat = normYToLat(this.ny)
+    this.lng = normXToLng(this.nx)
 
-  public step(dt: number, allowStep: boolean, activeTip?: LatLngTuple | null, viewportW = 0, viewportH = 0): boolean {
-    if (!allowStep || (!this.autoMoving && !activeTip) || dt <= 0) return false
-    if (this.autoMoving) {
-      // Scale-synchronized panning: when zooming out from a tight city to a wide flight,
-      // softly damp horizontal pan speed until zoom catches up so screen velocity never spikes.
-      const zoomLag = this.zoom - this.targetZoom
-      const effPosSmooth =
-        zoomLag > 0.65 ? this.smoothTimePos * clamp(1 + zoomLag * 0.28, 1, 2.8) : this.smoothTimePos
-      const effMaxPos =
-        zoomLag > 0.65 ? this.maxPosSpeed / clamp(1 + zoomLag * 0.35, 1, 3.2) : this.maxPosSpeed
-
-      const [nextNX, nextVX] = smoothDamp(this.nx, this.targetNX, this.velX, effPosSmooth, effMaxPos, dt)
-      const [nextNY, nextVY] = smoothDamp(this.ny, this.targetNY, this.velY, effPosSmooth, effMaxPos, dt)
-      const [nextZ, nextVZ] = smoothDamp(this.zoom, this.targetZoom, this.velZ, this.smoothTimeZoom, this.maxZoomSpeed, dt)
-      this.nx = nextNX
-      this.ny = nextNY
-      this.zoom = clamp(nextZ, MIN_ZOOM, MAX_ZOOM)
-      this.velX = nextVX
-      this.velY = nextVY
-      this.velZ = nextVZ
+    const settled =
+      Math.hypot(this.targetNX - this.nx, this.targetNY - this.ny) < 1e-5 &&
+      Math.abs(this.targetZoom - this.zoom) < 0.002 &&
+      Math.hypot(this.velX, this.velY) < 1e-4 &&
+      Math.abs(this.velZ) < 0.01
+    if (settled) {
+      this.nx = ((this.targetNX % 1) + 1) % 1
+      this.ny = this.targetNY
+      this.zoom = this.targetZoom
+      this.velX = this.velY = this.velZ = 0
       this.lat = normYToLat(this.ny)
       this.lng = normXToLng(this.nx)
-
-      const settled =
-        Math.hypot(this.targetNX - this.nx, this.targetNY - this.ny) < 1e-5 &&
-        Math.abs(this.targetZoom - this.zoom) < 0.002 &&
-        Math.hypot(this.velX, this.velY) < 1e-4 &&
-        Math.abs(this.velZ) < 0.01
-      if (settled) {
-        this.nx = ((this.targetNX % 1) + 1) % 1
-        this.ny = this.targetNY
-        this.zoom = this.targetZoom
-        this.velX = this.velY = this.velZ = 0
-        this.lat = normYToLat(this.ny)
-        this.lng = normXToLng(this.nx)
-        this.autoMoving = false
-      }
-    } else if (activeTip) {
-      this.keepTipInSafeFrame(activeTip, viewportW, viewportH)
+      this.autoMoving = false
     }
     return true
   }

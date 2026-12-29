@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import {
   EyeOff,
   Loader2,
+  Lock,
   Maximize2,
   Pause,
   Play,
   RotateCcw,
   Square,
   Tag,
+  Unlock,
   Video,
 } from 'lucide-react'
 import { cn } from '../lib/cn'
@@ -40,6 +43,7 @@ interface ControlsBarProps {
   quickFilter: QuickFilter
   cleanMode: boolean
   labelsOn: boolean
+  freePan: boolean
   onTogglePlay: () => void
   onReplay: () => void
   onStartRecord: () => void
@@ -50,6 +54,7 @@ interface ControlsBarProps {
   onQuickFilterChange: (qf: QuickFilter) => void
   onToggleLabels: () => void
   onToggleClean: () => void
+  onToggleFreePan: () => void
   onSeek: (timeSec: number) => void
   counterRef: React.RefObject<HTMLSpanElement | null>
   scrubberFillRef: React.RefObject<HTMLDivElement | null>
@@ -73,6 +78,7 @@ export function ControlsBar({
   quickFilter,
   cleanMode,
   labelsOn,
+  freePan,
   onTogglePlay,
   onReplay,
   onStartRecord,
@@ -83,6 +89,7 @@ export function ControlsBar({
   onQuickFilterChange,
   onToggleLabels,
   onToggleClean,
+  onToggleFreePan,
   onSeek,
   counterRef,
   scrubberFillRef,
@@ -327,6 +334,27 @@ export function ControlsBar({
             <Tag className="h-3 w-3" />
             <span>Labels</span>
           </Button>
+
+          <Button
+            variant={freePan ? 'secondary' : 'outline'}
+            size="xs"
+            disabled={isRecording}
+            title={freePan ? 'Lock camera back to timeline' : 'Unlock camera to pan & zoom freely with mouse'}
+            onClick={onToggleFreePan}
+            className="w-[82px]"
+          >
+            {freePan ? <Unlock className="h-3 w-3 text-amber-300" /> : <Lock className="h-3 w-3 text-zinc-400" />}
+            <span>{freePan ? 'Free' : 'Unlock'}</span>
+          </Button>
+
+          <Link
+            to="/explore"
+            title="Open Full-Screen Free Explorer"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 text-[11.5px] font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+          >
+            <Maximize2 className="h-3 w-3 text-cyan-300" />
+            <span>Explore</span>
+          </Link>
 
           <Button variant="outline" size="xs" title="Hide UI (H)" onClick={onToggleClean} className="w-[74px]">
             <EyeOff className="h-3.5 w-3.5 text-zinc-400" />

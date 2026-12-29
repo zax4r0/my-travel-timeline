@@ -146,8 +146,9 @@ export const THIRD_PARTY_SERVICES: ThirdPartyService[] = [
     name: 'Wikimedia / English Wikipedia GeoSearch',
     category: 'Tourist Landmarks',
     hosts: ['en.wikipedia.org/w/api.php'],
-    dataSent: 'Destination latitude/longitude (gsradius=900 m), IP address.',
-    precision: 'Bucketed nearby area (~900 m radius)',
+    dataSent:
+      'Bucketed destination latitude/longitude (~1.4 km grid, gsradius=1200 m), IP address.',
+    precision: '~1.4 km bucket (gsradius=1200 m)',
     trigger: 'Toggle-gated (Tourism ON)',
     purpose:
       'Identifies nearby landmark or point-of-interest titles for ground legs when Tourism highlights are enabled.',
@@ -239,16 +240,17 @@ export const BROWSER_STORAGE_ITEMS: StorageItem[] = [
     name: 'travel-timeline-tiles-v1',
     category: 'Performance Cache',
     contents:
-      'Service Worker cache for public map tiles, 3D Terrarium DEM tiles, and OpenFreeMap vector tiles (capped at 2,200 entries). Coordinate-lookup API responses are NOT cached by the Service Worker.',
+      'Service Worker cache for public map tiles, 3D Terrarium DEM tiles, and OpenFreeMap vector tiles (capped at 2,200 entries).',
     retention: 'Up to 30 days (LRU eviction) or until cleared via browser site data.',
   },
   {
     mechanism: 'Cache Storage',
-    name: 'travel-timeline-pages-v1',
-    category: 'Strictly Necessary',
+    name: 'travel-timeline-data-v1',
+    category: 'Performance Cache',
     contents:
-      'Service Worker offline fallback cache for same-origin HTML navigations (capped at 32 entries).',
-    retention: 'Up to 7 days or until cleared via browser site data.',
+      'Service Worker cache for public API GET responses (geocoding, OSRM road shapes, weather, Wikipedia landmarks, and Overpass building footprints; capped at 1,200 entries).',
+    retention:
+      'Up to 14 days (LRU eviction), or until you click "Clear Data & Preferences" or clear browser site data.',
   },
 ]
 

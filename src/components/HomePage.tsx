@@ -187,10 +187,16 @@ const LOCAL_ITEMS = [
 
 const EXTERNAL_ITEMS = [
   { name: 'Map & 3D terrain tiles', detail: 'Esri ArcGIS, AWS Open Data, OpenFreeMap' },
-  { name: 'City & locality names', detail: 'BigDataCloud & OSM Nominatim (~11 m precision)' },
+  { name: 'City & locality names', detail: 'BigDataCloud & OSM Nominatim (~2.8 km bucket)' },
   { name: 'Road curve snapping', detail: 'Project OSRM public server (~1.1 m precision)' },
-  { name: 'Building footprints', detail: 'Overpass API mirrors (< 35 km stops, ~1.1 m)' },
-  { name: 'Weather & landmarks', detail: 'Open-Meteo (~28 km) & Wikipedia (only when toggled on)' },
+  {
+    name: 'Building footprints',
+    detail: 'Overpass API mirrors (< 35 km or spots, ~550 m bucket)',
+  },
+  {
+    name: 'Weather & landmarks',
+    detail: 'Open-Meteo (~28 km, incl. hidden flights) & Wikipedia (~1.4 km) when toggled on',
+  },
 ]
 
 export function HomePage() {

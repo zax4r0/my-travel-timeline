@@ -84,14 +84,12 @@ function CookiesRoute() {
           </table>
         </div>
         <p className="mt-4 text-[13px] text-zinc-400">
-          In addition, our Service Worker maintains Cache Storage entries solely for public map
-          tiles (<code>travel-timeline-tiles-v1</code>) and offline HTML navigation fallbacks (
-          <code>travel-timeline-pages-v1</code>). Coordinate-lookup API responses (such as
-          geocoding, OSRM routing, weather, landmarks, and Overpass buildings) are{' '}
-          <strong>not</strong> stored in Service Worker caches, and any legacy{' '}
-          <code>travel-timeline-data-v1</code> cache is automatically deleted when the updated
-          Service Worker activates. Your browser also maintains its own standard HTTP cache for
-          downloaded assets according to browser settings and response headers.
+          In addition, our Service Worker maintains Cache Storage entries for public map tiles (
+          <code>travel-timeline-tiles-v1</code>, up to 2,200 entries / 30 days) and public API GET
+          responses including geocoding, OSRM routing, weather, landmarks, and Overpass buildings (
+          <code>travel-timeline-data-v1</code>, up to 1,200 entries / 14 days). Same-origin
+          JS/CSS/HTML app bundles are intentionally not precached by the Service Worker; your
+          browser maintains its own standard HTTP cache according to response headers.
         </p>
       </section>
 
@@ -118,14 +116,16 @@ function CookiesRoute() {
               /app
             </Link>{' '}
             and click <strong>Clear Data &amp; Preferences</strong>. This deletes the saved dataset
-            from IndexedDB (<code>travelTimelineDB_v1</code>) and resets preferences (
-            <code>travelTimeline_prefs_v3</code>).
+            from IndexedDB (<code>travelTimelineDB_v1</code>), clears{' '}
+            <code>travelTimeline_processedLegs_v1</code> and preferences (
+            <code>travelTimeline_prefs_v3</code>), and removes the Service Worker API cache (
+            <code>travel-timeline-data-v1</code>).
           </li>
           <li>
-            <strong>Remove API &amp; Service Worker caches too:</strong> To also wipe{' '}
+            <strong>Remove local lookup &amp; map tile caches too:</strong> To also wipe{' '}
             <code>travelTimeline_geoCache_v1</code>, <code>travelTimeline_roadCache_v2</code>,{' '}
-            <code>travelTimeline_buildings_v1</code>, and the Service Worker caches (
-            <code>travel-timeline-tiles-v1</code>, <code>travel-timeline-pages-v1</code>), clear
+            <code>travelTimeline_buildings_v1</code>, <code>travelTimeline_heroDemoPos_v1</code>,
+            and the Service Worker map tile cache (<code>travel-timeline-tiles-v1</code>), clear
             this site&apos;s storage in your browser developer tools or privacy settings (
             <code>Settings → Privacy &amp; Security → Site data / Delete browsing data</code>).
           </li>

@@ -200,9 +200,9 @@ function PrivacyRoute() {
           We set <strong>zero first-party advertising, tracking, or analytics cookies</strong>. We
           use browser <code>IndexedDB</code> and <code>localStorage</code> solely to keep your
           imported timeline, Studio preferences, and API lookup caches on your device. Our Service
-          Worker caches static app assets, public map tiles (<code>travel-timeline-tiles-v1</code>),
-          and HTML pages (<code>travel-timeline-pages-v1</code>) — coordinate-lookup API responses
-          are <strong>not</strong> cached by the Service Worker. See our full inventory in the{' '}
+          Worker caches public map tiles (<code>travel-timeline-tiles-v1</code>) and public
+          coordinate-lookup API GET responses (<code>travel-timeline-data-v1</code>) — same-origin
+          JS/CSS/HTML bundles are intentionally not precached. See our full inventory in the{' '}
           <Link to="/cookies" className="text-cyan-300 underline underline-offset-2">
             Cookie &amp; Storage Policy
           </Link>
@@ -219,13 +219,14 @@ function PrivacyRoute() {
         <ul>
           <li>
             Clicking <strong>Clear Data &amp; Preferences</strong> inside the Studio&apos;s Import /
-            Export panel (which removes the saved dataset from IndexedDB and clears preferences).
+            Export panel (which removes the saved dataset from IndexedDB, clears preferences, and
+            deletes the <code>travel-timeline-data-v1</code> Service Worker cache).
           </li>
           <li>
             Clearing site data (<code>Cookies and site data</code> / <code>IndexedDB</code> /{' '}
             <code>Local storage</code> / <code>Cache storage</code>) in your browser settings to
-            also remove all cached geocoding, road, building footprint, and Service Worker tile/page
-            caches.
+            also remove all cached geocoding, road, building footprint, demo position, and Service
+            Worker map tile caches.
           </li>
         </ul>
         <p>

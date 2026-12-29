@@ -1,4 +1,5 @@
 import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
+import { COLOR_GRADE_BY_ID } from './colorGrading'
 import type { MapAtmosphereController } from './mapAtmosphere'
 import { drawVectorBase } from './mapBaseLayers'
 import {
@@ -43,6 +44,7 @@ export class WebGLMapRenderer {
   private uTileSeason: WebGLUniformLocation | null
   private uTileWet: WebGLUniformLocation | null
   private uTileDaylight: WebGLUniformLocation | null
+  private uTileColorGrade: WebGLUniformLocation | null
   private uBgRect: WebGLUniformLocation | null
   private uBgUv: WebGLUniformLocation | null
   private uBgRes: WebGLUniformLocation | null
@@ -92,6 +94,7 @@ export class WebGLMapRenderer {
     this.uTileSeason = gl.getUniformLocation(tileProg, 'u_season')
     this.uTileWet = gl.getUniformLocation(tileProg, 'u_wetness')
     this.uTileDaylight = gl.getUniformLocation(tileProg, 'u_daylight')
+    this.uTileColorGrade = gl.getUniformLocation(tileProg, 'u_colorGrade')
 
     this.uBgRect = gl.getUniformLocation(bgProg, 'u_rect')
     this.uBgUv = gl.getUniformLocation(bgProg, 'u_uvRect')
@@ -225,6 +228,7 @@ export class WebGLMapRenderer {
     const s = atmo?.current.season ?? [0, 0, 0, 0]
     gl.uniform4f(this.uTileSeason, s[0], s[1], s[2], s[3])
     gl.uniform1f(this.uTileWet, atmo?.current.wetness ?? 0); gl.uniform1f(this.uTileDaylight, atmo?.current.daylight ?? 1)
+    gl.uniform1f(this.uTileColorGrade, 0)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 
@@ -258,6 +262,7 @@ export class WebGLMapRenderer {
     dpr: number,
     isFastZooming = false,
     atmosphere?: MapAtmosphereController,
+    colorGradeIndex = 0,
   ): number {
     let tileZ = pickTileZoom(zoom, dpr, source)
     let maxIdx = Math.pow(2, tileZ)
@@ -289,6 +294,7 @@ export class WebGLMapRenderer {
     gl.uniform4f(this.uTileSeason, s[0], s[1], s[2], s[3])
     gl.uniform1f(this.uTileWet, atmosphere?.current.wetness ?? 0)
     gl.uniform1f(this.uTileDaylight, atmosphere?.current.daylight ?? 1)
+    gl.uniform1f(this.uTileColorGrade, colorGradeIndex)
 
     const midTx = (tx0 + tx1) * 0.5
     const midTy = (ty0 + ty1) * 0.5
@@ -352,7 +358,7 @@ export class WebGLMapRenderer {
       mapLayer, labelsOn, tileCache, legs, hiddenLegs = [],
       outroClusters = [], selectedOutroClusters = [], outroStyle = 'constellation', outroBackdrop = 'map',
       activeIdx, easedProgress, isFinished, finaleAlpha = 0, pulsePhase, hudOverlay = null, atmosphere,
-      showTourism = true,
+      showTourism = true, colorGrade = 'cinematic',
     } = params
 
     if (width <= 0 || height <= 0) return true
@@ -396,7 +402,7 @@ export class WebGLMapRenderer {
         this.drawGpuBg(width, height, [0.055, 0.106, 0.16], [0.027, 0.051, 0.082], 1)
         const drawn = this.drawGpuRasterLayer(
           theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, width, height,
-          1, theme.shaderGrade, dpr, isFastZooming, atmosphere,
+          1, theme.shaderGrade, dpr, isFastZooming, atmosphere, COLOR_GRADE_BY_ID[colorGrade]?.shaderIndex ?? 0,
         )
         if (drawn === 0) {
           octx.setTransform(ovDpr, 0, 0, ovDpr, 0, 0)
@@ -441,11 +447,13 @@ export class WebGLMapRenderer {
     if (atmosphere && finaleAlpha < 0.9) {
       atmosphere.drawOverlay(octx, width, height, 1 - finaleAlpha)
     }
+    const reservedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     if (activeTip) {
       const pulse = (Math.sin(pulsePhase * 6.2) + 1) * 0.5
       const transport = inferTransportType(activeTip.leg)
       drawTransportTracker(octx, transport, activeTip.tx, activeTip.ty, activeTip.heading, activeTip.leg.color, pulse)
-      drawDistanceBadge(octx, activeTip.tx, activeTip.ty, activeTip.leg.km, transport === 'flight', width, height)
+      reservedBoxes.push({ x1: activeTip.tx - 16, y1: activeTip.ty - 16, x2: activeTip.tx + 16, y2: activeTip.ty + 16 })
+      reservedBoxes.push(drawDistanceBadge(octx, activeTip.tx, activeTip.ty, activeTip.leg.km, transport === 'flight', width, height))
     }
     drawVisitedCityLabels(
       octx,
@@ -460,6 +468,7 @@ export class WebGLMapRenderer {
       height,
       null,
       getHudTopMargin(height, hudOverlay),
+      reservedBoxes,
     )
     if (showTourism && spots.length > 0 && finaleAlpha < 0.4) {
       drawTouristSpotMarkers(octx, spots, camLng, scale, cx, cy, centerWX, centerWY, width, height)

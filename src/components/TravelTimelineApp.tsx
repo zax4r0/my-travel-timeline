@@ -72,7 +72,10 @@ export function TravelTimelineApp() {
     hudFont: state.hudFont,
     mapLayer: state.mapLayer,
     aspectRatio: state.aspectRatio,
+    exportPreset: state.exportPreset ?? 'ig-1080',
     view3D: state.view3D,
+    overviewMode: Boolean(state.overviewMode),
+    zoomKeyframes: state.zoomKeyframes ?? [],
     showWeather: state.showWeather,
     speed: state.playbackSpeed ?? 1,
     onSpeedChange: state.setPlaybackSpeed,
@@ -151,6 +154,8 @@ export function TravelTimelineApp() {
             ref={mapHandleRef}
             mapLayer={state.mapLayer}
             aspectRatio={state.aspectRatio}
+            exportPreset={state.exportPreset ?? 'ig-1080'}
+            colorGrade={state.colorGrade ?? 'cinematic'}
             labelsOn={labelsOn}
             showWeather={state.showWeather}
             showTourism={state.showTourism}
@@ -169,15 +174,47 @@ export function TravelTimelineApp() {
           />
           <div className="stage-vignette pointer-events-none absolute inset-0 z-[300]" />
 
+          {/* Blender-style floating offline render progress overlay (always visible regardless of sidebar scroll) */}
+          {playback.isRecording ? (
+            <div className="pointer-events-none absolute inset-0 z-[520] flex items-center justify-center bg-black/55 p-6 backdrop-blur-sm">
+              <div className="pointer-events-auto flex w-full max-w-[320px] flex-col gap-3 rounded-xl border border-zinc-700 bg-zinc-950/95 p-4 text-zinc-100 shadow-2xl">
+                <div className="flex items-center justify-between text-[13px] font-semibold">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                    <span>Rendering Offline MP4...</span>
+                  </span>
+                  <span className="font-mono text-[12px] text-emerald-300 tabular-nums">
+                    {playback.renderProgress?.pct ?? 0}%
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-400 transition-[width] duration-150"
+                    style={{ width: `${playback.renderProgress?.pct ?? 0}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400 tabular-nums">
+                  <span>
+                    {playback.renderProgress && playback.renderProgress.totalFrames > 1
+                      ? `Frame ${playback.renderProgress.frame} / ${playback.renderProgress.totalFrames}`
+                      : 'Initializing encoder...'}
+                  </span>
+                  <span>
+                    {playback.renderProgress && playback.renderProgress.totalFrames > 1
+                      ? `${playback.renderProgress.fps}fps · ETA ${playback.renderProgress.etaSec}s`
+                      : `${playback.renderProgress?.fps ?? 60}fps`}
+                  </span>
+                </div>
+                <Button variant="destructive" size="xs" onClick={playback.handleCancelRecordReel} className="w-full">
+                  <Square className="h-3 w-3 fill-current" />
+                  <span>Cancel Render</span>
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Status badges */}
           <div className="absolute top-3 left-3 z-[440] flex flex-col items-start gap-1.5">
-            {playback.isRecording ? (
-              <Button variant="destructive" size="xs" onClick={playback.handleCancelRecordReel}>
-                <Square className="h-3 w-3 fill-current" />
-                <span>REC · Cancel</span>
-              </Button>
-            ) : null}
-
             {state.isProcessing && !playback.isRecording ? (
               <div className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950/90 px-2.5 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur-md">
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -333,6 +370,7 @@ export function TravelTimelineApp() {
           speed={playback.speed}
           mapLayer={state.mapLayer}
           aspectRatio={state.aspectRatio}
+          exportPreset={state.exportPreset ?? 'ig-1080'}
           quickFilter={state.quickFilter}
           cleanMode={cleanMode}
           labelsOn={labelsOn}
@@ -425,6 +463,10 @@ export function TravelTimelineApp() {
         hasData={state.hasData}
         aspectRatio={state.aspectRatio}
         onAspectRatioChange={state.setAspectRatio}
+        exportPreset={state.exportPreset ?? 'ig-1080'}
+        onExportPresetChange={state.setExportPreset}
+        colorGrade={state.colorGrade ?? 'cinematic'}
+        onColorGradeChange={state.setColorGrade}
         outroStyle={state.outroStyle}
         onOutroStyleChange={state.setOutroStyle}
         outroBackdrop={state.outroBackdrop}
@@ -449,6 +491,7 @@ export function TravelTimelineApp() {
         onPreviewOutro={playback.handlePreviewOutro}
         preloadStatus={playback.preloadStatus}
         isRecording={playback.isRecording}
+        renderProgress={playback.renderProgress}
         onStartRecordReel={playback.handleStartRecordReel}
         onCancelRecordReel={playback.handleCancelRecordReel}
         minDistanceKm={state.minDistanceKm}

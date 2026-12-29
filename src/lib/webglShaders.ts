@@ -33,6 +33,7 @@ uniform float u_gradeMode;
 uniform vec4 u_season;  // (spring, summer, autumn, winter)
 uniform float u_wetness;
 uniform float u_daylight; // 0.2 = night, 0.72 = golden hour, 1.0 = daylight
+uniform float u_colorGrade; // 0 = natural, 1 = cinematic, 2 = vibrant, 3 = film
 out vec4 outColor;
 void main() {
   vec4 c = texture(u_tex, v_uv);
@@ -120,6 +121,30 @@ void main() {
     rgb = mix(rgb, nightCol, nightAmt * 0.76);
   }
 
+  // Broadcast-safe sRGB / Rec. 709 color grading pass (prevents crushed blacks in H.264/IG/Edits)
+  if (u_colorGrade > 0.5) {
+    float gLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    if (u_colorGrade < 1.5) {
+      // 1: Cinema — lifted deep shadows, gentle S-curve contrast, subtle cool-shadow / warm-highlight split
+      vec3 lifted = rgb * 0.96 + vec3(0.014, 0.015, 0.020);
+      vec3 sat = mix(vec3(dot(lifted, vec3(0.2126, 0.7152, 0.0722))), lifted, 1.13);
+      vec3 curved = mix(sat, smoothstep(vec3(0.0), vec3(1.0), sat), 0.16);
+      vec3 split = mix(curved * vec3(0.97, 0.99, 1.04), curved * vec3(1.03, 1.01, 0.97), smoothstep(0.25, 0.85, gLuma));
+      rgb = clamp(split, 0.0, 1.0);
+    } else if (u_colorGrade < 2.5) {
+      // 2: Vibrant — punchy Reels pop with crisp midtone contrast
+      vec3 sat = mix(vec3(gLuma), rgb, 1.25);
+      vec3 curved = (sat - 0.5) * 1.10 + 0.51;
+      rgb = clamp(curved, 0.0, 1.0);
+    } else {
+      // 3: Film — warm golden highlights, teal-slate shadows, soft fade
+      vec3 lifted = rgb * 0.93 + vec3(0.026, 0.024, 0.022);
+      vec3 sat = mix(vec3(dot(lifted, vec3(0.2126, 0.7152, 0.0722))), lifted, 1.04);
+      vec3 split = mix(sat * vec3(0.94, 1.00, 1.05), sat * vec3(1.07, 1.02, 0.91), smoothstep(0.2, 0.82, gLuma));
+      rgb = clamp(split, 0.0, 1.0);
+    }
+  }
+
   outColor = vec4(rgb, c.a * u_alpha);
 }
 `
@@ -190,6 +215,7 @@ export function compileProgram(
     gl.shaderSource(sh, src)
     gl.compileShader(sh)
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.warn('WebGL shader compile error:', gl.getShaderInfoLog(sh))
       gl.deleteShader(sh)
       return null
     }
@@ -214,6 +240,7 @@ export function compileProgram(
   gl.deleteShader(vs)
   gl.deleteShader(fs)
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.warn('WebGL program link error:', gl.getProgramInfoLog(prog))
     gl.deleteProgram(prog)
     return null
   }

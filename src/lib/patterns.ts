@@ -3,7 +3,9 @@ import { isValidHudFont } from './hudFonts'
 import { isValidMapLayer } from './mapThemes'
 import type {
   AspectRatio,
+  ColorGradePreset,
   DetectedPattern,
+  ExportPreset,
   LegVisibility,
   OutroBackdrop,
   OutroStyle,
@@ -17,6 +19,8 @@ export const STORAGE_KEY = 'travelTimeline_prefs_v3'
 export const DEFAULT_TITLE = 'My Travel Timeline'
 
 const VALID_RATIOS = new Set<AspectRatio>(['9:16', '4:5', '1:1', 'full'])
+const VALID_EXPORT_PRESETS = new Set<ExportPreset>(['ig-1080', 'edits-2k', 'master-4k'])
+const VALID_COLOR_GRADES = new Set<ColorGradePreset>(['natural', 'cinematic', 'vibrant', 'film'])
 const VALID_OUTRO_STYLES = new Set<OutroStyle>(['constellation', 'blueprint', 'cinematic', 'minimal'])
 const VALID_OUTRO_BACKDROPS = new Set<OutroBackdrop>(['map', 'vector', 'black'])
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -109,6 +113,12 @@ export function loadPrefs(): Partial<PersistedPrefs> {
     if (typeof parsed.view3D === 'boolean') out.view3D = parsed.view3D
     if (parsed.aspectRatio && VALID_RATIOS.has(parsed.aspectRatio)) {
       out.aspectRatio = parsed.aspectRatio
+    }
+    if (parsed.exportPreset && VALID_EXPORT_PRESETS.has(parsed.exportPreset)) {
+      out.exportPreset = parsed.exportPreset
+    }
+    if (parsed.colorGrade && VALID_COLOR_GRADES.has(parsed.colorGrade)) {
+      out.colorGrade = parsed.colorGrade
     }
     if (parsed.outroStyle && VALID_OUTRO_STYLES.has(parsed.outroStyle)) {
       out.outroStyle = parsed.outroStyle

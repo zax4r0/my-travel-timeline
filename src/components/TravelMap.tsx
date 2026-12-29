@@ -7,11 +7,14 @@ import { MapLibre3DEngine } from '../lib/map3dEngine'
 import { computeTargetAtmosphere, MapAtmosphereController } from '../lib/mapAtmosphere'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
 import { renderNativeMapFrame } from '../lib/nativeMapRenderer'
+import { getExportTargetPixels } from '../lib/reelRecorder'
 import { RasterTileCache } from '../lib/tileCache'
 import type {
   AspectRatio,
   CanvasHudSnapshot,
+  ColorGradePreset,
   CompiledLeg,
+  ExportPreset,
   MapLayer,
   OutroBackdrop,
   OutroCluster,
@@ -60,11 +63,24 @@ export interface TravelMapHandle {
   zoomBy: (delta: number) => void
   fitAll: (bbox: [number, number, number, number]) => void
   isCameraAnimating: () => boolean
+  getOfflineContext: () => {
+    tileCache: RasterTileCache
+    logicalW: number
+    logicalH: number
+    labelsOn: boolean
+    showWeather: boolean
+    showTourism: boolean
+    colorGrade: ColorGradePreset
+    overviewMode: boolean
+    zoomKeyframes: ZoomKeyframe[]
+  } | null
 }
 
 interface TravelMapProps {
   mapLayer: MapLayer
   aspectRatio: AspectRatio
+  exportPreset?: ExportPreset
+  colorGrade?: ColorGradePreset
   labelsOn: boolean
   showWeather: boolean
   showTourism: boolean
@@ -77,8 +93,6 @@ interface TravelMapProps {
   onMapClick?: () => void
   onVectorFallbackChange?: (isFallback: boolean) => void
 }
-
-function evenPx(v: number): number { return Math.max(2, Math.round(v / 2) * 2) }
 
 function getSafeGpuMaxEdge(canvas: HTMLCanvasElement | null): number {
   const MAX_CAP = 4096
@@ -96,29 +110,13 @@ function getSafeGpuMaxEdge(canvas: HTMLCanvasElement | null): number {
   return MAX_CAP
 }
 
-function get2KTargetPixels(
-  aspectRatio: AspectRatio,
-  cssW: number,
-  cssH: number,
-  _gpuMax: number,
-): { pw: number; ph: number; dpr: number } {
-  // Exact Instagram Reels / Feed native masters (zero harsh re-encoding or fractional blur!):
-  //  9:16 -> 1080×1920 | 4:5 -> 1080×1350 | 1:1 -> 1080×1080 | full -> 1920×1080
-  if (aspectRatio === '9:16') return { pw: 1080, ph: 1920, dpr: 1080 / Math.max(1, cssW) }
-  if (aspectRatio === '4:5') return { pw: 1080, ph: 1350, dpr: 1080 / Math.max(1, cssW) }
-  if (aspectRatio === '1:1') return { pw: 1080, ph: 1080, dpr: 1080 / Math.max(1, cssW) }
-  const maxEdge = Math.max(cssW, cssH, 1)
-  const dpr = Math.max(1, 1920 / maxEdge)
-  return { pw: evenPx(cssW * dpr), ph: evenPx(cssH * dpr), dpr }
-}
-
 /**
  * Hardware-Accelerated WebGL2 2K/120FPS Map Engine with dedicated 2D HiDPI fallback canvas
  * (automatically recovers from Chrome WebGL disabled / context loss and composites 3D Globe).
  */
 export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
   function TravelMap(
-    { mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, freePan = false, overviewMode = false, zoomKeyframes = [], onFreeInteract, onMapClick, onVectorFallbackChange },
+    { mapLayer, aspectRatio, exportPreset = 'ig-1080', colorGrade = 'cinematic', labelsOn, showWeather, showTourism, view3D, isRecording, freePan = false, overviewMode = false, zoomKeyframes = [], onFreeInteract, onMapClick, onVectorFallbackChange },
     ref,
   ) {
     const stageRef = useRef<HTMLDivElement | null>(null)
@@ -138,6 +136,8 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
     const sizeRef = useRef({ w: 360, h: 640, dpr: 2 })
     const mapLayerRef = useRef(mapLayer)
     const aspectRef = useRef(aspectRatio)
+    const exportPresetRef = useRef<ExportPreset>(exportPreset)
+    const colorGradeRef = useRef<ColorGradePreset>(colorGrade)
     const labelsOnRef = useRef(labelsOn)
     const showWeatherRef = useRef(showWeather)
     const showTourismRef = useRef(showTourism)
@@ -180,7 +180,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
       let pw: number, ph: number, dpr: number
       if (isRecordingRef.current) {
         const safeGpuMax = use2DCanvasRef.current || view3DRef.current ? 4096 : gpuMaxEdgeRef.current
-        ;({ pw, ph, dpr } = get2KTargetPixels(aspectRef.current, w, h, safeGpuMax))
+        ;({ pw, ph, dpr } = getExportTargetPixels(aspectRef.current, exportPresetRef.current, w, h, safeGpuMax))
       } else {
         dpr = Math.min(2.5, Math.max(window.devicePixelRatio || 1, 2))
         if (Math.max(w * dpr, h * dpr) > 2560) dpr = 2560 / Math.max(w, h)
@@ -214,7 +214,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         outroStyle: opts.outroStyle, outroBackdrop: opts.outroBackdrop,
         activeIdx: opts.activeIdx, easedProgress: opts.easedProgress, isFinished: opts.isFinished,
         finaleAlpha: opts.finaleAlpha, pulsePhase: opts.pulsePhase, hudOverlay: opts.hudOverlay,
-        atmosphere: atmosphereRef.current, showTourism: showTourismRef.current,
+        atmosphere: atmosphereRef.current, showTourism: showTourismRef.current, colorGrade: colorGradeRef.current,
       }
 
       const paint2D = (bgCanvas3D: HTMLCanvasElement | null, project3D: ((lat: number, lng: number) => [number, number] | null) | null) => {
@@ -425,11 +425,29 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         handleFreePoseChange({ lat: fit.centerLat, lng: fit.centerLon, zoom: fit.zoom })
       },
       isCameraAnimating: () => cameraRef.current.isAnimating(),
+      getOfflineContext: () => {
+        const tileCache = tileCacheRef.current
+        if (!tileCache) return null
+        syncCanvasSize()
+        return {
+          tileCache,
+          logicalW: sizeRef.current.w,
+          logicalH: sizeRef.current.h,
+          labelsOn: labelsOnRef.current,
+          showWeather: showWeatherRef.current,
+          showTourism: showTourismRef.current,
+          colorGrade: colorGradeRef.current,
+          overviewMode: overviewModeRef.current,
+          zoomKeyframes: zoomKeyframesRef.current,
+        }
+      },
     }))
 
     useEffect(() => {
       mapLayerRef.current = mapLayer
       aspectRef.current = aspectRatio
+      exportPresetRef.current = exportPreset
+      colorGradeRef.current = colorGrade
       labelsOnRef.current = labelsOn
       showWeatherRef.current = showWeather
       showTourismRef.current = showTourism
@@ -459,7 +477,7 @@ export const TravelMap = forwardRef<TravelMapHandle, TravelMapProps>(
         if (predicted) cameraRef.current.snapTo(predicted)
       }
       paintNow(opts)
-    }, [mapLayer, aspectRatio, labelsOn, showWeather, showTourism, view3D, isRecording, overviewMode, zoomKeyframes])
+    }, [mapLayer, aspectRatio, exportPreset, colorGrade, labelsOn, showWeather, showTourism, view3D, isRecording, overviewMode, zoomKeyframes])
 
     // Lazily mount free MapLibre 3D Globe + 3D Buildings + 3D Terrain ONLY when user turns on 3D view
     useEffect(() => {

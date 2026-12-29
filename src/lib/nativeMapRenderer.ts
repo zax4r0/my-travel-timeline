@@ -1,4 +1,5 @@
 import { clamp, latToWorldY, lngToWorldX, TILE_SIZE } from './camera'
+import { COLOR_GRADE_BY_ID } from './colorGrading'
 import { sampleAtProgress } from './geometry'
 import type { MapAtmosphereController } from './mapAtmosphere'
 import { drawRasterLayer, drawVectorBase } from './mapBaseLayers'
@@ -17,6 +18,7 @@ import type { RasterTileCache } from './tileCache'
 import { drawTouristSpotMarkers } from './tourismDetector'
 import type {
   CanvasHudSnapshot,
+  ColorGradePreset,
   CompiledLeg,
   LatLngTuple,
   MapLayer,
@@ -52,6 +54,7 @@ export interface NativeRenderParams {
   hudOverlay?: CanvasHudSnapshot | null
   atmosphere?: MapAtmosphereController
   showTourism?: boolean
+  colorGrade?: ColorGradePreset
   /** Optional 3D Globe background canvas + projection callback when MapLibre 3D mode is active. */
   bgCanvas3D?: HTMLCanvasElement | null
   project3D?: ((lat: number, lng: number) => [number, number] | null) | null
@@ -164,8 +167,9 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
       ctx.clearRect(0, 0, width, height)
     }
   } else {
+    const gradeFilter = COLOR_GRADE_BY_ID[params.colorGrade ?? 'natural']?.cssFilter ?? 'none'
     if (bgCanvas3D && bgCanvas3D.width > 0 && bgCanvas3D.height > 0 && project3D) {
-      // Composite live 3D Globe + 3D Buildings + 3D Mountains directly onto the 2K export canvas!
+      // Composite live 3D Globe + 3D Buildings + 3D Mountains directly onto the export canvas!
       try {
         ctx.drawImage(bgCanvas3D, 0, 0, width, height)
         using3D = true
@@ -194,6 +198,16 @@ export function renderNativeMapFrame(params: NativeRenderParams): void {
         drawRasterLayer(ctx, theme.tileSource!, tileCache, camZoom, scale, cx, cy, centerWX, centerWY, 1, isFastZooming, dpr)
         if (theme.canvasTint) {
           ctx.fillStyle = theme.canvasTint
+          ctx.fillRect(0, 0, width, height)
+        }
+      }
+      // Subtle color-grade overlay tint for 2D fallback (zero expensive per-tile ctx.filter pass!)
+      if (gradeFilter !== 'none') {
+        if (params.colorGrade === 'film') {
+          ctx.fillStyle = 'rgba(245, 208, 150, 0.06)'
+          ctx.fillRect(0, 0, width, height)
+        } else if (params.colorGrade === 'vibrant') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.03)'
           ctx.fillRect(0, 0, width, height)
         }
       }

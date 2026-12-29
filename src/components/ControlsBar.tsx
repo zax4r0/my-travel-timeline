@@ -21,7 +21,8 @@ import {
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
 import { MAP_THEME_BY_ID } from '../lib/mapThemes'
-import type { AspectRatio, CompiledLeg, MapLayer, QuickFilter, ZoomKeyframe } from '../lib/types'
+import { EXPORT_PRESET_BY_ID } from '../lib/reelRecorder'
+import type { AspectRatio, CompiledLeg, ExportPreset, MapLayer, QuickFilter, ZoomKeyframe } from '../lib/types'
 import { MapThemePicker } from './MapThemePicker'
 import { Button } from './ui/primitives'
 
@@ -45,6 +46,7 @@ interface ControlsBarProps {
   speed: number
   mapLayer: MapLayer
   aspectRatio: AspectRatio
+  exportPreset?: ExportPreset
   quickFilter: QuickFilter
   cleanMode: boolean
   labelsOn: boolean
@@ -88,6 +90,7 @@ export function ControlsBar({
   speed,
   mapLayer,
   aspectRatio,
+  exportPreset = 'ig-1080',
   quickFilter,
   cleanMode,
   labelsOn,
@@ -123,6 +126,7 @@ export function ControlsBar({
   const [sliderValue, setSliderValue] = useState(0)
   const [tooltip, setTooltip] = useState<{ leftPct: number; text: string } | null>(null)
   const activeTheme = MAP_THEME_BY_ID[mapLayer] ?? MAP_THEME_BY_ID.satellite
+  const exportShortLabel = EXPORT_PRESET_BY_ID[exportPreset]?.shortLabel ?? '1080p'
 
   const getFracFromClientX = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect()
@@ -383,16 +387,16 @@ export function ControlsBar({
             variant={isRecording ? 'destructive' : 'outline'}
             size="xs"
             disabled={!isRecording && (preloadingAssets || isPlaying)}
-            title={isRecording ? 'Cancel video recording' : 'Record & export 2K Reel video'}
+            title={isRecording ? 'Finish & save recording' : `Record & export ${exportShortLabel} Reel video`}
             onClick={isRecording ? onCancelRecord : onStartRecord}
-            className="w-[82px]"
+            className="min-w-[88px]"
           >
             {isRecording ? (
               <Square className="h-3 w-3 fill-current" />
             ) : (
               <Video className="h-3.5 w-3.5 text-red-400" />
             )}
-            <span>{isRecording ? 'Stop' : '2K Rec'}</span>
+            <span>{isRecording ? 'Stop' : `${exportShortLabel} Rec`}</span>
           </Button>
 
           <Button

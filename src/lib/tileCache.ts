@@ -40,7 +40,7 @@ export function getSourceMaxZoom(source: TileSourceId): number {
  * and 2D renderer so pre-cached tiles ALWAYS match runtime cache keys 1:1.
  */
 export function pickTileZoom(zoom: number, dpr: number, source: TileSourceId): number {
-  const offset = dpr >= 2.6 ? 0.95 : dpr >= 1.6 ? 0.5 : 0.35
+  const offset = dpr >= 4.0 ? 1.85 : dpr >= 2.6 ? 1.15 : dpr >= 1.6 ? 0.55 : 0.35
   return clamp(Math.floor(zoom + offset), 2, getSourceMaxZoom(source))
 }
 

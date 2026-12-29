@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_TITLE, loadPrefs, savePrefs } from '../lib/patterns'
-import type { AspectRatio, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, ZoomKeyframe } from '../lib/types'
+import type { AspectRatio, ColorGradePreset, ExportPreset, HudFontId, MapLayer, OutroBackdrop, OutroStyle, OverrideValue, PersistedPrefs, ZoomKeyframe } from '../lib/types'
 
 /**
  * Manages all persisted localStorage timeline & Reel Studio preferences.
@@ -14,6 +14,8 @@ export function usePersistedPrefs() {
   const [minDistanceKm, setMinDistanceKm] = useState(0)
   const [mapLayer, setMapLayer] = useState<MapLayer>('satellite')
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16')
+  const [exportPreset, setExportPreset] = useState<ExportPreset>('ig-1080')
+  const [colorGrade, setColorGrade] = useState<ColorGradePreset>('cinematic')
   const [outroStyle, setOutroStyle] = useState<OutroStyle>('constellation')
   const [outroBackdrop, setOutroBackdrop] = useState<OutroBackdrop>('map')
   const [hudFont, setHudFont] = useState<HudFontId>('geist')
@@ -38,6 +40,8 @@ export function usePersistedPrefs() {
     if (typeof saved.minDistanceKm === 'number') setMinDistanceKm(saved.minDistanceKm)
     if (saved.mapLayer) setMapLayer(saved.mapLayer)
     if (saved.aspectRatio) setAspectRatio(saved.aspectRatio)
+    if (saved.exportPreset) setExportPreset(saved.exportPreset)
+    if (saved.colorGrade) setColorGrade(saved.colorGrade)
     if (saved.outroStyle) setOutroStyle(saved.outroStyle)
     if (saved.outroBackdrop) setOutroBackdrop(saved.outroBackdrop)
     if (saved.hudFont) setHudFont(saved.hudFont)
@@ -70,6 +74,8 @@ export function usePersistedPrefs() {
       minDistanceKm,
       mapLayer,
       aspectRatio,
+      exportPreset,
+      colorGrade,
       outroStyle,
       outroBackdrop,
       hudFont,
@@ -93,6 +99,8 @@ export function usePersistedPrefs() {
       minDistanceKm,
       mapLayer,
       aspectRatio,
+      exportPreset,
+      colorGrade,
       outroStyle,
       outroBackdrop,
       hudFont,
@@ -123,6 +131,8 @@ export function usePersistedPrefs() {
     setMinDistanceKm(0)
     setMapLayer('satellite')
     setAspectRatio('9:16')
+    setExportPreset('ig-1080')
+    setColorGrade('cinematic')
     setOutroStyle('constellation')
     setOutroBackdrop('map')
     setHudFont('geist')
@@ -150,6 +160,8 @@ export function usePersistedPrefs() {
       setMinDistanceKm,
       setMapLayer,
       setAspectRatio,
+      setExportPreset,
+      setColorGrade,
       setOutroStyle,
       setOutroBackdrop,
       setHudFont,

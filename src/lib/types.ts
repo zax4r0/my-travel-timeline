@@ -26,6 +26,8 @@ export type MapLayer =
   | 'vector'
 
 export type AspectRatio = '9:16' | '4:5' | '1:1' | 'full'
+export type ExportPreset = 'ig-1080' | 'edits-2k' | 'master-4k'
+export type ColorGradePreset = 'natural' | 'cinematic' | 'vibrant' | 'film'
 export type OutroStyle = 'constellation' | 'blueprint' | 'cinematic' | 'minimal'
 export type OutroBackdrop = 'map' | 'vector' | 'black'
 export type HudFontId = 'geist' | 'oswald' | 'syne' | 'space' | 'playfair' | 'mono'
@@ -157,6 +159,8 @@ export interface PersistedPrefs {
   minDistanceKm: number
   mapLayer: MapLayer
   aspectRatio: AspectRatio
+  exportPreset?: ExportPreset
+  colorGrade?: ColorGradePreset
   outroStyle: OutroStyle
   outroBackdrop: OutroBackdrop
   hudFont: HudFontId

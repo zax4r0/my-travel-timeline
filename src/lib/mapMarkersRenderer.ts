@@ -47,7 +47,7 @@ export function getHudTopMargin(height: number, hudOverlay?: CanvasHudSnapshot |
   return topY + distSize + 7 + monthSize + 6 + titleSize + 14
 }
 
-/** Draw a clamped floating `+X km` pill badge underneath the leading tracker. */
+/** Draw a clamped floating `+X km` pill badge underneath the leading tracker, returning its screen rect for label collision avoidance. */
 export function drawDistanceBadge(
   ctx: CanvasRenderingContext2D,
   tx: number,
@@ -56,7 +56,7 @@ export function drawDistanceBadge(
   isFlying: boolean,
   width: number,
   height: number,
-): void {
+): { x1: number; y1: number; x2: number; y2: number } {
   ctx.save()
   const kmText = `+${formatKm(km)}`
   ctx.globalAlpha = 1
@@ -64,7 +64,7 @@ export function drawDistanceBadge(
   const bw = ctx.measureText(kmText).width + 16
   const bh = 20
   const bx = clamp(tx - bw / 2, 6, Math.max(6, width - bw - 6))
-  const by = clamp(ty + (isFlying ? 17 : 13), 6, Math.max(6, height - bh - 6))
+  const by = clamp(ty + (isFlying ? 18 : 14), 6, Math.max(6, height - bh - 6))
   traceRoundedRect(ctx, bx, by, bw, bh, 10)
   ctx.fillStyle = 'rgba(9, 9, 11, 0.86)'
   ctx.fill()
@@ -76,12 +76,14 @@ export function drawDistanceBadge(
   ctx.textBaseline = 'middle'
   ctx.fillText(kmText, bx + bw / 2, by + bh / 2 + 0.5)
   ctx.restore()
+  return { x1: bx - 4, y1: by - 4, x2: bx + bw + 4, y2: by + bh + 4 }
 }
 
 /**
  * Draw visited city pins & crisp outlined labels with priority sorting AND
  * 4-direction collision placement (top, bottom, right, left) so closely-spaced
- * cities (like Paris, Brussels, Ghent, Amsterdam) ALL stay visible without dropping!
+ * cities (like Paris, Brussels, Ghent, Amsterdam) ALL stay visible without dropping
+ * and never collide with the active `+km` distance badge or vehicle tracker!
  */
 export function drawVisitedCityLabels(
   ctx: CanvasRenderingContext2D,
@@ -96,10 +98,11 @@ export function drawVisitedCityLabels(
   height: number,
   project3D?: ((lat: number, lng: number) => [number, number] | null) | null,
   topSafeMargin = 72,
+  reservedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [],
 ): void {
   if (visited.size === 0) return
   ctx.save()
-  const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
+  const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [...reservedBoxes]
   ctx.font = `600 11.5px ${CANVAS_SANS}`
 
   // Prioritize highest-weight / most-visited cities first so key destinations never get crowded out

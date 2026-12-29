@@ -13,11 +13,16 @@ import {
   Video,
 } from 'lucide-react'
 import { cn } from '../lib/cn'
+import { COLOR_GRADES } from '../lib/colorGrading'
 import { formatKm } from '../lib/geometry'
 import { HUD_FONTS } from '../lib/hudFonts'
+import type { OfflineRenderProgress } from '../lib/offlineVideoRenderer'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
+import { EXPORT_PRESET_BY_ID, EXPORT_PRESETS } from '../lib/reelRecorder'
 import type {
   AspectRatio,
+  ColorGradePreset,
+  ExportPreset,
   HudFontId,
   OutroBackdrop,
   OutroCluster,
@@ -32,6 +37,10 @@ interface ReelStudioSectionProps {
   locked: boolean
   aspectRatio: AspectRatio
   onAspectRatioChange: (ratio: AspectRatio) => void
+  exportPreset: ExportPreset
+  onExportPresetChange: (preset: ExportPreset) => void
+  colorGrade: ColorGradePreset
+  onColorGradeChange: (grade: ColorGradePreset) => void
   outroStyle: OutroStyle
   onOutroStyleChange: (style: OutroStyle) => void
   outroBackdrop: OutroBackdrop
@@ -60,6 +69,7 @@ interface ReelStudioSectionProps {
   }) => void
   preloadStatus: PreloadStatus
   isRecording: boolean
+  renderProgress?: OfflineRenderProgress | null
   onStartRecordReel: () => void
   onCancelRecordReel: () => void
 }
@@ -84,11 +94,11 @@ const OUTRO_BACKDROP_OPTIONS: Array<{ key: OutroBackdrop; label: string }> = [
  * shadcn/ui Reel Studio, Optional Historical Weather, Searchable Outro Cluster Picker & 2K Exporter.
  */
 export const ReelStudioSection = memo(function ReelStudioSection({
-  hasData, locked, aspectRatio, onAspectRatioChange, outroStyle, onOutroStyleChange,
+  hasData, locked, aspectRatio, onAspectRatioChange, exportPreset, onExportPresetChange, colorGrade, onColorGradeChange, outroStyle, onOutroStyleChange,
   outroBackdrop, onOutroBackdropChange, hudFont, onHudFontChange, showWeather, weatherLoading, onToggleWeather,
   showTourism, onToggleTourism, view3D, onToggleView3D, targetDurationSec, actualTotalSec, onTargetDurationChange, smartSuggestion, onApplySmartSuggestion,
   outroClusters, selectedOutroClusters, onToggleOutroCluster, onPreviewOutro,
-  preloadStatus, isRecording, onStartRecordReel, onCancelRecordReel,
+  preloadStatus, isRecording, renderProgress = null, onStartRecordReel, onCancelRecordReel,
 }: ReelStudioSectionProps) {
   const [open, setOpen] = useState(true)
   const [clusterSearch, setClusterSearch] = useState('')
@@ -109,6 +119,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
     preloadStatus.total > 0
       ? Math.min(100, Math.round((preloadStatus.loaded / preloadStatus.total) * 100))
       : 100
+  const activeExportMeta = EXPORT_PRESET_BY_ID[exportPreset] ?? EXPORT_PRESETS[0]
 
   return (
     <SectionCard>
@@ -120,7 +131,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
       >
         <span className="inline-flex items-center gap-2">
           <Clapperboard className="h-4 w-4 text-zinc-400" />
-          <span>Reel Studio &amp; 2K Export</span>
+          <span>Reel Studio &amp; Export</span>
           <Badge variant="secondary" className="font-mono tabular-nums">
             {hasData && actualTotalSec > 0 ? `${Math.round(actualTotalSec + FINALE_OUTRO_SEC)}s` : '—'}
           </Badge>
@@ -133,7 +144,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
           <div className={cn('flex flex-col gap-4 transition-opacity duration-200', locked ? 'pointer-events-none opacity-50' : '')}>
             {/* Frame Ratio */}
             <div className="flex flex-col gap-2">
-              <span className="text-[12px] leading-4 font-medium text-zinc-400">Frame Ratio (2K Output)</span>
+              <span className="text-[12px] leading-4 font-medium text-zinc-400">Frame Ratio</span>
               <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
                 {ASPECT_OPTIONS.map((opt) => (
                   <button
@@ -143,6 +154,48 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                       aspectRatio === opt.key ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
                     )}
                   >{opt.label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* Export Quality Presets (Instagram 1080p / Edits 2K / 4K Master) */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px] leading-4">
+                <span className="font-medium text-zinc-400">Export Quality Preset</span>
+                <span className="font-mono text-[11px] text-zinc-300 tabular-nums">
+                  {Math.round(activeExportMeta.bitrate / 1_000_000)} Mbps · Rec.709
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+                {EXPORT_PRESETS.map((p) => (
+                  <button
+                    key={p.id} type="button" disabled={locked} aria-pressed={exportPreset === p.id}
+                    title={p.description}
+                    onClick={() => onExportPresetChange(p.id)}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-semibold transition-colors',
+                      exportPreset === p.id ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >{p.label}</button>
+                ))}
+              </div>
+              <div className="text-[11px] leading-4 text-zinc-500">{activeExportMeta.description}</div>
+            </div>
+
+            {/* Broadcast-Safe Color Grading Presets */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] leading-4 font-medium text-zinc-400">Color Grade (Rec.709 Safe)</span>
+              <div className="grid grid-cols-4 gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+                {COLOR_GRADES.map((g) => (
+                  <button
+                    key={g.id} type="button" disabled={locked} aria-pressed={colorGrade === g.id}
+                    title={g.description}
+                    onClick={() => onColorGradeChange(g.id)}
+                    className={cn(
+                      'cursor-pointer rounded-sm py-1.5 text-[11.5px] leading-4 font-medium transition-colors',
+                      colorGrade === g.id ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200',
+                    )}
+                  >{g.label}</button>
                 ))}
               </div>
             </div>
@@ -376,10 +429,30 @@ export const ReelStudioSection = memo(function ReelStudioSection({
               </div>
 
               {isRecording ? (
-                <Button variant="destructive" size="sm" onClick={onCancelRecordReel} className="w-full">
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  <span>Recording 2K Reel · Click to Cancel</span>
-                </Button>
+                <div className="flex flex-col gap-2">
+                  {renderProgress && renderProgress.totalFrames > 1 ? (
+                    <div className="flex flex-col gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-[11.5px] leading-4 text-zinc-200 tabular-nums">
+                      <div className="flex items-center justify-between font-medium">
+                        <span>
+                          Frame {renderProgress.frame}/{renderProgress.totalFrames} ({renderProgress.pct}%)
+                        </span>
+                        <span className="font-mono text-zinc-400">
+                          {renderProgress.fps}fps · ETA {renderProgress.etaSec}s
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div
+                          className="h-full rounded-full bg-emerald-400 transition-[width] duration-100"
+                          style={{ width: `${renderProgress.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  <Button variant="destructive" size="sm" onClick={onCancelRecordReel} className="w-full">
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    <span>Cancel {activeExportMeta.label} Render</span>
+                  </Button>
+                </div>
               ) : (
                 <Button
                   variant="default"
@@ -392,7 +465,7 @@ export const ReelStudioSection = memo(function ReelStudioSection({
                   <span>
                     {preloadStatus.loading
                       ? `Preparing Bitmaps (${pct}%)`
-                      : 'Record & Export 2K Video'}
+                      : `Record & Export ${activeExportMeta.label}`}
                   </span>
                 </Button>
               )}

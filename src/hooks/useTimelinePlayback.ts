@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { legEaseProgress } from '../lib/cameraDirector'
 import { formatKm, mergeBBoxes, smootherstep } from '../lib/geometry'
+import { renderOfflineVideo, type OfflineRenderProgress } from '../lib/offlineVideoRenderer'
 import { FINALE_OUTRO_SEC } from '../lib/pacingEngine'
-import { startCanvasReelRecording, type ReelRecorderSession } from '../lib/reelRecorder'
+import { EXPORT_PRESET_BY_ID, type ReelRecorderSession } from '../lib/reelRecorder'
 import type {
   AspectRatio,
   CanvasHudSnapshot,
   CompiledLeg,
+  ExportPreset,
   HudFontId,
   MapLayer,
   OutroBackdrop,
   OutroCluster,
   OutroStyle,
+  ZoomKeyframe,
 } from '../lib/types'
 import type { TravelMapHandle } from '../components/TravelMap'
 import { useTilePreloader } from './useTilePreloader'
@@ -27,7 +30,10 @@ interface PlaybackOptions {
   hudFont: HudFontId
   mapLayer: MapLayer
   aspectRatio: AspectRatio
+  exportPreset: ExportPreset
   view3D: boolean
+  overviewMode?: boolean
+  zoomKeyframes?: ZoomKeyframe[]
   showWeather: boolean
   speed: number
   onSpeedChange: (speed: number) => void
@@ -52,13 +58,15 @@ export function useTimelinePlayback({
   selectedOutroClusters,
   outroStyle,
   outroBackdrop,
-  hudFont, mapLayer, aspectRatio, view3D, showWeather,
+  hudFont, mapLayer, aspectRatio, exportPreset, view3D, overviewMode = false, zoomKeyframes = [], showWeather,
   speed, onSpeedChange,
   totalDuration, totalKm, grandTotalKm, title,
   mapHandleRef, onToggleClean, showToast, onAutoShowLeg,
 }: PlaybackOptions) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
+  const [renderProgress, setRenderProgress] = useState<OfflineRenderProgress | null>(null)
+  const offlineAbortRef = useRef<AbortController | null>(null)
   const setSpeed = onSpeedChange
   const [activeLegId, setActiveLegId] = useState<string | null>(null)
   const preloadStatus = useTilePreloader(compiled, hiddenCompiled, mapLayer, view3D, aspectRatio, mapHandleRef)
@@ -94,6 +102,7 @@ export function useTimelinePlayback({
   const outroStyleRef = useRef(outroStyle)
   const outroBackdropRef = useRef(outroBackdrop)
   const hudFontRef = useRef(hudFont)
+  const exportPresetRef = useRef<ExportPreset>(exportPreset)
   const showWeatherRef = useRef(showWeather)
   const totalDurRef = useRef(totalDuration)
   const totalKmRef = useRef(totalKm)
@@ -107,6 +116,7 @@ export function useTimelinePlayback({
   outroStyleRef.current = outroStyle
   outroBackdropRef.current = outroBackdrop
   hudFontRef.current = hudFont
+  exportPresetRef.current = exportPreset
   showWeatherRef.current = showWeather
   totalDurRef.current = totalDuration
   totalKmRef.current = totalKm
@@ -224,7 +234,7 @@ export function useTimelinePlayback({
       if (idx !== fittedIdxRef.current || forceSnapCamera) {
         fittedIdxRef.current = idx
         finaleRef.current = false
-        mapHandleRef.current?.choreographLeg(legs, idx, isRecordingRef.current ? 1 : speedRef.current, forceSnapCamera)
+        mapHandleRef.current?.choreographLeg(legs, idx, speedRef.current, forceSnapCamera)
       }
 
       const modeLabel =
@@ -251,7 +261,7 @@ export function useTimelinePlayback({
         legs, hiddenLegs: hidden, outroClusters: clustersRef.current, selectedOutroClusters: effSelectedClusters,
         outroStyle: effOutroStyle, outroBackdrop: effOutroBackdrop,
         activeIdx: idx, easedProgress: eased, isFinished: false, finaleAlpha: 0,
-        pulsePhase: pulsePhaseRef.current, dt, speed: isRecordingRef.current ? 1 : speedRef.current,
+        pulsePhase: pulsePhaseRef.current, dt, speed: speedRef.current,
         isPlaying: isPlayingRef.current, allowCameraStep: true, currentTimeSec: t, hudOverlay,
       })
     },
@@ -301,20 +311,24 @@ export function useTimelinePlayback({
       const dur = totalDurRef.current
       let keepRunning = false
       if (isPlayingRef.current && dur > 0) {
-        const stepRate = isRecordingRef.current || currentTimeRef.current >= dur ? 1 : speedRef.current
-        currentTimeRef.current += dt * stepRate
+        // During recording, advance by a locked 1/fps step per rendered frame so the exported MP4
+        // is ALWAYS a smooth constant 60fps or 120fps (zero dropped frames, zero 8.5 fps jitter!).
+        const recFps = EXPORT_PRESET_BY_ID[exportPresetRef.current]?.fps ?? 60
+        const stepDt = isRecordingRef.current ? 1 / recFps : dt
+        const stepRate = currentTimeRef.current >= dur ? 1 : speedRef.current
+        currentTimeRef.current += stepDt * stepRate
         const endT = dur + FINALE_OUTRO_SEC
         if (currentTimeRef.current >= endT) {
           currentTimeRef.current = endT
           isPlayingRef.current = false
           setIsPlaying(false)
-          renderFrame(currentTimeRef.current, dt)
+          renderFrame(currentTimeRef.current, stepDt)
           if (isRecordingRef.current) {
             recorderRef.current?.captureFrame()
             finishRecording()
           }
         } else {
-          renderFrame(currentTimeRef.current, dt)
+          renderFrame(currentTimeRef.current, stepDt)
           if (isRecordingRef.current) recorderRef.current?.captureFrame()
           keepRunning = true
         }
@@ -351,49 +365,81 @@ export function useTimelinePlayback({
   }, [mapHandleRef])
 
   const handleStartRecordReel = useCallback(() => {
-    if (compiledRef.current.length === 0) { showToast('Upload a Timeline.json first to record a Reel'); return }
-    // Synchronously upgrade canvas backing store to exact even 2K pixels BEFORE MediaRecorder locks stream!
-    const canvas = mapHandleRef.current?.prepareForRecording() ?? mapHandleRef.current?.getCanvasElement()
-    if (!canvas) return
-    recorderRef.current?.cancel()
-    isRecordingRef.current = true
-    currentTimeRef.current = 0
-    activeIdxRef.current = -1
-    fittedIdxRef.current = -1
-    finaleRef.current = false
-    // Paint frame 0 at full 2K resolution before starting the encoder so keyframe #1 is razor sharp
-    renderFrame(0, 0, true)
+    const legs = compiledRef.current
+    if (legs.length === 0) { showToast('Upload a Timeline.json first to export a video'); return }
+    const ctx = mapHandleRef.current?.getOfflineContext()
+    if (!ctx) { showToast('Map engine not ready yet'); return }
 
-    const session = startCanvasReelRecording(
-      canvas,
-      titleRef.current || 'travel-timeline-reel',
-      (fileName) => showToast(`Saved 2K video: ${fileName}`),
-      (err) => {
+    // Pause live preview so Blender-style offline renderer gets 100% of the GPU cleanly
+    isPlayingRef.current = false
+    setIsPlaying(false)
+    offlineAbortRef.current?.abort()
+    const ac = new AbortController()
+    offlineAbortRef.current = ac
+
+    const preset = exportPresetRef.current
+    const presetMeta = EXPORT_PRESET_BY_ID[preset]
+    const presetLabel = presetMeta?.label ?? 'IG 1080p'
+    isRecordingRef.current = true
+    setIsRecording(true)
+    setRenderProgress({ frame: 0, totalFrames: 1, pct: 0, etaSec: 0, width: 0, height: 0, fps: presetMeta?.fps ?? 60 })
+    showToast(`Offline rendering ${presetLabel} MP4 (FastStart · Rec.709)...`)
+
+    void renderOfflineVideo({
+      legs,
+      hiddenLegs: hiddenRef.current,
+      outroClusters: clustersRef.current,
+      selectedOutroClusters: selectedClustersRef.current,
+      outroStyle: outroStyleRef.current,
+      outroBackdrop: outroBackdropRef.current,
+      hudFont: hudFontRef.current,
+      mapLayer,
+      aspectRatio,
+      exportPreset: preset,
+      colorGrade: ctx.colorGrade,
+      labelsOn: ctx.labelsOn,
+      showWeather: ctx.showWeather,
+      showTourism: ctx.showTourism,
+      overviewMode: ctx.overviewMode,
+      zoomKeyframes: ctx.zoomKeyframes,
+      speed: speedRef.current,
+      totalDuration: totalDurRef.current,
+      totalKm: totalKmRef.current,
+      grandTotalKm: grandKmRef.current,
+      title: titleRef.current,
+      logicalW: ctx.logicalW,
+      logicalH: ctx.logicalH,
+      tileCache: ctx.tileCache,
+      signal: ac.signal,
+      onProgress: (p) => {
+        if (!ac.signal.aborted) setRenderProgress(p)
+      },
+    })
+      .then((fileName) => {
+        if (!ac.signal.aborted) showToast(`Saved ${presetLabel}: ${fileName}`)
+      })
+      .catch((err) => {
+        if (ac.signal.aborted) showToast('Render cancelled')
+        else showToast(err instanceof Error ? err.message : 'Offline render failed')
+      })
+      .finally(() => {
+        offlineAbortRef.current = null
         isRecordingRef.current = false
         setIsRecording(false)
-        mapHandleRef.current?.cancelRecordingResize?.()
-        showToast(err)
-      },
-    )
-    if (!session) {
-      isRecordingRef.current = false
-      mapHandleRef.current?.cancelRecordingResize?.()
-      return
-    }
-    recorderRef.current = session
-    setIsRecording(true)
-    setIsPlaying(true)
-    kickLoop()
-    showToast(`Recording Ultra-HD (${canvas.width}×${canvas.height}) — auto-downloads after outro`)
-  }, [mapHandleRef, renderFrame, showToast, kickLoop])
+        setRenderProgress(null)
+      })
+  }, [mapHandleRef, mapLayer, aspectRatio, showToast])
 
   const handleCancelRecordReel = useCallback(() => {
+    offlineAbortRef.current?.abort()
+    offlineAbortRef.current = null
     recorderRef.current?.cancel()
     recorderRef.current = null
     isRecordingRef.current = false
     setIsRecording(false)
+    setRenderProgress(null)
     mapHandleRef.current?.cancelRecordingResize?.()
-    showToast('Recording cancelled')
+    showToast('Render cancelled')
   }, [mapHandleRef, showToast])
 
   const handleTogglePlay = useCallback(() => {
@@ -521,7 +567,7 @@ export function useTimelinePlayback({
   useTimelineShortcuts({ onTogglePlay: handleTogglePlay, onReplay: handleReplay, onToggleClean })
 
   return {
-    isPlaying, isRecording, preloadStatus, speed, setSpeed, activeLegId,
+    isPlaying, isRecording, renderProgress, preloadStatus, speed, setSpeed, activeLegId,
     hudDistRef, hudMonthRef, hudTextRef, hudSubRef, frameFillRef, counterRef, fillRef, thumbRef,
     handleTogglePlay, handleReplay, handleSeek, handleJumpToLeg, handlePreviewOutro,
     handleStartRecordReel, handleCancelRecordReel, resetPlaybackStart, stopPlayback,

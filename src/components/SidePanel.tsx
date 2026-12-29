@@ -3,10 +3,13 @@ import { Link } from '@tanstack/react-router'
 import { Lock, SlidersHorizontal, X } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { formatKm } from '../lib/geometry'
+import type { OfflineRenderProgress } from '../lib/offlineVideoRenderer'
 import type { ExportScope } from '../lib/timelineExporter'
 import type {
   AspectRatio,
+  ColorGradePreset,
   DetectedPattern,
+  ExportPreset,
   HudFontId,
   LegVisibility,
   ListFilter,
@@ -47,6 +50,10 @@ interface SidePanelProps {
   hasData: boolean
   aspectRatio: AspectRatio
   onAspectRatioChange: (ratio: AspectRatio) => void
+  exportPreset: ExportPreset
+  onExportPresetChange: (preset: ExportPreset) => void
+  colorGrade: ColorGradePreset
+  onColorGradeChange: (grade: ColorGradePreset) => void
   outroStyle: OutroStyle
   onOutroStyleChange: (style: OutroStyle) => void
   outroBackdrop: OutroBackdrop
@@ -75,6 +82,7 @@ interface SidePanelProps {
   }) => void
   preloadStatus: PreloadStatus
   isRecording: boolean
+  renderProgress?: OfflineRenderProgress | null
   onStartRecordReel: () => void
   onCancelRecordReel: () => void
   minDistanceKm: number
@@ -216,6 +224,10 @@ export function SidePanel(props: SidePanelProps) {
             locked={isLocked}
             aspectRatio={props.aspectRatio}
             onAspectRatioChange={props.onAspectRatioChange}
+            exportPreset={props.exportPreset}
+            onExportPresetChange={props.onExportPresetChange}
+            colorGrade={props.colorGrade}
+            onColorGradeChange={props.onColorGradeChange}
             outroStyle={props.outroStyle}
             onOutroStyleChange={props.onOutroStyleChange}
             outroBackdrop={props.outroBackdrop}
@@ -240,6 +252,7 @@ export function SidePanel(props: SidePanelProps) {
             onPreviewOutro={props.onPreviewOutro}
             preloadStatus={props.preloadStatus}
             isRecording={props.isRecording}
+            renderProgress={props.renderProgress}
             onStartRecordReel={props.onStartRecordReel}
             onCancelRecordReel={props.onCancelRecordReel}
           />

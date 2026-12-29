@@ -91,7 +91,7 @@ export function MapThemePicker({
       {open && !disabled ? (
         <div
           className={cn(
-            'animate-popover-in absolute z-[700] w-[min(92vw,372px)] rounded-xl border border-zinc-800 bg-zinc-950/98 p-3 shadow-2xl backdrop-blur-xl',
+            'animate-popover-in absolute z-[700] w-[min(calc(100vw-40px),372px)] rounded-xl border border-zinc-800 bg-zinc-950/98 p-3 shadow-2xl backdrop-blur-xl',
             side === 'bottom' ? 'top-11 right-0' : 'bottom-11 left-0',
           )}
         >

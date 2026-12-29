@@ -178,18 +178,18 @@ export function ControlsBar({
       aria-label="Playback, Map Theme and Filter Controls"
       inert={cleanMode || undefined}
       className={cn(
-        'z-[450] flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        'z-[450] flex max-w-full flex-col gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/95 px-3 py-2.5 shadow-2xl backdrop-blur-md transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-3 sm:px-4 sm:py-3',
         fullScreen
-          ? 'fixed bottom-4 left-1/2 w-[min(94vw,840px)] -translate-x-1/2'
-          : 'w-[min(100%,840px)]',
+          ? 'fixed bottom-3 left-1/2 w-[min(calc(100vw-16px),840px)] -translate-x-1/2 sm:bottom-4 sm:w-[min(94vw,840px)]'
+          : 'w-[min(100%,840px)] shrink-0',
         cleanMode ? 'pointer-events-none translate-y-4 opacity-0' : 'opacity-100',
       )}
     >
       {/* Interactive Scrubber */}
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <span
           ref={counterRef}
-          className="w-[52px] shrink-0 font-mono text-[12px] leading-4 font-medium text-zinc-400 tabular-nums"
+          className="min-w-[38px] shrink-0 font-mono text-[11.5px] leading-4 font-medium text-zinc-400 tabular-nums sm:w-[52px] sm:text-[12px]"
         >
           0/{visibleLegs.length}
         </span>
@@ -320,7 +320,7 @@ export function ControlsBar({
           </div>
         </div>
 
-        <span className="w-[78px] shrink-0 text-right font-mono text-[12px] leading-4 font-medium text-zinc-200 tabular-nums">
+        <span className="min-w-[62px] shrink-0 text-right font-mono text-[11.5px] leading-4 font-medium text-zinc-200 tabular-nums sm:w-[78px] sm:text-[12px]">
           {formatKm(totalKm)}
         </span>
         {totalDuration > 0 ? (
@@ -333,16 +333,16 @@ export function ControlsBar({
         ) : null}
       </div>
 
-      {/* Controls Row — Fixed button widths guarantee 0 layout shift when toggling states */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+      {/* Controls Row — Responsive wrap + scrollable speed strip on phones, zero clipping */}
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2.5">
+        <div className="flex min-w-0 max-w-full items-center gap-1.5 sm:gap-2">
           <Button
             variant="default"
             size="xs"
             disabled={preloadingAssets || isRecording}
             title={preloadingAssets ? 'Pre-caching multi-zoom bitmaps...' : 'Play / Pause (Space)'}
             onClick={onTogglePlay}
-            className="w-[86px]"
+            className="w-[76px] shrink-0 sm:w-[86px]"
           >
             {preloadingAssets ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -361,14 +361,14 @@ export function ControlsBar({
             title="Replay (R)"
             aria-label="Replay"
             onClick={onReplay}
-            className="w-8 px-0"
+            className="w-8 shrink-0 px-0"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
 
           <fieldset
             aria-label="Playback Speed"
-            className="m-0 inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
+            className="m-0 inline-flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-none"
           >
             {SPEEDS.map((s) => (
               <button
@@ -377,7 +377,7 @@ export function ControlsBar({
                 aria-pressed={speed === s}
                 onClick={() => onSpeedChange(s)}
                 className={cn(
-                  'min-w-[30px] cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-[11px] leading-4 font-medium tabular-nums transition-colors duration-150',
+                  'min-w-[30px] shrink-0 cursor-pointer whitespace-nowrap rounded-sm px-1.5 py-1 text-center font-mono text-[11px] leading-4 font-medium tabular-nums transition-colors duration-150',
                   speed === s ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
                 )}
               >
@@ -388,13 +388,13 @@ export function ControlsBar({
         </div>
 
         {/* Searchable Map Theme Combobox Popover */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <MapThemePicker mapLayer={mapLayer} disabled={isLocked} onChange={onMapLayerChange} />
 
           <fieldset
             aria-label="Quick Type Filter"
             className={cn(
-              'm-0 inline-flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5 transition-opacity duration-150',
+              'm-0 inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 p-0.5 transition-opacity duration-150 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
               isLocked ? 'pointer-events-none opacity-45' : '',
             )}
           >
@@ -406,7 +406,7 @@ export function ControlsBar({
                 aria-pressed={quickFilter === qf.key}
                 onClick={() => onQuickFilterChange(qf.key)}
                 className={cn(
-                  'cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] leading-4 font-medium transition-colors duration-150',
+                  'shrink-0 cursor-pointer whitespace-nowrap rounded-sm px-2 py-1 text-[11.5px] leading-4 font-medium transition-colors duration-150 sm:px-2.5',
                   quickFilter === qf.key
                     ? 'bg-zinc-100 text-zinc-950'
                     : 'text-zinc-400 hover:text-zinc-100',
@@ -418,7 +418,7 @@ export function ControlsBar({
           </fieldset>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
           <Button
             variant={isRecording ? 'destructive' : 'outline'}
             size="xs"
@@ -429,7 +429,7 @@ export function ControlsBar({
                 : `Record & export ${exportShortLabel} Reel video`
             }
             onClick={isRecording ? onCancelRecord : onStartRecord}
-            className="min-w-[88px]"
+            className="sm:min-w-[88px]"
           >
             {isRecording ? (
               <Square className="h-3 w-3 fill-current" />
@@ -445,7 +445,7 @@ export function ControlsBar({
             disabled={isLocked}
             title="Cycle aspect ratio"
             onClick={onCycleAspect}
-            className="w-[68px]"
+            className="sm:w-[68px]"
           >
             <Maximize2 className="h-3 w-3 text-zinc-400" />
             <span className="font-mono tabular-nums">
@@ -465,7 +465,7 @@ export function ControlsBar({
                 : 'Map labels are built into this theme'
             }
             onClick={onToggleLabels}
-            className="w-[76px]"
+            className="sm:w-[76px]"
           >
             <Tag className="h-3 w-3" />
             <span>Labels</span>
@@ -482,7 +482,7 @@ export function ControlsBar({
                 : 'Unlock camera to pan & zoom freely with mouse'
             }
             onClick={onToggleFreePan}
-            className="w-[82px]"
+            className="sm:w-[82px]"
           >
             {freePan ? (
               <Unlock className="h-3 w-3 text-amber-300" />
@@ -611,7 +611,7 @@ export function ControlsBar({
             <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-300" />
             <span>Scroll to set zoom, then save. Unset dots stay Auto and stabilize on Play.</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="outline" size="xs" title="Previous dot" onClick={() => onStepLeg(-1)}>
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>Prev</span>

@@ -79,7 +79,8 @@
 
 @media (max-width: 640px) {
   .reel-frame {
-    height: min(calc(100dvh - 196px), 840px);
+    height: min(calc(100dvh - 280px), 780px);
+    min-height: 280px;
   }
 }
 

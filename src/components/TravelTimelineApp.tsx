@@ -133,7 +133,7 @@ export function TravelTimelineApp() {
         cleanMode ? 'clean-mode' : '',
       )}
     >
-      {!cleanMode ? (
+      {!cleanMode && fullScreen ? (
         <Button
           variant="outline"
           size="sm"
@@ -148,10 +148,25 @@ export function TravelTimelineApp() {
 
       <main
         className={cn(
-          'stage-bg relative flex h-full min-w-0 flex-1 flex-col items-center justify-center transition-[padding] duration-250 ease-out',
-          fullScreen ? 'gap-0 p-0' : 'gap-3.5 px-4 pt-3.5 pb-3.5',
+          'stage-bg relative flex h-full min-w-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto transition-[padding] duration-250 ease-out',
+          fullScreen ? 'gap-0 p-0' : 'gap-2.5 px-2.5 pt-2.5 pb-2.5 sm:gap-3.5 sm:px-4 sm:py-3.5',
         )}
       >
+        {!cleanMode && !fullScreen ? (
+          <div className="flex w-full shrink-0 items-center justify-end lg:hidden">
+            <Button
+              variant="outline"
+              size="xs"
+              aria-label="Open Timeline Studio"
+              onClick={() => setMobileOpen(true)}
+              className="bg-zinc-950/90 shadow-md backdrop-blur-md"
+            >
+              <PanelRightOpen className="h-3.5 w-3.5" />
+              <span>Studio</span>
+            </Button>
+          </div>
+        ) : null}
+
         <section
           aria-label="Animated Travel Map Stage"
           className={cn(

@@ -102,8 +102,10 @@ export function TravelTimelineApp() {
   })
 
   const isLocked = playback.isPlaying || playback.isRecording || state.isProcessing
+  const exportLabel =
+    state.exportPreset === 'master-4k' ? '4K' : state.exportPreset === 'edits-2k' ? '2K' : '1080p'
   const lockReason = playback.isRecording
-    ? 'Recording 2K Reel — controls locked until finished'
+    ? `Rendering ${exportLabel} MP4 — controls locked until finished`
     : playback.isPlaying
       ? 'Controls locked while playing — pause to edit'
       : state.isProcessing

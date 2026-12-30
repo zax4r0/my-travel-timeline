@@ -60,6 +60,7 @@ export class WebGLMapRenderer {
   private texDims = new Map<WebGLTexture, [number, number]>()
   private uploadsThisFrame = 0
 
+  private preserveDrawingBuffer = false
   private overlayCanvas: HTMLCanvasElement
   private overlayCtx: CanvasRenderingContext2D
   private overlayTex: WebGLTexture
@@ -130,12 +131,16 @@ export class WebGLMapRenderer {
     return tex
   }
 
-  public static tryCreate(canvas: HTMLCanvasElement): WebGLMapRenderer | null {
+  public static tryCreate(
+    canvas: HTMLCanvasElement,
+    options?: { preserveDrawingBuffer?: boolean },
+  ): WebGLMapRenderer | null {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
       depth: false,
       stencil: false,
+      preserveDrawingBuffer: Boolean(options?.preserveDrawingBuffer),
       powerPreference: 'high-performance',
     })
     if (!gl) return null
@@ -164,7 +169,7 @@ export class WebGLMapRenderer {
       gl.deleteProgram(ribbonProg)
       return null
     }
-    return new WebGLMapRenderer(
+    const renderer = new WebGLMapRenderer(
       gl,
       tileProg,
       bgProg,
@@ -176,6 +181,8 @@ export class WebGLMapRenderer {
       overlayTex,
       vectorTex,
     )
+    renderer.preserveDrawingBuffer = Boolean(options?.preserveDrawingBuffer)
+    return renderer
   }
 
   private getTileTexture(key: string, entry: TileEntry): WebGLTexture | null {
@@ -644,6 +651,7 @@ export class WebGLMapRenderer {
     }
     if (hudOverlay) drawCanvasHudOverlay(octx, width, height, hudOverlay)
     this.drawFullCanvasTexture(this.overlayTex, width, height, true)
+    if (this.preserveDrawingBuffer) gl.flush()
     return true
   }
 
